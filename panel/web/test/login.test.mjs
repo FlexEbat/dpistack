@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { needsSecondFactor, fieldFor, secondFactorBody, ticketIsGone } from "../modules/login.js";
+import { needsEnrolment, enrolBody, needsSecondFactor, fieldFor, secondFactorBody, ticketIsGone } from "../modules/login.js";
 import { twoFactorText, recoveryText, cleanCode } from "../modules/account.js";
 
 test("the second step is needed only when the panel says so and gives a ticket", () => {
@@ -46,4 +46,23 @@ test("the account section says what is on, shows codes one per line and cleans t
   assert.equal(recoveryText(undefined), "");
   assert.equal(cleanCode(" 123 456\n"), "123456");
   assert.equal(cleanCode(null), "");
+});
+
+test("the setup step is needed only when the panel asks for it and gives a ticket", () => {
+  assert.equal(needsEnrolment({ ok: false, totp_enrol_required: true, ticket: "t1" }), true);
+  assert.equal(needsEnrolment({ totp_enrol_required: true }), false, "no ticket, nothing to send back");
+  assert.equal(needsEnrolment({ ok: false, totp_required: true, ticket: "t1" }), false, "the code step is another thing");
+  assert.equal(needsEnrolment(null), false);
+  assert.equal(needsSecondFactor({ totp_enrol_required: true, ticket: "t1" }), false);
+});
+
+test("the setup request carries the ticket and the code without spaces", () => {
+  assert.deepEqual(enrolBody("T", " 123 456 "), { ticket: "T", code: "123456" });
+  assert.deepEqual(enrolBody("T", undefined), { ticket: "T", code: "" });
+});
+
+test("the Account text says when the second factor is required", async () => {
+  const { twoFactorText } = await import("../modules/account.js");
+  assert.match(twoFactorText(true, true), /require/);
+  assert.equal(twoFactorText(true, false), twoFactorText(true));
 });

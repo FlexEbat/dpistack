@@ -166,6 +166,7 @@ schema_init() {
 	_schema_add 'PANEL_TLS|enum|selfsigned|selfsigned,existing|advanced|access|access panel|light|no'
 	_schema_add 'PANEL_CERT|free|||advanced|access|access panel|light|no'
 	_schema_add 'PANEL_KEY|free|||advanced|access|access panel|light|no'
+	_schema_add 'PANEL_2FA_REQUIRED|enum|no|yes,no|advanced|access|access panel|light|no'
 	_schema_add 'NTOPNG_PORT|int|3000|1..65535|advanced|access|ntopng access|light|no'
 	_schema_add 'PANEL_SOURCE|enum|auto|auto,build,prebuilt|advanced|components|panel|heavy|no'
 	_schema_add 'PANEL_RUNTIME|enum|native|native,docker|basic|components|panel|heavy|no'
@@ -640,6 +641,7 @@ SCHEMA_SINCE_TABLE="
 0.59.0: BACKUP_SCHEDULE BACKUP_KEEP BACKUP_DIR BACKUP_AGE_RECIPIENT
 0.60.0: PANEL_TLS PANEL_CERT PANEL_KEY
 0.62.0: CADDY_DOMAIN
+0.64.0: PANEL_2FA_REQUIRED
 "
 
 # schema_since <key> - the release that brought the key, or nothing.

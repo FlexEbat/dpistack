@@ -62,6 +62,7 @@ declare -gA KEY_HINT=(
 	[PANEL_TLS]='The certificate of the panel, which always serves HTTPS: selfsigned (made and renewed here, fingerprint in dpistack tls show) or existing (a certificate from Cloudflare, Certbot or another authority: PANEL_CERT and PANEL_KEY, or dpistack tls import). Behind nginx the certificate is NGINX_TLS.'
 	[PANEL_CERT]='Path of the PEM certificate the panel serves when PANEL_TLS=existing. The user dpistack must be able to read it; it is read again when the file changes.'
 	[PANEL_KEY]='Path of the PEM private key of PANEL_CERT.'
+	[PANEL_2FA_REQUIRED]='Require a second factor (an authenticator app code) for every panel account. An account without one is asked to set it up right after its password and gets no session until it has; it cannot be turned off by the person, only reset by a manager or by root on the host. API tokens are not affected.'
 	[NTOPNG_PORT]='ntopng port.'
 	[PANEL_SOURCE]='How to get the panel program: build it, take a ready one or choose automatically.'
 	[PANEL_RUNTIME]='Where the panel runs: as a service on the host or as a Docker container (host commands go through nsenter).'

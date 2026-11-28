@@ -55,6 +55,9 @@ type userView struct {
 	Created  string   `json:"created,omitempty"`
 	// TwoFactor says whether the account has a second factor; never what it is.
 	TwoFactor bool `json:"two_factor"`
+	// TwoFactorRequired is set on /api/me only: the settings require every
+	// account to have a second factor, so it cannot be turned off.
+	TwoFactorRequired bool `json:"two_factor_required,omitempty"`
 }
 
 func viewOf(u auth.User) userView {
@@ -63,7 +66,9 @@ func viewOf(u auth.User) userView {
 
 // me handles GET /api/me.
 func (s *server) me(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, viewOf(who(r)))
+	v := viewOf(who(r))
+	v.TwoFactorRequired = s.cfg.Require2FA
+	writeJSON(w, http.StatusOK, v)
 }
 
 // usersList handles GET /api/users: never a hash.

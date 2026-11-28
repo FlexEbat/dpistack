@@ -38,3 +38,14 @@ export function secondFactorBody(ticket, recovery, text) {
 export function ticketIsGone(err) {
   return Boolean(err && err.status === 401 && !/wrong code/i.test(err.message || "")) || Boolean(err && err.status === 429);
 }
+
+// True when the password was right but the settings require a second factor
+// that the account does not have yet: the sign-in then sets one up.
+export function needsEnrolment(res) {
+  return Boolean(res && res.totp_enrol_required && res.ticket);
+}
+
+// The body of the request that turns the second factor on at sign-in.
+export function enrolBody(ticket, text) {
+  return { ticket, code: String(text || "").replace(/\s+/g, "") };
+}

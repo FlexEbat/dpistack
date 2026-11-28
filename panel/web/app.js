@@ -361,6 +361,7 @@ const SCREENS = {
         tfCopy: $("account-2fa-copy"),
         tfSaved: $("account-2fa-saved"),
         tfManage: $("account-2fa-manage"),
+        tfOff: $("account-2fa-off"),
         tfPassword: $("account-2fa-password"),
         tfCode: $("account-2fa-code"),
         tfNewCodes: $("account-2fa-newcodes"),
@@ -502,6 +503,10 @@ $("login-form").addEventListener("submit", async (event) => {
       body: JSON.stringify({ username: $("username").value.trim(), password: $("password").value }),
     });
     $("password").value = "";
+    if (login.needsEnrolment(res)) {
+      enrolment.start(res.ticket);
+      return;
+    }
     if (login.needsSecondFactor(res)) {
       secondFactor.start(res.ticket);
       return;
@@ -572,6 +577,77 @@ const secondFactor = (() => {
       form.hidden = false;
       paint();
       input.focus();
+    },
+  };
+})();
+
+// A sign-in whose password was right but whose account has no second factor
+// while the settings require one: show the QR code, take the first code, then
+// show the recovery codes once. The ticket stays in memory only.
+const enrolment = (() => {
+  let ticket = "";
+  const form = $("login-enrol-form");
+  const input = $("login-enrol-code");
+  const codes = $("login-recovery");
+  const post = (path, body) =>
+    api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  function back() {
+    ticket = "";
+    input.value = "";
+    $("login-enrol-secret").textContent = "";
+    $("login-enrol-qr").src = "";
+    form.hidden = true;
+    $("login-form").hidden = false;
+    $("password").focus();
+  }
+  $("login-enrol-back").addEventListener("click", back);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    $("login-enrol-error").textContent = "";
+    try {
+      const res = await post("/api/login/totp/enable", login.enrolBody(ticket, input.value));
+      ticket = "";
+      input.value = "";
+      $("login-enrol-secret").textContent = "";
+      $("login-enrol-qr").src = "";
+      form.hidden = true;
+      $("login-recovery-list").textContent = account.recoveryText(res.recovery);
+      codes.hidden = false;
+    } catch (err) {
+      $("login-enrol-error").textContent = err.message;
+      if (login.ticketIsGone(err)) back();
+      else input.select();
+    }
+  });
+  $("login-recovery-copy").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText($("login-recovery-list").textContent);
+    } catch {
+      /* the codes are selectable text: copy by hand */
+    }
+  });
+  $("login-recovery-done").addEventListener("click", async () => {
+    $("login-recovery-list").textContent = "";
+    codes.hidden = true;
+    $("login-form").hidden = false;
+    await boot();
+  });
+  return {
+    async start(t) {
+      ticket = t;
+      $("login-form").hidden = true;
+      $("login-enrol-error").textContent = "";
+      try {
+        const res = await post("/api/login/totp/setup", { ticket });
+        $("login-enrol-qr").src = res.qr || "";
+        $("login-enrol-qr").hidden = !res.qr;
+        $("login-enrol-secret").textContent = res.secret;
+        form.hidden = false;
+        input.focus();
+      } catch (err) {
+        back();
+        $("login-error").textContent = err.message;
+      }
     },
   };
 })();

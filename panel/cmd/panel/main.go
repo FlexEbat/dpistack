@@ -68,6 +68,7 @@ func run(args []string) error {
 	ctlPrefix := fs.String("ctl-prefix", "", "comma-separated command that runs dpistack on the host from a container, e.g. nsenter,-t,1,-m,-u,-i,-n,-p,--; replaces sudo")
 	tlsCert := fs.String("tls-cert", "", "PEM certificate: with -tls-key the panel serves HTTPS itself (PANEL_TLS); read again when the file changes")
 	tlsKey := fs.String("tls-key", "", "PEM private key of -tls-cert")
+	require2FA := fs.Bool("require-2fa", false, "require a second factor for every account (PANEL_2FA_REQUIRED): an account without one sets it up at its next sign-in")
 	useSudo := fs.Bool("sudo", true, "run dpistack through sudo -n")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -143,6 +144,7 @@ func run(args []string) error {
 		Version:     *version,
 		Build:       api.BuildInfo{Commit: buildCommit, Time: buildTime},
 		Update:      checker,
+		Require2FA:  *require2FA,
 		Policy:      policy,
 		AuthFile:    *authFile,
 		UsersFile:   *usersFile,

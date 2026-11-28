@@ -35,6 +35,10 @@ const (
 type totpState struct {
 	guard   *auth.TOTPGuard
 	tickets *auth.Tickets
+	// enrol holds the tickets of a sign-in that must set up a second factor
+	// first (Require2FA). They are a separate table from tickets, so one kind
+	// can never be used for the other step.
+	enrol   *auth.Tickets
 	limiter *auth.Limiter
 
 	mu      sync.Mutex
@@ -50,6 +54,7 @@ func newTOTPState(now func() time.Time) *totpState {
 	return &totpState{
 		guard:   &auth.TOTPGuard{Now: now},
 		tickets: &auth.Tickets{Now: now},
+		enrol:   &auth.Tickets{Now: now},
 		limiter: auth.NewLimiter(totpLoginMax, loginWindow, now),
 		pending: map[string]pendingTOTP{},
 	}
@@ -186,13 +191,7 @@ func (s *server) totpSetup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "the password is wrong")
 		return
 	}
-	key, err := totp.Generate(totp.GenerateOpts{
-		Issuer:      totpIssuer,
-		AccountName: me.Name,
-		Period:      auth.TOTPPeriod,
-		Digits:      otp.DigitsSix,
-		Algorithm:   otp.AlgorithmSHA1,
-	})
+	key, err := newTOTPKey(me.Name)
 	if err != nil {
 		log.Printf("totp: %v", err)
 		writeError(w, http.StatusInternalServerError, "could not make a secret")
@@ -204,6 +203,17 @@ func (s *server) totpSetup(w http.ResponseWriter, r *http.Request) {
 		"secret": key.Secret(),
 		"uri":    key.URL(),
 		"qr":     qrDataURL(key),
+	})
+}
+
+// newTOTPKey makes the secret of a new second factor for an account.
+func newTOTPKey(account string) (*otp.Key, error) {
+	return totp.Generate(totp.GenerateOpts{
+		Issuer:      totpIssuer,
+		AccountName: account,
+		Period:      auth.TOTPPeriod,
+		Digits:      otp.DigitsSix,
+		Algorithm:   otp.AlgorithmSHA1,
 	})
 }
 
@@ -280,6 +290,10 @@ func (s *server) totpRecovery(w http.ResponseWriter, r *http.Request) {
 // totpDisable handles POST /api/me/totp/disable: with the password and a
 // code of the app or a recovery code.
 func (s *server) totpDisable(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.Require2FA {
+		writeError(w, http.StatusConflict, "the settings require two factor sign in (PANEL_2FA_REQUIRED), so it cannot be turned off here; make new recovery codes instead, or ask a manager to reset it if the device is lost")
+		return
+	}
 	u, ok := s.totpGuarded(w, r, true)
 	if !ok {
 		return
@@ -372,4 +386,117 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 		return false
 	}
 	return true
+}
+
+// enrolTicket checks the ticket of a sign-in that has to set up a second
+// factor, and the account behind it. It answers the error itself and returns
+// ok=false; the attempt counter is the one of the second step.
+func (s *server) enrolTicket(w http.ResponseWriter, r *http.Request, ticket string) (auth.User, bool) {
+	o := r.Context().Value(ctxKey{}).(origin)
+	name, ok := s.totp.enrol.Peek(ticket, o.client.String())
+	if !ok || !s.cfg.Require2FA {
+		writeError(w, http.StatusUnauthorized, "the sign-in took too long or did not start here: enter the password again")
+		return auth.User{}, false
+	}
+	auditUser(r, name)
+	u, found, err := s.users.Find(name)
+	if err != nil {
+		log.Printf("login: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not set up the code: the password file is damaged or unreadable")
+		return auth.User{}, false
+	}
+	if !found || hasTOTP(u) {
+		s.totp.enrol.Done(ticket)
+		writeError(w, http.StatusUnauthorized, "the sign-in took too long or did not start here: enter the password again")
+		return auth.User{}, false
+	}
+	return u, true
+}
+
+// loginTOTPSetup handles POST /api/login/totp/setup: the first step of a
+// sign-in that must set up a second factor. The ticket came from the right
+// password; the answer is the new secret, as in Account. Nothing is stored
+// until loginTOTPEnable gets the first code.
+func (s *server) loginTOTPSetup(w http.ResponseWriter, r *http.Request) {
+	o := r.Context().Value(ctxKey{}).(origin)
+	if ok, wait := s.totp.limiter.Attempt(o.client); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		writeError(w, http.StatusTooManyRequests, "too many sign-in attempts, try again later")
+		return
+	}
+	var body struct {
+		Ticket string `json:"ticket"`
+	}
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	u, ok := s.enrolTicket(w, r, body.Ticket)
+	if !ok {
+		return
+	}
+	key, err := newTOTPKey(u.Name)
+	if err != nil {
+		log.Printf("totp: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not make a secret")
+		return
+	}
+	s.totp.setPending(u.Name, key.Secret(), s.cfg.Now().Add(pendingTTL))
+	auditDetail(r, "two factor setup started at sign-in")
+	writeJSON(w, http.StatusOK, map[string]string{
+		"secret": key.Secret(),
+		"uri":    key.URL(),
+		"qr":     qrDataURL(key),
+	})
+}
+
+// loginTOTPEnable handles POST /api/login/totp/enable: the first code of the
+// app turns the second factor on, ends the sign-in with a session, and
+// returns the recovery codes, once.
+func (s *server) loginTOTPEnable(w http.ResponseWriter, r *http.Request) {
+	o := r.Context().Value(ctxKey{}).(origin)
+	if ok, wait := s.totp.limiter.Attempt(o.client); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		writeError(w, http.StatusTooManyRequests, "too many sign-in attempts, try again later")
+		return
+	}
+	var body struct {
+		Ticket string `json:"ticket"`
+		Code   string `json:"code"`
+	}
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	u, ok := s.enrolTicket(w, r, body.Ticket)
+	if !ok {
+		return
+	}
+	secret, ok := s.totp.takePending(u.Name, s.cfg.Now())
+	if !ok {
+		writeError(w, http.StatusConflict, "start again: the secret was not asked for or it is too old")
+		return
+	}
+	if !s.totp.guard.Valid(secret, body.Code) {
+		s.totp.enrol.Fail(body.Ticket)
+		log.Printf("login: wrong code while setting up the second factor for %s from %s", u.Name, o.client)
+		writeError(w, http.StatusUnauthorized, "wrong code: check the clock of the phone and try the next code")
+		return
+	}
+	plain, hashes, err := auth.NewRecoveryCodes()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not make recovery codes")
+		return
+	}
+	if _, err := s.cfg.Ctl.UsersTOTPSet(r.Context(), u.Name, secret, hashes); err != nil {
+		ctlError(w, err)
+		return
+	}
+	s.totp.enrol.Done(body.Ticket)
+	s.totp.dropPending(u.Name)
+	s.totp.limiter.Reset(o.client)
+	auditDetail(r, "two factor sign in on")
+	id, csrf := s.sessions.CreateMeta(u.Name, o.client.String(), r.UserAgent())
+	secure := r.TLS != nil || (o.peer.IsLoopback() && r.Header.Get("X-Forwarded-Proto") == "https")
+	setCookie(w, sessionCookie, id, true, secure)
+	setCookie(w, csrfCookie, csrf, false, secure)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "recovery": plain})
 }

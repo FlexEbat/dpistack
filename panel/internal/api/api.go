@@ -70,6 +70,10 @@ type Config struct {
 	Build BuildInfo
 	// Update asks GitHub for a newer release; nil switches the check off.
 	Update *update.Checker
+	// Require2FA makes the second factor mandatory (PANEL_2FA_REQUIRED): an
+	// account without one is asked to set it up right after its password, and
+	// a session of such an account is not valid.
+	Require2FA bool
 }
 
 type server struct {
@@ -111,6 +115,8 @@ func New(cfg Config) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/login", s.login)
 	mux.HandleFunc("POST /api/login/totp", s.loginTOTP)
+	mux.HandleFunc("POST /api/login/totp/setup", s.loginTOTPSetup)
+	mux.HandleFunc("POST /api/login/totp/enable", s.loginTOTPEnable)
 	mux.HandleFunc("POST /api/logout", s.authed(s.logout))
 	mux.HandleFunc("GET /api/me", s.authed(s.me))
 	mux.HandleFunc("POST /api/me/password", s.authed(s.mePassword))
@@ -278,7 +284,10 @@ func (s *server) authed(next http.HandlerFunc) http.HandlerFunc {
 				found := false
 				var err error
 				user, found, err = s.users.Find(name)
-				if err != nil || !found {
+				// With the second factor required, a session of an account
+				// that has none is not valid: it ends here and the person
+				// signs in again, which asks them to set it up.
+				if err != nil || !found || (s.cfg.Require2FA && !hasTOTP(user)) {
 					s.sessions.Delete(c.Value)
 					ok = false
 				}
@@ -351,6 +360,17 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.limiter.Reset(o.client)
+	if s.cfg.Require2FA && !hasTOTP(user) {
+		// The password was right but the settings ask for a second factor:
+		// a ticket that can only be used to set one up, no session.
+		auditDetail(r, "password ok, second factor setup needed")
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":                  false,
+			"totp_enrol_required": true,
+			"ticket":              s.totp.enrol.Create(user.Name, o.client.String()),
+		})
+		return
+	}
 	if hasTOTP(user) {
 		// The password was right; the session waits for the second factor.
 		auditDetail(r, "password ok, second factor needed")

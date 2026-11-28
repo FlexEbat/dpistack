@@ -19,7 +19,8 @@ export function refusal(body) {
 }
 
 // The words of the two factor section.
-export function twoFactorText(on) {
+export function twoFactorText(on, required) {
+  if (on && required) return "Two factor sign in is on, and the settings require it: it cannot be turned off here.";
   return on
     ? "Two factor sign in is on: after the password you enter a code from your authenticator app."
     : "Two factor sign in is off. With it, the password alone does not sign anyone in.";
@@ -87,11 +88,13 @@ export function start(api, els, onError, me) {
   // first code proves that the app has the secret; the recovery codes are
   // shown once and are not kept here after "I have saved them".
   let on = Boolean(me.two_factor);
+  const required = Boolean(me.two_factor_required);
   const post = (path, body) =>
     api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
   function showTwoFactor() {
-    els.tfStatus.textContent = twoFactorText(on);
+    els.tfStatus.textContent = twoFactorText(on, required);
+    els.tfOff.hidden = required;
     els.tfStart.hidden = on || !els.tfSetup.hidden;
     els.tfManage.hidden = !on || !els.tfCodes.hidden;
   }
