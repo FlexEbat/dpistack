@@ -2736,7 +2736,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.63.0"
+DPISTACK_VERSION="0.64.0"
 
 : "${DRY_RUN:=0}"
 
@@ -8212,6 +8212,7 @@ declare -gA KEY_HINT=(
 	[PANEL_TLS]='The certificate of the panel, which always serves HTTPS: selfsigned (made and renewed here, fingerprint in dpistack tls show) or existing (a certificate from Cloudflare, Certbot or another authority: PANEL_CERT and PANEL_KEY, or dpistack tls import). Behind nginx the certificate is NGINX_TLS.'
 	[PANEL_CERT]='Path of the PEM certificate the panel serves when PANEL_TLS=existing. The user dpistack must be able to read it; it is read again when the file changes.'
 	[PANEL_KEY]='Path of the PEM private key of PANEL_CERT.'
+	[PANEL_2FA_REQUIRED]='Require a second factor (an authenticator app code) for every panel account. An account without one is asked to set it up right after its password and gets no session until it has; it cannot be turned off by the person, only reset by a manager or by root on the host. API tokens are not affected.'
 	[NTOPNG_PORT]='ntopng port.'
 	[PANEL_SOURCE]='How to get the panel program: build it, take a ready one or choose automatically.'
 	[PANEL_RUNTIME]='Where the panel runs: as a service on the host or as a Docker container (host commands go through nsenter).'
@@ -12664,6 +12665,7 @@ schema_init() {
 	_schema_add 'PANEL_TLS|enum|selfsigned|selfsigned,existing|advanced|access|access panel|light|no'
 	_schema_add 'PANEL_CERT|free|||advanced|access|access panel|light|no'
 	_schema_add 'PANEL_KEY|free|||advanced|access|access panel|light|no'
+	_schema_add 'PANEL_2FA_REQUIRED|enum|no|yes,no|advanced|access|access panel|light|no'
 	_schema_add 'NTOPNG_PORT|int|3000|1..65535|advanced|access|ntopng access|light|no'
 	_schema_add 'PANEL_SOURCE|enum|auto|auto,build,prebuilt|advanced|components|panel|heavy|no'
 	_schema_add 'PANEL_RUNTIME|enum|native|native,docker|basic|components|panel|heavy|no'
@@ -13138,6 +13140,7 @@ SCHEMA_SINCE_TABLE="
 0.59.0: BACKUP_SCHEDULE BACKUP_KEEP BACKUP_DIR BACKUP_AGE_RECIPIENT
 0.60.0: PANEL_TLS PANEL_CERT PANEL_KEY
 0.62.0: CADDY_DOMAIN
+0.64.0: PANEL_2FA_REQUIRED
 "
 
 # schema_since <key> - the release that brought the key, or nothing.
@@ -15381,6 +15384,7 @@ panel_args() {
 	if panel_tls_wanted; then
 		args+=" -tls-cert $(panel_tls_cert) -tls-key $(panel_tls_key)"
 	fi
+	[[ "${CONF[PANEL_2FA_REQUIRED]:-no}" == "yes" ]] && args+=" -require-2fa"
 	# Without the flag the panel shows that viewing events is off.
 	[[ "${CONF[EVE_FILE]:-yes}" == "yes" ]] && args+=" -eve-file $(path_suricata_eve_json)"
 	# The Tests and Alerts screens read these two files whatever /metrics does.

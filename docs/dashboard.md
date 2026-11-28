@@ -64,6 +64,12 @@ sudo dpistack users disable anna
 
 The last user who may manage users cannot be removed, disabled or demoted. A change of the role or the password ends that user's sessions; a disabled user is cut off at once.
 
+## Two factor sign-in
+
+An account can have a second factor: a code from an authenticator app (TOTP, the six digits that change every 30 seconds) next to the password. Turn it on in Account: enter your password, scan the QR code, enter the first code, and save the ten recovery codes that are then shown once (each works one time). From then on the password alone signs nobody in. If the phone is lost, a recovery code signs in, and a user who may manage users can reset the factor of an account in the Users table (or root: `sudo dpistack users totp-reset NAME`).
+
+To make it compulsory for every account set `PANEL_2FA_REQUIRED=yes` (`dpistack settings set PANEL_2FA_REQUIRED=yes`). An account that has no second factor then sets it up right after its password, on the sign-in page, and gets a session only when the first code is right; a session of an account without one is not valid. The person cannot turn it off (a manager or root can reset it, and the next sign-in sets it up again). API tokens are separate credentials and are not asked for a code. Keep backups of `users.json` encrypted (`BACKUP_AGE_RECIPIENT`): it holds the secrets.
+
 ## The audit log
 
 Every action that can change something is written to `/var/lib/dpistack/audit/audit.jsonl`: who (the user name, or `-` for a call with no sign-in), from which address, what, the result (`ok`, `denied` or `error`) and a short note. That covers signing in (a wrong password is a line with the name that was tried), every change made in the panel, and every `dpistack` command that changes something when it is run by hand with `sudo` (the line says `cli <command>` and names the user who ran `sudo`). Reading screens and commands such as `list` and `status` leave no line.
