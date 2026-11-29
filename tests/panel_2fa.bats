@@ -37,7 +37,7 @@ unit() { cat "$E/systemd/system/dpistack-panel.service"; }
 @test "yes: the unit starts the panel with -require-2fa" {
 	run install_base --set PANEL_2FA_REQUIRED=yes
 	[ "$status" -eq 0 ]
-	unit | grep -q -- ' -require-2fa'
+	unit | grep -q -- ' -require-2fa=yes'
 }
 
 @test "turning it off again takes the flag out of the unit" {
@@ -57,4 +57,17 @@ unit() { cat "$E/systemd/system/dpistack-panel.service"; }
 	run install_base --set PANEL_RUNTIME=docker --set PANEL_2FA_REQUIRED=yes
 	[ "$status" -eq 0 ]
 	grep -rq -- 'require-2fa' "$E/dpistack" "$DPISTACK_ROOT" 2>/dev/null
+}
+
+@test "privileged: the unit starts the panel with -require-2fa=privileged" {
+	run install_base --set PANEL_2FA_REQUIRED=privileged
+	[ "$status" -eq 0 ]
+	unit | grep -q -- ' -require-2fa=privileged'
+	! unit | grep -q -- ' -require-2fa=yes'
+}
+
+@test "yes is passed with its value, so the panel reads it the same way" {
+	run install_base --set PANEL_2FA_REQUIRED=yes
+	[ "$status" -eq 0 ]
+	unit | grep -q -- ' -require-2fa=yes'
 }

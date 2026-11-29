@@ -68,7 +68,8 @@ func run(args []string) error {
 	ctlPrefix := fs.String("ctl-prefix", "", "comma-separated command that runs dpistack on the host from a container, e.g. nsenter,-t,1,-m,-u,-i,-n,-p,--; replaces sudo")
 	tlsCert := fs.String("tls-cert", "", "PEM certificate: with -tls-key the panel serves HTTPS itself (PANEL_TLS); read again when the file changes")
 	tlsKey := fs.String("tls-key", "", "PEM private key of -tls-cert")
-	require2FA := fs.Bool("require-2fa", false, "require a second factor for every account (PANEL_2FA_REQUIRED): an account without one sets it up at its next sign-in")
+	require2FA := policyFlag{value: api.Require2FANo}
+	fs.Var(&require2FA, "require-2fa", "require a second factor (PANEL_2FA_REQUIRED): yes for every account, privileged for the accounts that may change the system, no for none; bare -require-2fa means yes. An account it covers sets one up at its next sign-in")
 	useSudo := fs.Bool("sudo", true, "run dpistack through sudo -n")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -144,7 +145,7 @@ func run(args []string) error {
 		Version:     *version,
 		Build:       api.BuildInfo{Commit: buildCommit, Time: buildTime},
 		Update:      checker,
-		Require2FA:  *require2FA,
+		Require2FA:  require2FA.value,
 		Policy:      policy,
 		AuthFile:    *authFile,
 		UsersFile:   *usersFile,
@@ -232,4 +233,26 @@ func auditLog(path string) *audit.Log {
 		return nil
 	}
 	return &audit.Log{Path: path}
+}
+
+// policyFlag is -require-2fa: yes, privileged or no. The bare flag means yes,
+// as it did before the value existed.
+type policyFlag struct{ value string }
+
+func (p *policyFlag) String() string { return p.value }
+
+func (p *policyFlag) IsBoolFlag() bool { return true }
+
+func (p *policyFlag) Set(v string) error {
+	switch v {
+	case "true", api.Require2FAAll:
+		p.value = api.Require2FAAll
+	case "false", api.Require2FANo:
+		p.value = api.Require2FANo
+	case api.Require2FAPrivileged:
+		p.value = api.Require2FAPrivileged
+	default:
+		return fmt.Errorf("want yes, privileged or no, not %q", v)
+	}
+	return nil
 }

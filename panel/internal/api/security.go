@@ -67,7 +67,7 @@ func (s *server) bearer(next http.HandlerFunc, w http.ResponseWriter, r *http.Re
 	// With the second factor required, a token does not outlive the factor of
 	// its owner: after a reset the owner signs in and sets one up again, and
 	// the token works again from then on.
-	if s.cfg.Require2FA && !hasTOTP(owner) {
+	if s.requires2FA(owner) && !hasTOTP(owner) {
 		writeError(w, http.StatusUnauthorized, "the owner of this token has no second factor and the settings require one: the owner signs in to set it up")
 		return
 	}
@@ -252,7 +252,7 @@ func (s *server) securityTokenCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	maxDays := 365
-	if s.cfg.Require2FA {
+	if s.requires2FA(who(r)) {
 		// A token cannot carry a code, so with the second factor required it
 		// lives shorter.
 		maxDays = tokenDaysRequired2FA

@@ -73,6 +73,21 @@ func (u User) Effective() []string {
 	return RolePerms(u.Role)
 }
 
+// readOnlyPerms are the permissions that change nothing on the host: looking,
+// acknowledging events, running the self tests and reading the audit log.
+var readOnlyPerms = []string{PermView, PermEventsAck, PermTestsRun, PermAuditView}
+
+// Privileged reports whether the user may change the system: any permission
+// beyond looking at it, acknowledging events and running the tests.
+func (u User) Privileged() bool {
+	for _, p := range u.Effective() {
+		if !slices.Contains(readOnlyPerms, p) {
+			return true
+		}
+	}
+	return false
+}
+
 // Has reports whether the user holds a permission.
 func (u User) Has(perm string) bool {
 	return slices.Contains(u.Effective(), perm)
