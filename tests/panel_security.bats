@@ -221,11 +221,11 @@ json() { grep '^{' <<<"$output"; }
 check() { "$CTL" security check --json; }
 level() { jq -r --arg id "$1" '.checks[] | select(.id == $id) | .level' <<<"$CHECK"; }
 
-@test "security check: the answer has six items, each with a level and a fix where it is not ok" {
+@test "security check: the answer has seven items, each with a level and a fix where it is not ok" {
 	CHECK=$(check)
-	[ "$(jq -r '[.checks[].id] | join(",")' <<<"$CHECK")" = "access-mode,tls,default-ports,stale-users,rules-files,secret-files" ]
+	[ "$(jq -r '[.checks[].id] | join(",")' <<<"$CHECK")" = "access-mode,tls,default-ports,stale-users,two-factor,rules-files,secret-files" ]
 	[ "$(jq '[.checks[] | select(.level != "ok" and .level != "na" and .fix == "")] | length' <<<"$CHECK")" = 0 ]
-	[ "$(jq '.counts | add' <<<"$CHECK")" = 6 ]
+	[ "$(jq '.counts | add' <<<"$CHECK")" = 7 ]
 }
 
 @test "security check: a machine that listens on localhost only has nothing to say about the network" {
@@ -345,4 +345,39 @@ login() { # <user> <epoch> <result>
 	[ "$status" -eq 2 ]
 	run "$CTL" security frobnicate
 	[ "$status" -eq 2 ]
+}
+
+@test "security check: the accounts that may change the system and have no second factor are named while the settings do not ask for one" {
+	CHECK=$(check)
+	[ "$(level two-factor)" = warn ]
+	detail=$(jq -r '.checks[] | select(.id=="two-factor") | .detail' <<<"$CHECK")
+	[[ "$detail" == *admin* ]]
+	[[ "$detail" != *ann* && "$detail" != *vic* && "$detail" != *cus* ]] # they only look, acknowledge and test
+	[[ "$detail" != *gone* ]]                                            # disabled
+	fix=$(jq -r '.checks[] | select(.id=="two-factor") | .fix' <<<"$CHECK")
+	[[ "$fix" == *PANEL_2FA_REQUIRED=privileged* ]]
+}
+
+@test "security check: a custom account with a permission beyond looking counts as privileged" {
+	jq '.users += [{name:"bob", role:"custom", perms:["view","backup.manage"], hash:"x", created:"2025-01-01T00:00:00Z", disabled:false}]' "$USERS" >"$USERS.new" && mv "$USERS.new" "$USERS"
+	detail=$(jq -r '.checks[] | select(.id=="two-factor") | .detail' <<<"$(check)")
+	[[ "$detail" == *bob* ]]
+}
+
+@test "security check: with the policy on the row is ok and says who will set one up" {
+	run "$CTL" settings set PANEL_2FA_REQUIRED=privileged
+	CHECK=$(check)
+	[ "$(level two-factor)" = ok ]
+	[[ "$(jq -r '.checks[] | select(.id=="two-factor") | .detail' <<<"$CHECK")" == *"admin will set one up"* ]]
+	run "$CTL" settings set PANEL_2FA_REQUIRED=yes
+	CHECK=$(check)
+	[ "$(level two-factor)" = ok ]
+	[[ "$(jq -r '.checks[] | select(.id=="two-factor") | .detail' <<<"$CHECK")" == *"every account"* ]]
+}
+
+@test "security check: an account that has a second factor is not named" {
+	jq '(.users[] | select(.name=="admin")) |= . + {totp:{secret:"JBSWY3DPEHPK3PXP",enabled:true,recovery:[]}}' "$USERS" >"$USERS.new" && mv "$USERS.new" "$USERS"
+	CHECK=$(check)
+	[ "$(level two-factor)" = ok ]
+	[[ "$(jq -r '.checks[] | select(.id=="two-factor") | .detail' <<<"$CHECK")" == *"Every account that may change the system has one"* ]]
 }
