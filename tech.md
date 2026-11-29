@@ -1,6 +1,6 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v113** (2026-11-24)
+**Document version: v114** (2026-11-24)
 **Program version: v0.66.0** (tasks 0-56 are done (18.58), 57 to 68 are all done (18.73, 18.81); two-factor sign-in can be required for all or for the privileged accounts (18.81, 18.82) and the security check names who has none (18.83); two-factor sign-in (18.80); Caddy as the other reverse proxy (18.79); a certificate is mandatory (18.78); the panel serves HTTPS itself (18.77); scheduled, retained and encrypted backups (18.76); settings that an update brings are asked for (18.75); the index of tasks, with what is done and what remains, is 18.0; the assumptions are in section 17)
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
@@ -16,6 +16,7 @@ Program changelog. Only the last five entries are kept; older ones are deleted (
 - v0.60.0: task 64 (18.77): `PANEL_TLS`, `PANEL_CERT`, `PANEL_KEY`, the panel serves HTTPS itself and reads a renewed certificate without a restart, `dpistack tls show|renew`, the watchdog renews a self-signed certificate 30 days before the end, one way of making self-signed certificates for the panel and for nginx (EC P-256, 825 days, subjectAltName).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v114: v0.66.0. 18.84 written, a decision only (D241), no code.
 - v113: v0.66.0. Task 70 done, 18.83 written (decision D240).
 - v112: v0.65.0. 18.82 written (decisions D237 to D239), the value `privileged` in 4.3.
 - v111: v0.64.1. 18.81 second pass (decisions D235, D236).
@@ -2959,4 +2960,12 @@ Open: the state of triage (acknowledged, snoozed) does not silence a delivery (d
 | id | decision |
 | --- | --- |
 | D240 | **A warning for the privileged accounts only, and only while the policy is off.** A viewer with a password alone is a choice an owner may make; an administrator with one is what the check is for. With the policy on, the accounts without a factor are not a finding: the panel itself asks them at the next sign in, and a warning that cannot be fixed by anything but waiting would teach the owner to ignore the list |
+
+### 18.84 Decision: no native HTTPS for ntopng and EveBox (D241, v0.66.0, no code)
+
+**The question.** In `ACCESS_MODE=lan` the components listen on the local network over plain HTTP on their own ports (the `access-mode` and `default-ports` items of the security check say so). ntopng and EveBox both have a switch for HTTPS of their own. Should the installer turn it on, with the certificate that the panel already uses?
+
+| id | decision |
+| --- | --- |
+| D241 | **No. The way to HTTPS for the components is `ACCESS_MODE=nginx` or `caddy`, which exist.** In those modes the components listen on 127.0.0.1 and the proxy serves them over TLS with a certificate made here or imported (`NGINX_TLS`, `dpistack tls import`), so there is already a ready-made solution and a second one, inside each component, would be a new place where a certificate has to be made, renewed, readable by two more service accounts and rotated on a restart of each service. The two components also want the certificate in different shapes (ntopng a single PEM with key and chain, EveBox separate files and its own flag names), and none of that can be proved here without the real programs: the tests of this project use stand ins for them. `lan` stays what it is, a mode for a network one trusts, and the security check keeps naming it with the fix `ACCESS_MODE=localhost` or `ACCESS_MODE=nginx`. Revisit if a component stops working behind a proxy (a path prefix or a websocket that the proxy cannot carry) |
 
