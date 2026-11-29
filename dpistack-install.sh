@@ -2736,7 +2736,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.65.0"
+DPISTACK_VERSION="0.66.0"
 
 : "${DRY_RUN:=0}"
 
@@ -13276,6 +13276,54 @@ security_check_users() {
 	fi
 }
 
+# The second factor: who signs in with a password alone, and what the settings
+# say about it. "Privileged" is the rule of the panel (auth.User.Privileged):
+# any permission beyond viewing, acknowledging events, running the tests and
+# reading the audit log. A custom account is judged by its own permissions.
+security_check_twofactor() {
+	local users total policy lacking_all lacking_priv names
+	if [[ "$(security_val PANEL_ENABLE)" != yes ]]; then
+		security_row two-factor na "Second factor" "The panel is off, so there are no sign ins." ""
+		return 0
+	fi
+	users=$(users_load | jq -c --argjson pre "$(users_presets)" '[.users[]? | select((.disabled // false) | not)
+		| {name, factor: (.totp != null),
+			privileged: ((if .role == "custom" then (.perms // []) else ($pre[.role] // []) end)
+				| map(select(. != "view" and . != "events.ack" and . != "tests.run" and . != "audit.view")) | length > 0)}]')
+	total=$(jq 'length' <<<"$users")
+	if ((total == 0)); then
+		security_row two-factor na "Second factor" "There are no accounts." ""
+		return 0
+	fi
+	policy=$(security_val PANEL_2FA_REQUIRED)
+	lacking_all=$(jq -r '[.[] | select(.factor | not) | .name] | join(", ")' <<<"$users")
+	lacking_priv=$(jq -r '[.[] | select(.privileged and (.factor | not)) | .name] | join(", ")' <<<"$users")
+	case "$policy" in
+	yes)
+		if [[ -z "$lacking_all" ]]; then
+			security_row two-factor ok "Second factor" "The settings require one for every account, and every account has one." ""
+		else
+			security_row two-factor ok "Second factor" "The settings require one for every account; $lacking_all will set one up at the next sign in." ""
+		fi
+		;;
+	privileged)
+		if [[ -z "$lacking_priv" ]]; then
+			security_row two-factor ok "Second factor" "The settings require one for the accounts that may change the system, and each has one." ""
+		else
+			security_row two-factor ok "Second factor" "The settings require one for the accounts that may change the system; $lacking_priv will set one up at the next sign in." ""
+		fi
+		;;
+	*)
+		names="$lacking_priv"
+		if [[ -z "$names" ]]; then
+			security_row two-factor ok "Second factor" "Every account that may change the system has one, though the settings do not require it." ""
+		else
+			security_row two-factor warn "Second factor" "These accounts may change the system and sign in with a password alone: $names." "dpistack settings set PANEL_2FA_REQUIRED=privileged (they set one up at the next sign in), or turn it on in Account"
+		fi
+		;;
+	esac
+}
+
 # Who may change the rules: a world writable file is a way to turn them off.
 security_check_rules() {
 	local f mode owner bad="" seen=0
@@ -13329,6 +13377,7 @@ security_check() {
 		security_check_tls
 		security_check_ports
 		security_check_users
+		security_check_twofactor
 		security_check_rules
 		security_check_secrets
 	} | jq -sc .)
