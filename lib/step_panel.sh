@@ -157,7 +157,10 @@ panel_args() {
 	if panel_tls_wanted; then
 		args+=" -tls-cert $(panel_tls_cert) -tls-key $(panel_tls_key)"
 	fi
-	[[ "${CONF[PANEL_2FA_REQUIRED]:-no}" == "yes" ]] && args+=" -require-2fa"
+	case "${CONF[PANEL_2FA_REQUIRED]:-no}" in
+	yes) args+=" -require-2fa=yes" ;;
+	privileged) args+=" -require-2fa=privileged" ;;
+	esac
 	# Without the flag the panel shows that viewing events is off.
 	[[ "${CONF[EVE_FILE]:-yes}" == "yes" ]] && args+=" -eve-file $(path_suricata_eve_json)"
 	# The Tests and Alerts screens read these two files whatever /metrics does.

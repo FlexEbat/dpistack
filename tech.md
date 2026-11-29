@@ -1,11 +1,12 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v111** (2026-11-24)
-**Program version: v0.64.1** (tasks 0-56 are done (18.58), 57 to 68 are all done (18.73, 18.81); two-factor sign-in can be required (18.81); two-factor sign-in (18.80); Caddy as the other reverse proxy (18.79); a certificate is mandatory (18.78); the panel serves HTTPS itself (18.77); scheduled, retained and encrypted backups (18.76); settings that an update brings are asked for (18.75); the index of tasks, with what is done and what remains, is 18.0; the assumptions are in section 17)
+**Document version: v112** (2026-11-24)
+**Program version: v0.65.0** (tasks 0-56 are done (18.58), 57 to 68 are all done (18.73, 18.81); two-factor sign-in can be required for all or for the privileged accounts (18.81, 18.82); two-factor sign-in (18.80); Caddy as the other reverse proxy (18.79); a certificate is mandatory (18.78); the panel serves HTTPS itself (18.77); scheduled, retained and encrypted backups (18.76); settings that an update brings are asked for (18.75); the index of tasks, with what is done and what remains, is 18.0; the assumptions are in section 17)
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
+- v0.65.0: 18.82. `PANEL_2FA_REQUIRED=privileged` asks for a second factor only the accounts that may change the system; `-require-2fa` takes yes, privileged or no (bare means yes).
 - v0.64.1: 18.81 second pass. With `PANEL_2FA_REQUIRED=yes` an API token is refused while its owner has no second factor, and a new token lives at most 90 days.
 - v0.64.0: task 68 (18.81): `PANEL_2FA_REQUIRED`. With it on, an account without a second factor sets one up on the sign-in page right after its password (QR code, first code, recovery codes once) and has no session before; a session of such an account is not valid; the person cannot turn it off; the panel flag is `-require-2fa`.
 - v0.63.0: task 65 (18.80): two-factor sign-in. TOTP (RFC 6238) with ten recovery codes; the password alone gives a ticket, the code gives the session; set up and turned off in Account, reset by a manager; `users totp-set|totp-reset|totp-used`; the panel's CSP allows `data:` images for the QR code; the panel JS and Go are now built and tested locally with Go 1.27.
@@ -14,6 +15,7 @@ Program changelog. Only the last five entries are kept; older ones are deleted (
 - v0.60.0: task 64 (18.77): `PANEL_TLS`, `PANEL_CERT`, `PANEL_KEY`, the panel serves HTTPS itself and reads a renewed certificate without a restart, `dpistack tls show|renew`, the watchdog renews a self-signed certificate 30 days before the end, one way of making self-signed certificates for the panel and for nginx (EC P-256, 825 days, subjectAltName).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v112: v0.65.0. 18.82 written (decisions D237 to D239), the value `privileged` in 4.3.
 - v111: v0.64.1. 18.81 second pass (decisions D235, D236).
 - v110: v0.64.0. Task 68 done, 18.81 written (decisions D229 to D234), one key in 4.3, a section on two factor sign-in in the dashboard guide.
 - v109: v0.63.0. Task 65 done, 18.80 written (decisions D220 to D228); every task of the list 57 to 67 is done.
@@ -297,7 +299,7 @@ The format is `KEY=value`, one per line, no quotes and no substitutions. The che
 | `PANEL_TLS` | `selfsigned` | `selfsigned` or `existing`: the certificate the panel serves; the panel always serves HTTPS (behind `ACCESS_MODE=nginx` the certificate is `NGINX_TLS`'s and this key is not used). There is no `none` since v0.61.0 (18.78) |
 | `PANEL_CERT` | empty | absolute path of the PEM certificate for `PANEL_TLS=existing`; the user `dpistack` must be able to read it |
 | `PANEL_KEY` | empty | absolute path of its PEM private key |
-| `PANEL_2FA_REQUIRED` | `no` | `yes` or `no`: every account must have a second factor (task 68, 18.81). An account without one is asked to set it up right after its password and has no session until it has; the person cannot turn it off. An API token stops working while its owner has no second factor and a new one lives at most 90 days (18.81) |
+| `PANEL_2FA_REQUIRED` | `no` | `yes`, `privileged` or `no`: `yes` makes a second factor mandatory for every account, `privileged` only for the accounts that may change the system (18.82) (task 68, 18.81). An account without one is asked to set it up right after its password and has no session until it has; the person cannot turn it off. An API token stops working while its owner has no second factor and a new one lives at most 90 days (18.81) |
 | `PANEL_RUNTIME` | `native` | `native` (the unit `dpistack-panel.service`) or `docker` (the service `panel` of the same compose project: the image `dpistack-panel:<hash of the binary>` built on the host from `alpine`, `network_mode: host`, `pid: host`, `privileged`; commands to the host go through `nsenter -t 1 -m -u -i -n -p -- env DPISTACK_CALLER=panel dpistack ...`); heavy, affects the `panel` step |
 | `PANEL_SOURCE` | `auto` | `auto` (a ready binary next to the installer, else a build), `build` (needs Go) or `prebuilt` (a ready binary only) |
 | `NGINX_MANAGE` | `snippet` | `yes` (edits and reloads the system nginx) or `snippet` (only writes a file and prints the command) |
@@ -1349,6 +1351,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 64 | TLS of the panel, self-signed certificates | **done** (v0.60.0). The panel serves HTTPS itself (`PANEL_TLS`) with a self-signed certificate that the program makes, renews and shows the fingerprint of; the nginx certificate is made the same way | v0.60.0 | 18.73, 18.77 |
 | 65 | two-factor sign-in | **done** (v0.63.0). TOTP for the accounts of the panel with recovery codes, set up by the person in Account, taken off by the person or by a manager; opt-in per account (18.80) | v0.63.0 | 18.73, 18.80 |
 | 68 | two-factor sign-in can be required | **done** (v0.64.0). `PANEL_2FA_REQUIRED=yes`: an account without a second factor sets it up at sign-in and has no session before; no way for the person to turn it off (18.81) | v0.64.0 | 18.81 |
+| 69 | two-factor policy for the privileged accounts | **done** (v0.65.0). `PANEL_2FA_REQUIRED=privileged` covers only the accounts that may change the system (18.82) | v0.65.0 | 18.82 |
 
 **Rules for the tasks not yet done.** Decided on the request of 2026-10-31 (`todo.md`), "choose yourself". General rules for all of them: (1) Nothing is shown that the program cannot really do: the IPS page does not say "dry run" unless a drop is really tested (task 42 calls what it does a "rule test"). (2) Every change of the system goes through a verb of section 4.5; the panel never writes outside `/var/lib/dpistack`. (3) Every action that changes something is written to the audit log (task 35) with the user, the time, the address and the result. (4) The permission of the user is checked in the panel for every route (task 34), the verbs trust the panel. (5) There are no resource budgets for the panel. (6) New screens follow the design of 9.1 and work in both themes.
 
@@ -2925,4 +2928,20 @@ Open: the state of triage (acknowledged, snoozed) does not silence a delivery (d
 | --- | --- |
 | D235 | **The token follows the factor of its owner, it is not revoked.** The owner is read on every request already (a disabled owner stops a token at once); the same check covers a reset. A revoked token would have to be made again by hand after the owner sets the factor up, which punishes the right person for the reset |
 | D236 | **90 days under the policy.** A token cannot answer a code, so its lifetime is what limits a leak; the owner who asked for a second factor everywhere asked for shorter exposure too. The root verb is not capped: it is the owner of the host acting on purpose |
+
+### 18.82 Task 69: the policy can cover only the privileged accounts (v0.65.0)
+
+**The finding.** `PANEL_2FA_REQUIRED=yes` (18.81) is all or nothing. A panel with many read-only viewers (people who only watch the dashboard) cannot ask them for an authenticator app, but its administrators should have one.
+
+**What changed.** `PANEL_2FA_REQUIRED` takes `yes` (every account, as before), `privileged` or `no`. An account is privileged when it holds any permission beyond viewing, acknowledging events, running the tests and reading the audit log (`auth.User.Privileged`): the presets operator and admin, and a custom account with such a permission. Every rule of 18.81 is now decided per account by `server.requires2FA(user)`: the enrolment ticket at sign-in, the invalid session without a factor, the refused turn-off, `two_factor_required` in `/api/me`, the token of an owner without a factor and the 90 day limit of a new token (the account that makes it). The panel flag `-require-2fa` takes `yes`, `privileged` or `no`; the bare flag still means `yes`, so a unit written by v0.64 works with the new binary. The unit written by the installer now says `-require-2fa=yes` or `-require-2fa=privileged`, and nothing when the key is `no`.
+
+**Not done, on purpose.** An account whose role changes to a privileged one while it is signed in and has no factor loses its session at its next request (the session check reads the account every time) and is asked to set one up at the next sign-in. There is no grace period.
+
+**Tested.** 1 Go test of the permission rule in `internal/auth`, 2 Go tests of the policy in `internal/api/totp_required_test.go`, 1 test of the flag in `cmd/panel/main_test.go`, 2 shell tests in `tests/panel_2fa.bats`.
+
+| id | decision |
+| --- | --- |
+| D237 | **The value is called `privileged`, not `admins`.** The operator preset and custom accounts can change the system too; a name that said admin would leave them out in the reader's mind |
+| D238 | **Privileged is defined by what is left out.** Looking, acknowledging events, running the tests and reading the audit log change nothing on the host; every other permission, including one added to the catalog later, counts. A new permission is thus covered by default, which is the safe side |
+| D239 | **A bool flag that also takes a value.** An old unit with a bare `-require-2fa` has to keep working with the new binary during an update, so the flag keeps `IsBoolFlag` and reads the bare form as `yes` |
 

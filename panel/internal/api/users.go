@@ -67,7 +67,7 @@ func viewOf(u auth.User) userView {
 // me handles GET /api/me.
 func (s *server) me(w http.ResponseWriter, r *http.Request) {
 	v := viewOf(who(r))
-	v.TwoFactorRequired = s.cfg.Require2FA
+	v.TwoFactorRequired = s.requires2FA(who(r))
 	writeJSON(w, http.StatusOK, v)
 }
 

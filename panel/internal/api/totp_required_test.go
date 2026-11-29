@@ -40,7 +40,7 @@ func requiredEnv(t *testing.T) *env {
 			t.Fatal(err)
 		}
 		c.Ctl = &ctl.Runner{Path: script}
-		c.Require2FA = true
+		c.Require2FA = Require2FAAll
 	})
 }
 
@@ -247,7 +247,7 @@ func usersWithFactor(t *testing.T) string {
 }
 
 func TestATokenDoesNotWorkWhileItsOwnerHasNoSecondFactorUnderThePolicy(t *testing.T) {
-	e := securityEnvWith(t, usersWithFactor(t), func(c *Config) { c.Require2FA = true })
+	e := securityEnvWith(t, usersWithFactor(t), func(c *Config) { c.Require2FA = Require2FAAll })
 	// secRead belongs to an, who has a factor; secViewer to admin, who has none.
 	if w := e.bearer(secRead, "GET", "/api/me", ""); w.Code != 200 {
 		t.Fatalf("the token of an account with a second factor must work: %d %s", w.Code, w.Body)
@@ -264,7 +264,7 @@ func TestATokenDoesNotWorkWhileItsOwnerHasNoSecondFactorUnderThePolicy(t *testin
 }
 
 func TestNewTokensLiveAtMostNinetyDaysUnderThePolicy(t *testing.T) {
-	e := securityEnvWith(t, usersWithFactor(t), func(c *Config) { c.Require2FA = true })
+	e := securityEnvWith(t, usersWithFactor(t), func(c *Config) { c.Require2FA = Require2FAAll })
 	cookies, csrf := e.signIn(t)
 	post := func(days string) int {
 		return e.do(req{method: "POST", path: "/api/security/tokens", cookies: cookies, headers: map[string]string{"X-CSRF-Token": csrf},
@@ -281,5 +281,52 @@ func TestNewTokensLiveAtMostNinetyDaysUnderThePolicy(t *testing.T) {
 	if c := off.do(req{method: "POST", path: "/api/security/tokens", cookies: cookies, headers: map[string]string{"X-CSRF-Token": csrf},
 		body: `{"name":"ci","scope":"read","days":365}`}).Code; c != 200 {
 		t.Fatalf("365 days stays allowed with the policy off, got %d", c)
+	}
+}
+
+// In the next tests vi is a viewer, an an analyst and admin an admin.
+func TestPrivilegedPolicyAsksOnlyThoseWhoMayChangeTheSystem(t *testing.T) {
+	e := setup(t, func(c *Config, dir string) {
+		path := filepath.Join(dir, "users.json")
+		if err := os.WriteFile(path, []byte(usersJSON(false)), 0o640); err != nil {
+			t.Fatal(err)
+		}
+		c.UsersFile = path
+		c.Require2FA = Require2FAPrivileged
+	})
+	// The admin has no second factor: a ticket to set one up, no session.
+	if ticket, w := e.enrolStep("admin", ""); ticket == "" || sessionOf(w) != nil {
+		t.Fatalf("an admin must be asked to set up a second factor: %d %s", w.Code, w.Body)
+	}
+	// The viewer and the analyst sign in with the password alone, as before.
+	for _, name := range []string{"vi", "an"} {
+		if _, w := e.passwordStep(name, ""); sessionOf(w) == nil {
+			t.Fatalf("%s is not privileged and must get a session: %s", name, w.Body)
+		}
+	}
+	// The setup of the second factor is for the accounts the policy covers: a
+	// viewer cannot start one with a ticket (it never gets a ticket at all).
+	if ticket, _ := e.enrolStep("vi", ""); ticket != "" {
+		t.Fatalf("an account the policy does not cover must not get an enrolment ticket")
+	}
+}
+
+func TestPrivilegedPolicySaysItInMeAndKeepsTurnOffForOthers(t *testing.T) {
+	e := setup(t, func(c *Config, dir string) {
+		path := filepath.Join(dir, "users.json")
+		if err := os.WriteFile(path, []byte(usersWithFactor(t)), 0o640); err != nil {
+			t.Fatal(err)
+		}
+		c.UsersFile = path
+		c.Require2FA = Require2FAPrivileged
+	})
+	// vi has no factor and is not covered: /api/me must not say it is required.
+	_, w := e.passwordStep("vi", "")
+	cookies := sessionOf(w)
+	if cookies == nil {
+		t.Fatalf("vi must sign in: %s", w.Body)
+	}
+	if m := e.do(req{method: "GET", path: "/api/me", cookies: cookies}); strings.Contains(m.Body.String(), "two_factor_required") {
+		t.Fatalf("a viewer must not be told it is required: %s", m.Body)
 	}
 }

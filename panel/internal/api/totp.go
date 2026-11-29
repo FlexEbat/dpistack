@@ -290,7 +290,7 @@ func (s *server) totpRecovery(w http.ResponseWriter, r *http.Request) {
 // totpDisable handles POST /api/me/totp/disable: with the password and a
 // code of the app or a recovery code.
 func (s *server) totpDisable(w http.ResponseWriter, r *http.Request) {
-	if s.cfg.Require2FA {
+	if s.requires2FA(who(r)) {
 		writeError(w, http.StatusConflict, "the settings require two factor sign in (PANEL_2FA_REQUIRED), so it cannot be turned off here; make new recovery codes instead, or ask a manager to reset it if the device is lost")
 		return
 	}
@@ -394,7 +394,7 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 func (s *server) enrolTicket(w http.ResponseWriter, r *http.Request, ticket string) (auth.User, bool) {
 	o := r.Context().Value(ctxKey{}).(origin)
 	name, ok := s.totp.enrol.Peek(ticket, o.client.String())
-	if !ok || !s.cfg.Require2FA {
+	if !ok {
 		writeError(w, http.StatusUnauthorized, "the sign-in took too long or did not start here: enter the password again")
 		return auth.User{}, false
 	}
@@ -405,7 +405,7 @@ func (s *server) enrolTicket(w http.ResponseWriter, r *http.Request, ticket stri
 		writeError(w, http.StatusInternalServerError, "could not set up the code: the password file is damaged or unreadable")
 		return auth.User{}, false
 	}
-	if !found || hasTOTP(u) {
+	if !found || hasTOTP(u) || !s.requires2FA(u) {
 		s.totp.enrol.Done(ticket)
 		writeError(w, http.StatusUnauthorized, "the sign-in took too long or did not start here: enter the password again")
 		return auth.User{}, false

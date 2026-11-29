@@ -166,7 +166,7 @@ schema_init() {
 	_schema_add 'PANEL_TLS|enum|selfsigned|selfsigned,existing|advanced|access|access panel|light|no'
 	_schema_add 'PANEL_CERT|free|||advanced|access|access panel|light|no'
 	_schema_add 'PANEL_KEY|free|||advanced|access|access panel|light|no'
-	_schema_add 'PANEL_2FA_REQUIRED|enum|no|yes,no|advanced|access|access panel|light|no'
+	_schema_add 'PANEL_2FA_REQUIRED|enum|no|yes,privileged,no|advanced|access|access panel|light|no'
 	_schema_add 'NTOPNG_PORT|int|3000|1..65535|advanced|access|ntopng access|light|no'
 	_schema_add 'PANEL_SOURCE|enum|auto|auto,build,prebuilt|advanced|components|panel|heavy|no'
 	_schema_add 'PANEL_RUNTIME|enum|native|native,docker|basic|components|panel|heavy|no'

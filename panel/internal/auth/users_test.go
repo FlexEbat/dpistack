@@ -126,3 +126,20 @@ func TestSessionsKnowTheirUserAndEndByUser(t *testing.T) {
 type timeT = time.Time
 
 func mustNow() time.Time { return time.Unix(1_700_000_000, 0) }
+
+func TestPrivilegedMeansMoreThanLookingAckingAndTesting(t *testing.T) {
+	for role, want := range map[string]bool{"viewer": false, "analyst": false, "operator": true, "admin": true} {
+		if got := (User{Role: role}).Privileged(); got != want {
+			t.Errorf("role %s: Privileged() = %v, want %v", role, got, want)
+		}
+	}
+	if (User{Role: "custom", Perms: []string{PermView, PermAuditView}}).Privileged() {
+		t.Error("a custom account that only looks and reads the audit log is not privileged")
+	}
+	if !(User{Role: "custom", Perms: []string{PermView, PermBackupManage}}).Privileged() {
+		t.Error("a custom account that can manage backups is privileged")
+	}
+	if (User{Role: "nonsense"}).Privileged() {
+		t.Error("an unknown role holds nothing")
+	}
+}

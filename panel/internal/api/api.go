@@ -70,10 +70,30 @@ type Config struct {
 	Build BuildInfo
 	// Update asks GitHub for a newer release; nil switches the check off.
 	Update *update.Checker
-	// Require2FA makes the second factor mandatory (PANEL_2FA_REQUIRED): an
-	// account without one is asked to set it up right after its password, and
-	// a session of such an account is not valid.
-	Require2FA bool
+	// Require2FA is the policy of PANEL_2FA_REQUIRED: Require2FAAll makes the
+	// second factor mandatory for every account, Require2FAPrivileged only for
+	// the accounts that may change the system. An account it covers is asked
+	// to set one up right after its password, and a session of such an account
+	// without one is not valid.
+	Require2FA string
+}
+
+// The values of Config.Require2FA; the empty string is Require2FANo.
+const (
+	Require2FANo         = "no"
+	Require2FAPrivileged = "privileged"
+	Require2FAAll        = "yes"
+)
+
+// requires2FA reports whether the policy asks this account for a second factor.
+func (s *server) requires2FA(u auth.User) bool {
+	switch s.cfg.Require2FA {
+	case Require2FAAll:
+		return true
+	case Require2FAPrivileged:
+		return u.Privileged()
+	}
+	return false
 }
 
 type server struct {
@@ -287,7 +307,7 @@ func (s *server) authed(next http.HandlerFunc) http.HandlerFunc {
 				// With the second factor required, a session of an account
 				// that has none is not valid: it ends here and the person
 				// signs in again, which asks them to set it up.
-				if err != nil || !found || (s.cfg.Require2FA && !hasTOTP(user)) {
+				if err != nil || !found || (s.requires2FA(user) && !hasTOTP(user)) {
 					s.sessions.Delete(c.Value)
 					ok = false
 				}
@@ -360,7 +380,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.limiter.Reset(o.client)
-	if s.cfg.Require2FA && !hasTOTP(user) {
+	if s.requires2FA(user) && !hasTOTP(user) {
 		// The password was right but the settings ask for a second factor:
 		// a ticket that can only be used to set one up, no session.
 		auditDetail(r, "password ok, second factor setup needed")
