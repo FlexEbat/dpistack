@@ -64,6 +64,13 @@ func (s *server) bearer(next http.HandlerFunc, w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusUnauthorized, "sign-in required")
 		return
 	}
+	// With the second factor required, a token does not outlive the factor of
+	// its owner: after a reset the owner signs in and sets one up again, and
+	// the token works again from then on.
+	if s.cfg.Require2FA && !hasTOTP(owner) {
+		writeError(w, http.StatusUnauthorized, "the owner of this token has no second factor and the settings require one: the owner signs in to set it up")
+		return
+	}
 	if act := actorOf(r); act != nil {
 		act.user = "token:" + tk.Name
 	}
@@ -216,6 +223,10 @@ func (s *server) securityTokens(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"tokens": out})
 }
 
+// tokenDaysRequired2FA is the longest life of a new API token while the
+// settings require two factor sign in.
+const tokenDaysRequired2FA = 90
+
 // securityTokenCreate handles POST /api/security/tokens with {name, scope,
 // days}. The answer holds the secret, and nothing else ever does.
 func (s *server) securityTokenCreate(w http.ResponseWriter, r *http.Request) {
@@ -240,8 +251,14 @@ func (s *server) securityTokenCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "the scope is read, viewer, analyst, operator or admin")
 		return
 	}
-	if body.Days < 1 || body.Days > 365 {
-		writeError(w, http.StatusBadRequest, "days is 1 to 365")
+	maxDays := 365
+	if s.cfg.Require2FA {
+		// A token cannot carry a code, so with the second factor required it
+		// lives shorter.
+		maxDays = tokenDaysRequired2FA
+	}
+	if body.Days < 1 || body.Days > maxDays {
+		writeError(w, http.StatusBadRequest, "days is 1 to "+strconv.Itoa(maxDays))
 		return
 	}
 	auditDetail(r, "create "+body.Name+" "+body.Scope)

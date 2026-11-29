@@ -42,9 +42,19 @@ func tokenRow(id, name, user, scope, secret, expires string) string {
 
 func securityEnv(t *testing.T) *env {
 	t.Helper()
+	return securityEnvWith(t, usersJSON(false), nil)
+}
+
+// securityEnvWith is securityEnv with the given users.json and a change of the
+// configuration.
+func securityEnvWith(t *testing.T, usersDoc string, change func(*Config)) *env {
+	t.Helper()
 	return setup(t, func(c *Config, dir string) {
+		if change != nil {
+			change(c)
+		}
 		users := filepath.Join(dir, "users.json")
-		if err := os.WriteFile(users, []byte(usersJSON(false)), 0o640); err != nil {
+		if err := os.WriteFile(users, []byte(usersDoc), 0o640); err != nil {
 			t.Fatal(err)
 		}
 		c.UsersFile = users

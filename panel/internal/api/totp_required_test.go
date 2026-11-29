@@ -232,3 +232,54 @@ func TestAManagerCanStillResetALostDeviceUnderThePolicy(t *testing.T) {
 		t.Fatalf("a manager must be able to reset it: %d %s\n%s", w.Code, w.Body, e.calls())
 	}
 }
+
+// usersWithFactor is the test users with a second factor on the account an.
+func usersWithFactor(t *testing.T) string {
+	t.Helper()
+	_, hashes, err := auth.NewRecoveryCodes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	hj, _ := json.Marshal(hashes)
+	return strings.Replace(usersJSON(false),
+		`"name":"an","role":"analyst","hash":"`+hashOK+`"`,
+		`"name":"an","role":"analyst","hash":"`+hashOK+`","totp":{"secret":"`+testTOTPSecret+`","recovery":`+string(hj)+`}`, 1)
+}
+
+func TestATokenDoesNotWorkWhileItsOwnerHasNoSecondFactorUnderThePolicy(t *testing.T) {
+	e := securityEnvWith(t, usersWithFactor(t), func(c *Config) { c.Require2FA = true })
+	// secRead belongs to an, who has a factor; secViewer to admin, who has none.
+	if w := e.bearer(secRead, "GET", "/api/me", ""); w.Code != 200 {
+		t.Fatalf("the token of an account with a second factor must work: %d %s", w.Code, w.Body)
+	}
+	w := e.bearer(secViewer, "GET", "/api/me", "")
+	if w.Code != 401 || !strings.Contains(w.Body.String(), "second factor") {
+		t.Fatalf("the token of an account without one must be 401 and say why: %d %s", w.Code, w.Body)
+	}
+	// With the policy off nothing changes.
+	off := securityEnvWith(t, usersWithFactor(t), nil)
+	if w := off.bearer(secViewer, "GET", "/api/me", ""); w.Code != 200 {
+		t.Fatalf("with the policy off the token must work: %d", w.Code)
+	}
+}
+
+func TestNewTokensLiveAtMostNinetyDaysUnderThePolicy(t *testing.T) {
+	e := securityEnvWith(t, usersWithFactor(t), func(c *Config) { c.Require2FA = true })
+	cookies, csrf := e.signIn(t)
+	post := func(days string) int {
+		return e.do(req{method: "POST", path: "/api/security/tokens", cookies: cookies, headers: map[string]string{"X-CSRF-Token": csrf},
+			body: `{"name":"ci","scope":"read","days":` + days + `}`}).Code
+	}
+	if c := post("91"); c != 400 {
+		t.Fatalf("91 days must be refused under the policy, got %d", c)
+	}
+	if c := post("90"); c != 200 {
+		t.Fatalf("90 days must be allowed, got %d", c)
+	}
+	off := securityEnvWith(t, usersWithFactor(t), nil)
+	cookies, csrf = off.signIn(t)
+	if c := off.do(req{method: "POST", path: "/api/security/tokens", cookies: cookies, headers: map[string]string{"X-CSRF-Token": csrf},
+		body: `{"name":"ci","scope":"read","days":365}`}).Code; c != 200 {
+		t.Fatalf("365 days stays allowed with the policy off, got %d", c)
+	}
+}
