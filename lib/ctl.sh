@@ -2137,11 +2137,15 @@ users_load() {
 # users_set_admin_hash <phc> - panel-passwd and the installer: the admin of
 # users.json gets the hash, and is made when it is not there.
 users_set_admin_hash() {
-	local hash="$1" cur
-	cur=$(users_load) || return 1
-	jq --arg h "$hash" --arg t "$(date -u +%FT%TZ)" '
-		if any(.users[]; .name=="admin") then .users |= map(if .name=="admin" then .hash=$h else . end)
-		else .users += [{name:"admin",role:"admin",hash:$h,created:$t,disabled:false}] end' <<<"$cur" | users_store
+	local hash="$1"
+	(
+		local cur
+		users_lock
+		cur=$(users_load) || return 1
+		jq --arg h "$hash" --arg t "$(date -u +%FT%TZ)" '
+			if any(.users[]; .name=="admin") then .users |= map(if .name=="admin" then .hash=$h else . end)
+			else .users += [{name:"admin",role:"admin",hash:$h,created:$t,disabled:false}] end' <<<"$cur" | users_store
+	)
 }
 
 users_check_name() {
@@ -2191,7 +2195,31 @@ users_exists() {
 	jq -e --arg n "$2" 'any(.users[]; .name==$n)' <<<"$1" >/dev/null
 }
 
+# users_lock - one writer of users.json at a time: every verb that changes it
+# reads, edits and writes the whole file, so two at once (two sign-ins that
+# use the same recovery code, a sign-in and an edit of an account) would lose
+# one change, or accept a code twice. Its own lock file, not the installer's:
+# an install that takes minutes must not stop a sign-in. It is held until the
+# shell that took it ends, so it is taken inside a subshell (cmd_users).
+users_lock() {
+	local lock_file
+	lock_file="$(dirname "$(path_lock_file)")/dpistack-users.lock"
+	mkdir -p "$(dirname "$lock_file")"
+	exec {USERS_LOCK_FD}>"$lock_file"
+	flock -w 30 "$USERS_LOCK_FD" || fail 1 "users: another change of users.json is running, try again later"
+}
+
 cmd_users() {
+	case "${1:-}" in
+	list | "") _cmd_users "$@" ;;
+	*) (
+		users_lock
+		_cmd_users "$@"
+	) || exit $? ;;
+	esac
+}
+
+_cmd_users() {
 	local sub="${1:-}"
 	[[ $# -gt 0 ]] && shift
 	local cur

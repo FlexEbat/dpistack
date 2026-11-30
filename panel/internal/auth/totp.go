@@ -128,9 +128,10 @@ func NewRecoveryCodes() (plain, hashes []string, err error) {
 		}
 		b := make([]byte, recoveryLen)
 		for j, v := range raw {
-			// 256 is not a multiple of 31, but 8 bits over 31 symbols leaves a
-			// bias under 3% on a 50 bit code that is checked only against
-			// stored hashes and is good once: not worth a rejection loop.
+			// 256 is not a multiple of 31, so the first 8 symbols come up a
+			// little more often (9 in 256 against 8). That costs about 0.02 bit
+			// of the 50 bit code, which is checked only against stored
+			// hashes and is good once: not worth a rejection loop.
 			b[j] = recoveryAlphabet[int(v)%len(recoveryAlphabet)]
 		}
 		code := string(b[:5]) + "-" + string(b[5:])

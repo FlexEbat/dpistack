@@ -1,11 +1,12 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v115** (2026-11-24)
-**Program version: v0.67.0** (tasks 0-56 are done (18.58), 57 to 68 are all done (18.73, 18.81); two-factor sign-in can be required for all or for the privileged accounts (18.81, 18.82) and the security check names who has none (18.83); two-factor sign-in (18.80); Caddy as the other reverse proxy (18.79); a certificate is mandatory (18.78); the panel serves HTTPS itself (18.77); scheduled, retained and encrypted backups (18.76); settings that an update brings are asked for (18.75); the index of tasks, with what is done and what remains, is 18.0; the assumptions are in section 17)
+**Document version: v116** (2026-11-30)
+**Program version: v0.67.1** (a review pass: one writer of users.json at a time (18.86); tasks 0-56 are done (18.58), 57 to 68 are all done (18.73, 18.81); two-factor sign-in can be required for all or for the privileged accounts (18.81, 18.82) and the security check names who has none (18.83); two-factor sign-in (18.80); Caddy as the other reverse proxy (18.79); a certificate is mandatory (18.78); the panel serves HTTPS itself (18.77); scheduled, retained and encrypted backups (18.76); settings that an update brings are asked for (18.75); the index of tasks, with what is done and what remains, is 18.0; the assumptions are in section 17)
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
+- v0.67.1: 18.86. Every `dpistack users` verb that changes users.json (and the admin password writer) takes a lock first, so a recovery code used by several sign-ins at once is accepted once and no change of an account is lost to a parallel one.
 - v0.67.0: task 71 (18.85). A pop-up recommends HTTPS when the dashboard page was not opened over https: blurred background, a button that works after a three second countdown, shown at each load of the page.
 - v0.66.0: task 70 (18.83). The security check has a `two-factor` item: the accounts that may change the system and sign in with a password alone are named while `PANEL_2FA_REQUIRED` is `no`.
 - v0.65.0: 18.82. `PANEL_2FA_REQUIRED=privileged` asks for a second factor only the accounts that may change the system; `-require-2fa` takes yes, privileged or no (bare means yes).
@@ -17,6 +18,7 @@ Program changelog. Only the last five entries are kept; older ones are deleted (
 - v0.60.0: task 64 (18.77): `PANEL_TLS`, `PANEL_CERT`, `PANEL_KEY`, the panel serves HTTPS itself and reads a renewed certificate without a restart, `dpistack tls show|renew`, the watchdog renews a self-signed certificate 30 days before the end, one way of making self-signed certificates for the panel and for nginx (EC P-256, 825 days, subjectAltName).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v116: v0.67.1. 18.86 written (decisions D247, D248).
 - v115: v0.67.0. Task 71 done, 18.85 written (decisions D242 to D246).
 - v114: v0.66.0. 18.84 written, a decision only (D241), no code.
 - v113: v0.66.0. Task 70 done, 18.83 written (decision D240).
@@ -2990,3 +2992,15 @@ Open: the state of triage (acknowledged, snoozed) does not silence a delivery (d
 | D245 | **The three seconds are read from the clock, not counted in ticks.** A page that was busy runs its late timers one after the other; counting ticks let the button work after less than a second in the real browser. The label and the state of the button come from the time left, and the click itself is refused until the deadline, with or without a tick |
 | D246 | **The screenshot job drives the notice.** It opens the panel over plain http, so the notice would cover every screen; the script uses it first, which also gives the one test in a real browser. It asks for a minimum of three seconds and no maximum, because a headless browser without a GPU stalled for about 12 seconds after a reload |
 
+### 18.86 Review pass: users.json is written by one process at a time (v0.67.1)
+
+**The finding.** Every verb of `dpistack users` reads users.json whole, edits it and writes it whole, and nothing made two of them wait for each other (the lock of the installer covers config files only). The panel starts one process per call and does not queue them. So two sign-ins with the same recovery code both found the code in the file before either removed it, and both got a session: a recovery code was good more than once. With a real test (eight `users totp-used` at once with the same hash) all eight succeeded in three runs out of three. The same gap loses a change when a sign-in that used a recovery code and an edit of an account by a manager run together.
+
+**What changed.** `users_lock` in `lib/ctl.sh` takes an exclusive `flock` on its own file, `var/lock/dpistack-users.lock`, waiting up to 30 seconds. `cmd_users` takes it, in a subshell so that it is released when the verb ends, for every subcommand except `list`; `users_set_admin_hash` (`panel-passwd` and the installer) takes it the same way. The comment on the recovery alphabet in `panel/internal/auth/totp.go` said the bias was under 3%; the first 8 of 31 symbols come up 9 times in 256 against 8, which costs about 0.02 bit of the 50 bit code. Only the comment changed.
+
+**Tested.** `tests/users.bats`: a recovery code used by eight processes at once is accepted once and leaves one hash in the file (failed before the lock, passes after it). The rest of `users.bats`, `ctl_basic.bats` and `lock.bats` pass; `go test ./...` of the panel passes.
+
+| id | decision |
+| --- | --- |
+| D247 | **A lock of its own, not the installer's.** The installer holds its lock for the whole of an install, which takes minutes; a sign-in with a recovery code must not wait for that or fail after 30 seconds. users.json has its own writers only, so a separate file is enough |
+| D248 | **The lock is taken in the shell that does the work, not in the panel.** The panel is not the only writer (`dpistack users` from a terminal, the installer), so the guard has to be where the file is written; a mutex in the panel would leave those open |
