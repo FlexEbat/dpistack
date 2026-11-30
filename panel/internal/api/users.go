@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/FlexEbat/dpistack/panel/internal/auth"
@@ -58,6 +59,9 @@ type userView struct {
 	// TwoFactorRequired is set on /api/me only: the settings require every
 	// account to have a second factor, so it cannot be turned off.
 	TwoFactorRequired bool `json:"two_factor_required,omitempty"`
+	// TwoFactorGraceUntil is set on /api/me only, while the account may still
+	// sign in without the second factor the settings require: when that ends.
+	TwoFactorGraceUntil string `json:"two_factor_grace_until,omitempty"`
 }
 
 func viewOf(u auth.User) userView {
@@ -68,6 +72,9 @@ func viewOf(u auth.User) userView {
 func (s *server) me(w http.ResponseWriter, r *http.Request) {
 	v := viewOf(who(r))
 	v.TwoFactorRequired = s.requires2FA(who(r))
+	if end, ok := s.graceEnd(who(r)); ok {
+		v.TwoFactorGraceUntil = end.UTC().Format(time.RFC3339)
+	}
 	writeJSON(w, http.StatusOK, v)
 }
 

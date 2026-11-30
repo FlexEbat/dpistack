@@ -63,6 +63,7 @@ declare -gA KEY_HINT=(
 	[PANEL_CERT]='Path of the PEM certificate the panel serves when PANEL_TLS=existing. The user dpistack must be able to read it; it is read again when the file changes.'
 	[PANEL_KEY]='Path of the PEM private key of PANEL_CERT.'
 	[PANEL_2FA_REQUIRED]='Require a second factor (an authenticator app code) for panel accounts: yes for every account, privileged only for the accounts that may change the system (any permission beyond viewing, acknowledging events, running tests and reading the audit log), no for none. An account it covers is asked to set one up right after its password and gets no session until it has; it cannot be turned off by the person, only reset by a manager or by root on the host. API tokens of such an account stop working while it has no second factor, and a new one lives at most 90 days.'
+	[PANEL_2FA_GRACE_DAYS]='A grace period for PANEL_2FA_REQUIRED, in days after an account is created: until then an account that has no second factor yet signs in with its password alone and is asked to set one up in Account; after it, it must. 0 is no grace period, so the requirement applies from the first sign in. An account without a creation date has no grace. It changes nothing while PANEL_2FA_REQUIRED is no.'
 	[NTOPNG_PORT]='ntopng port.'
 	[PANEL_SOURCE]='How to get the panel program: build it, take a ready one or choose automatically.'
 	[PANEL_RUNTIME]='Where the panel runs: as a service on the host or as a Docker container (host commands go through nsenter).'

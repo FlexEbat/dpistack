@@ -19,7 +19,10 @@ export function refusal(body) {
 }
 
 // The words of the two factor section.
-export function twoFactorText(on, required) {
+export function twoFactorText(on, required, graceUntil) {
+  if (!on && required && graceUntil) {
+    return `The settings require two factor sign in. Until ${String(graceUntil).slice(0, 10)} the password alone still signs you in; set it up here before then.`;
+  }
   if (on && required) return "Two factor sign in is on, and the settings require it: it cannot be turned off here.";
   return on
     ? "Two factor sign in is on: after the password you enter a code from your authenticator app."
@@ -89,11 +92,12 @@ export function start(api, els, onError, me) {
   // shown once and are not kept here after "I have saved them".
   let on = Boolean(me.two_factor);
   const required = Boolean(me.two_factor_required);
+  const graceUntil = me.two_factor_grace_until || "";
   const post = (path, body) =>
     api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
   function showTwoFactor() {
-    els.tfStatus.textContent = twoFactorText(on, required);
+    els.tfStatus.textContent = twoFactorText(on, required, graceUntil);
     els.tfOff.hidden = required;
     els.tfStart.hidden = on || !els.tfSetup.hidden;
     els.tfManage.hidden = !on || !els.tfCodes.hidden;

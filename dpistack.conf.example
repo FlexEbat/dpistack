@@ -95,6 +95,7 @@ PANEL_CERT=
 PANEL_KEY=
 PANEL_TLS=selfsigned
 PANEL_2FA_REQUIRED=no
+PANEL_2FA_GRACE_DAYS=0
 PANEL_PORT=9800
 PANEL_SOURCE=auto
 # native: a systemd unit; docker: a container (network host), the commands reach the host through nsenter

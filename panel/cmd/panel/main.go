@@ -70,9 +70,13 @@ func run(args []string) error {
 	tlsKey := fs.String("tls-key", "", "PEM private key of -tls-cert")
 	require2FA := policyFlag{value: api.Require2FANo}
 	fs.Var(&require2FA, "require-2fa", "require a second factor (PANEL_2FA_REQUIRED): yes for every account, privileged for the accounts that may change the system, no for none; bare -require-2fa means yes. An account it covers sets one up at its next sign-in")
+	grace2FA := fs.Int("2fa-grace-days", 0, "days after an account is created in which it may sign in without the second factor that -require-2fa asks for (PANEL_2FA_GRACE_DAYS, 0 to 90)")
 	useSudo := fs.Bool("sudo", true, "run dpistack through sudo -n")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if *grace2FA < 0 || *grace2FA > 90 {
+		return fmt.Errorf("-2fa-grace-days is 0 to 90, got %d", *grace2FA)
 	}
 
 	policy, err := auth.NewPolicy(*access, *lanCIDR)
@@ -142,26 +146,27 @@ func run(args []string) error {
 		checker = &update.Checker{Current: *version, URL: *updateURL}
 	}
 	handler := api.New(api.Config{
-		Version:     *version,
-		Build:       api.BuildInfo{Commit: buildCommit, Time: buildTime},
-		Update:      checker,
-		Require2FA:  require2FA.value,
-		Policy:      policy,
-		AuthFile:    *authFile,
-		UsersFile:   *usersFile,
-		TokensFile:  filepath.Join(filepath.Dir(*usersFile), "api-tokens.json"),
-		BackupsDir:  *backupsDir,
-		System:      system.NewReader([]string{"/", "/var/lib/dpistack", "/var/log"}),
-		Audit:       auditLog(*auditFile),
-		HealthFile:  *healthFile,
-		Ctl:         &ctl.Runner{Path: *ctlPath, Sudo: *useSudo, Prefix: splitPrefix(*ctlPrefix)},
-		Eve:         events,
-		Metrics:     collector,
-		TestsFile:   *testsFile,
-		EventsFile:  *eventsFile,
-		Export:      exporter,
-		ExportToken: token,
-		Web:         web.Files,
+		Version:      *version,
+		Build:        api.BuildInfo{Commit: buildCommit, Time: buildTime},
+		Update:       checker,
+		Require2FA:   require2FA.value,
+		Grace2FADays: *grace2FA,
+		Policy:       policy,
+		AuthFile:     *authFile,
+		UsersFile:    *usersFile,
+		TokensFile:   filepath.Join(filepath.Dir(*usersFile), "api-tokens.json"),
+		BackupsDir:   *backupsDir,
+		System:       system.NewReader([]string{"/", "/var/lib/dpistack", "/var/log"}),
+		Audit:        auditLog(*auditFile),
+		HealthFile:   *healthFile,
+		Ctl:          &ctl.Runner{Path: *ctlPath, Sudo: *useSudo, Prefix: splitPrefix(*ctlPrefix)},
+		Eve:          events,
+		Metrics:      collector,
+		TestsFile:    *testsFile,
+		EventsFile:   *eventsFile,
+		Export:       exporter,
+		ExportToken:  token,
+		Web:          web.Files,
 	})
 	srv := &http.Server{
 		Addr:              *addr,

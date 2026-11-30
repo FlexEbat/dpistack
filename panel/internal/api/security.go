@@ -67,7 +67,7 @@ func (s *server) bearer(next http.HandlerFunc, w http.ResponseWriter, r *http.Re
 	// With the second factor required, a token does not outlive the factor of
 	// its owner: after a reset the owner signs in and sets one up again, and
 	// the token works again from then on.
-	if s.requires2FA(owner) && !hasTOTP(owner) {
+	if s.mustSetUp2FA(owner) {
 		writeError(w, http.StatusUnauthorized, "the owner of this token has no second factor and the settings require one: the owner signs in to set it up")
 		return
 	}

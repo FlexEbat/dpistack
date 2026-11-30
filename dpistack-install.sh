@@ -2736,7 +2736,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.67.1"
+DPISTACK_VERSION="0.68.0"
 
 : "${DRY_RUN:=0}"
 
@@ -8241,6 +8241,7 @@ declare -gA KEY_HINT=(
 	[PANEL_CERT]='Path of the PEM certificate the panel serves when PANEL_TLS=existing. The user dpistack must be able to read it; it is read again when the file changes.'
 	[PANEL_KEY]='Path of the PEM private key of PANEL_CERT.'
 	[PANEL_2FA_REQUIRED]='Require a second factor (an authenticator app code) for panel accounts: yes for every account, privileged only for the accounts that may change the system (any permission beyond viewing, acknowledging events, running tests and reading the audit log), no for none. An account it covers is asked to set one up right after its password and gets no session until it has; it cannot be turned off by the person, only reset by a manager or by root on the host. API tokens of such an account stop working while it has no second factor, and a new one lives at most 90 days.'
+	[PANEL_2FA_GRACE_DAYS]='A grace period for PANEL_2FA_REQUIRED, in days after an account is created: until then an account that has no second factor yet signs in with its password alone and is asked to set one up in Account; after it, it must. 0 is no grace period, so the requirement applies from the first sign in. An account without a creation date has no grace. It changes nothing while PANEL_2FA_REQUIRED is no.'
 	[NTOPNG_PORT]='ntopng port.'
 	[PANEL_SOURCE]='How to get the panel program: build it, take a ready one or choose automatically.'
 	[PANEL_RUNTIME]='Where the panel runs: as a service on the host or as a Docker container (host commands go through nsenter).'
@@ -12694,6 +12695,7 @@ schema_init() {
 	_schema_add 'PANEL_CERT|free|||advanced|access|access panel|light|no'
 	_schema_add 'PANEL_KEY|free|||advanced|access|access panel|light|no'
 	_schema_add 'PANEL_2FA_REQUIRED|enum|no|yes,privileged,no|advanced|access|access panel|light|no'
+	_schema_add 'PANEL_2FA_GRACE_DAYS|int|0|0..90|advanced|access|access panel|light|no'
 	_schema_add 'NTOPNG_PORT|int|3000|1..65535|advanced|access|ntopng access|light|no'
 	_schema_add 'PANEL_SOURCE|enum|auto|auto,build,prebuilt|advanced|components|panel|heavy|no'
 	_schema_add 'PANEL_RUNTIME|enum|native|native,docker|basic|components|panel|heavy|no'
@@ -13169,6 +13171,7 @@ SCHEMA_SINCE_TABLE="
 0.60.0: PANEL_TLS PANEL_CERT PANEL_KEY
 0.62.0: CADDY_DOMAIN
 0.64.0: PANEL_2FA_REQUIRED
+0.68.0: PANEL_2FA_GRACE_DAYS
 "
 
 # schema_since <key> - the release that brought the key, or nothing.
@@ -13309,7 +13312,7 @@ security_check_users() {
 # any permission beyond viewing, acknowledging events, running the tests and
 # reading the audit log. A custom account is judged by its own permissions.
 security_check_twofactor() {
-	local users total policy lacking_all lacking_priv names
+	local users total policy lacking_all lacking_priv names grace
 	if [[ "$(security_val PANEL_ENABLE)" != yes ]]; then
 		security_row two-factor na "Second factor" "The panel is off, so there are no sign ins." ""
 		return 0
@@ -13324,12 +13327,16 @@ security_check_twofactor() {
 		return 0
 	fi
 	policy=$(security_val PANEL_2FA_REQUIRED)
+	grace=$(security_val PANEL_2FA_GRACE_DAYS)
+	[[ "$grace" =~ ^[0-9]+$ ]] && grace=$((10#$grace)) || grace=0
 	lacking_all=$(jq -r '[.[] | select(.factor | not) | .name] | join(", ")' <<<"$users")
 	lacking_priv=$(jq -r '[.[] | select(.privileged and (.factor | not)) | .name] | join(", ")' <<<"$users")
 	case "$policy" in
 	yes)
 		if [[ -z "$lacking_all" ]]; then
 			security_row two-factor ok "Second factor" "The settings require one for every account, and every account has one." ""
+		elif ((grace > 0)); then
+			security_row two-factor warn "Second factor" "The settings require one for every account, but $lacking_all have none and may sign in with a password alone for $grace days after they were created (PANEL_2FA_GRACE_DAYS)." "Each of them sets one up in Account, or dpistack settings set PANEL_2FA_GRACE_DAYS=0 to require it at the next sign in"
 		else
 			security_row two-factor ok "Second factor" "The settings require one for every account; $lacking_all will set one up at the next sign in." ""
 		fi
@@ -13337,6 +13344,8 @@ security_check_twofactor() {
 	privileged)
 		if [[ -z "$lacking_priv" ]]; then
 			security_row two-factor ok "Second factor" "The settings require one for the accounts that may change the system, and each has one." ""
+		elif ((grace > 0)); then
+			security_row two-factor warn "Second factor" "The settings require one for the accounts that may change the system, but $lacking_priv have none and may sign in with a password alone for $grace days after they were created (PANEL_2FA_GRACE_DAYS)." "Each of them sets one up in Account, or dpistack settings set PANEL_2FA_GRACE_DAYS=0 to require it at the next sign in"
 		else
 			security_row two-factor ok "Second factor" "The settings require one for the accounts that may change the system; $lacking_priv will set one up at the next sign in." ""
 		fi
@@ -15465,6 +15474,10 @@ panel_args() {
 	yes) args+=" -require-2fa=yes" ;;
 	privileged) args+=" -require-2fa=privileged" ;;
 	esac
+	# The days count only while the policy is on, so with it off the unit stays as it was.
+	if [[ "${CONF[PANEL_2FA_REQUIRED]:-no}" != "no" && "${CONF[PANEL_2FA_GRACE_DAYS]:-0}" -gt 0 ]]; then
+		args+=" -2fa-grace-days ${CONF[PANEL_2FA_GRACE_DAYS]}"
+	fi
 	# Without the flag the panel shows that viewing events is off.
 	[[ "${CONF[EVE_FILE]:-yes}" == "yes" ]] && args+=" -eve-file $(path_suricata_eve_json)"
 	# The Tests and Alerts screens read these two files whatever /metrics does.

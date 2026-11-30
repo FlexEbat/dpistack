@@ -161,6 +161,10 @@ panel_args() {
 	yes) args+=" -require-2fa=yes" ;;
 	privileged) args+=" -require-2fa=privileged" ;;
 	esac
+	# The days count only while the policy is on, so with it off the unit stays as it was.
+	if [[ "${CONF[PANEL_2FA_REQUIRED]:-no}" != "no" && "${CONF[PANEL_2FA_GRACE_DAYS]:-0}" -gt 0 ]]; then
+		args+=" -2fa-grace-days ${CONF[PANEL_2FA_GRACE_DAYS]}"
+	fi
 	# Without the flag the panel shows that viewing events is off.
 	[[ "${CONF[EVE_FILE]:-yes}" == "yes" ]] && args+=" -eve-file $(path_suricata_eve_json)"
 	# The Tests and Alerts screens read these two files whatever /metrics does.

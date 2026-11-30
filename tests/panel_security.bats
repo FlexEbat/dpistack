@@ -375,6 +375,26 @@ login() { # <user> <epoch> <result>
 	[[ "$(jq -r '.checks[] | select(.id=="two-factor") | .detail' <<<"$CHECK")" == *"every account"* ]]
 }
 
+@test "security check: while a grace period is set the row warns and says the accounts may sign in without a factor" {
+	run "$CTL" settings set PANEL_2FA_REQUIRED=yes
+	run "$CTL" settings set PANEL_2FA_GRACE_DAYS=7
+	CHECK=$(check)
+	[ "$(level two-factor)" = warn ]
+	detail=$(jq -r '.checks[] | select(.id=="two-factor") | .detail' <<<"$CHECK")
+	[[ "$detail" == *admin* && "$detail" == *"7 days"* ]]
+	[[ "$detail" != *"will set one up"* ]]
+	fix=$(jq -r '.checks[] | select(.id=="two-factor") | .fix' <<<"$CHECK")
+	[[ "$fix" == *PANEL_2FA_GRACE_DAYS=0* ]]
+}
+
+@test "security check: a grace period with every account covered by a factor stays ok" {
+	jq '(.users[]) |= . + {totp:{secret:"JBSWY3DPEHPK3PXP",enabled:true,recovery:[]}}' "$USERS" >"$USERS.new" && mv "$USERS.new" "$USERS"
+	run "$CTL" settings set PANEL_2FA_REQUIRED=yes
+	run "$CTL" settings set PANEL_2FA_GRACE_DAYS=7
+	CHECK=$(check)
+	[ "$(level two-factor)" = ok ]
+}
+
 @test "security check: an account that has a second factor is not named" {
 	jq '(.users[] | select(.name=="admin")) |= . + {totp:{secret:"JBSWY3DPEHPK3PXP",enabled:true,recovery:[]}}' "$USERS" >"$USERS.new" && mv "$USERS.new" "$USERS"
 	CHECK=$(check)

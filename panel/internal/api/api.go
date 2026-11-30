@@ -76,6 +76,11 @@ type Config struct {
 	// to set one up right after its password, and a session of such an account
 	// without one is not valid.
 	Require2FA string
+	// Grace2FADays is PANEL_2FA_GRACE_DAYS: an account the policy covers and
+	// that has no second factor yet may sign in with its password alone until
+	// this many days after it was created. 0 is no grace; an account without a
+	// creation date has none either.
+	Grace2FADays int
 }
 
 // The values of Config.Require2FA; the empty string is Require2FANo.
@@ -94,6 +99,31 @@ func (s *server) requires2FA(u auth.User) bool {
 		return u.Privileged()
 	}
 	return false
+}
+
+// graceEnd is when the grace period of an account ends and whether it is
+// still running: only for an account the policy covers and that has no second
+// factor, and counted from its creation date.
+func (s *server) graceEnd(u auth.User) (time.Time, bool) {
+	if s.cfg.Grace2FADays <= 0 || !s.requires2FA(u) || hasTOTP(u) {
+		return time.Time{}, false
+	}
+	created, err := time.Parse(time.RFC3339, u.Created)
+	if err != nil {
+		return time.Time{}, false
+	}
+	end := created.Add(time.Duration(s.cfg.Grace2FADays) * 24 * time.Hour)
+	return end, s.cfg.Now().Before(end)
+}
+
+// mustSetUp2FA reports whether the account may not have a session until it has
+// a second factor: the policy covers it, it has none, and no grace is left.
+func (s *server) mustSetUp2FA(u auth.User) bool {
+	if !s.requires2FA(u) || hasTOTP(u) {
+		return false
+	}
+	_, inGrace := s.graceEnd(u)
+	return !inGrace
 }
 
 type server struct {
@@ -307,7 +337,7 @@ func (s *server) authed(next http.HandlerFunc) http.HandlerFunc {
 				// With the second factor required, a session of an account
 				// that has none is not valid: it ends here and the person
 				// signs in again, which asks them to set it up.
-				if err != nil || !found || (s.requires2FA(user) && !hasTOTP(user)) {
+				if err != nil || !found || s.mustSetUp2FA(user) {
 					s.sessions.Delete(c.Value)
 					ok = false
 				}
@@ -380,7 +410,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.limiter.Reset(o.client)
-	if s.requires2FA(user) && !hasTOTP(user) {
+	if s.mustSetUp2FA(user) {
 		// The password was right but the settings ask for a second factor:
 		// a ticket that can only be used to set one up, no session.
 		auditDetail(r, "password ok, second factor setup needed")

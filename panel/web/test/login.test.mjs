@@ -66,3 +66,14 @@ test("the Account text says when the second factor is required", async () => {
   assert.match(twoFactorText(true, true), /require/);
   assert.equal(twoFactorText(true, false), twoFactorText(true));
 });
+
+test("while a grace period runs the text says until when the password alone is enough", async () => {
+  const { twoFactorText } = await import("../modules/account.js");
+  const t = twoFactorText(false, true, "2026-12-05T10:00:00Z");
+  assert.match(t, /require/);
+  assert.match(t, /2026-12-05/);
+  assert.match(t, /set it up/);
+  // A factor that is on, or no grace date, keeps the words as they were.
+  assert.equal(twoFactorText(true, true, "2026-12-05T10:00:00Z"), twoFactorText(true, true));
+  assert.equal(twoFactorText(false, true), twoFactorText(false));
+});
