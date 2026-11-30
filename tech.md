@@ -1,11 +1,12 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v116** (2026-11-30)
-**Program version: v0.67.1** (a review pass: one writer of users.json at a time (18.86); tasks 0-56 are done (18.58), 57 to 68 are all done (18.73, 18.81); two-factor sign-in can be required for all or for the privileged accounts (18.81, 18.82) and the security check names who has none (18.83); two-factor sign-in (18.80); Caddy as the other reverse proxy (18.79); a certificate is mandatory (18.78); the panel serves HTTPS itself (18.77); scheduled, retained and encrypted backups (18.76); settings that an update brings are asked for (18.75); the index of tasks, with what is done and what remains, is 18.0; the assumptions are in section 17)
+**Document version: v117** (2026-11-30)
+**Program version: v0.68.0** (task 72: a grace period for the second factor policy (18.87); a review pass: one writer of users.json at a time (18.86); tasks 0-56 are done (18.58), 57 to 68 are all done (18.73, 18.81); two-factor sign-in can be required for all or for the privileged accounts (18.81, 18.82) and the security check names who has none (18.83); two-factor sign-in (18.80); Caddy as the other reverse proxy (18.79); a certificate is mandatory (18.78); the panel serves HTTPS itself (18.77); scheduled, retained and encrypted backups (18.76); settings that an update brings are asked for (18.75); the index of tasks, with what is done and what remains, is 18.0; the assumptions are in section 17)
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
+- v0.68.0: task 72 (18.87). `PANEL_2FA_GRACE_DAYS`: with `PANEL_2FA_REQUIRED` on, an account without a second factor signs in with its password alone until that many days after it was created, and Account tells it the date.
 - v0.67.1: 18.86. Every `dpistack users` verb that changes users.json (and the admin password writer) takes a lock first, so a recovery code used by several sign-ins at once is accepted once and no change of an account is lost to a parallel one.
 - v0.67.0: task 71 (18.85). A pop-up recommends HTTPS when the dashboard page was not opened over https: blurred background, a button that works after a three second countdown, shown at each load of the page.
 - v0.66.0: task 70 (18.83). The security check has a `two-factor` item: the accounts that may change the system and sign in with a password alone are named while `PANEL_2FA_REQUIRED` is `no`.
@@ -18,6 +19,7 @@ Program changelog. Only the last five entries are kept; older ones are deleted (
 - v0.60.0: task 64 (18.77): `PANEL_TLS`, `PANEL_CERT`, `PANEL_KEY`, the panel serves HTTPS itself and reads a renewed certificate without a restart, `dpistack tls show|renew`, the watchdog renews a self-signed certificate 30 days before the end, one way of making self-signed certificates for the panel and for nginx (EC P-256, 825 days, subjectAltName).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v117: v0.68.0. Task 72 done, 18.87 written (decisions D249 to D251), one key in 4.3 (the contract gap was answered by the owner).
 - v116: v0.67.1. 18.86 written (decisions D247, D248).
 - v115: v0.67.0. Task 71 done, 18.85 written (decisions D242 to D246).
 - v114: v0.66.0. 18.84 written, a decision only (D241), no code.
@@ -307,6 +309,7 @@ The format is `KEY=value`, one per line, no quotes and no substitutions. The che
 | `PANEL_CERT` | empty | absolute path of the PEM certificate for `PANEL_TLS=existing`; the user `dpistack` must be able to read it |
 | `PANEL_KEY` | empty | absolute path of its PEM private key |
 | `PANEL_2FA_REQUIRED` | `no` | `yes`, `privileged` or `no`: `yes` makes a second factor mandatory for every account, `privileged` only for the accounts that may change the system (18.82) (task 68, 18.81). An account without one is asked to set it up right after its password and has no session until it has; the person cannot turn it off. An API token stops working while its owner has no second factor and a new one lives at most 90 days (18.81) |
+| `PANEL_2FA_GRACE_DAYS` | `0` | `0` to `90` (task 72, 18.87): the days after an account is created in which an account the policy covers may sign in with its password alone while it has no second factor. `0` is no grace period. Counted from the `created` date of the account, so an older account, and one without a date, has none. It reaches the panel as `-2fa-grace-days` only while `PANEL_2FA_REQUIRED` is not `no`; the panel adds `two_factor_grace_until` to `GET /api/me` while the grace runs |
 | `PANEL_RUNTIME` | `native` | `native` (the unit `dpistack-panel.service`) or `docker` (the service `panel` of the same compose project: the image `dpistack-panel:<hash of the binary>` built on the host from `alpine`, `network_mode: host`, `pid: host`, `privileged`; commands to the host go through `nsenter -t 1 -m -u -i -n -p -- env DPISTACK_CALLER=panel dpistack ...`); heavy, affects the `panel` step |
 | `PANEL_SOURCE` | `auto` | `auto` (a ready binary next to the installer, else a build), `build` (needs Go) or `prebuilt` (a ready binary only) |
 | `NGINX_MANAGE` | `snippet` | `yes` (edits and reloads the system nginx) or `snippet` (only writes a file and prints the command) |
@@ -1361,6 +1364,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 69 | two-factor policy for the privileged accounts | **done** (v0.65.0). `PANEL_2FA_REQUIRED=privileged` covers only the accounts that may change the system (18.82) | v0.65.0 | 18.82 |
 | 70 | the security check names accounts without a second factor | **done** (v0.66.0). A `two-factor` item in `security check` and on the Security screen (18.83) | v0.66.0 | 18.83 |
 | 71 | HTTPS notice in the dashboard | **done** (v0.67.0). A pop-up with a blurred background, shown at each load of the page when it was not opened over https, closed only by a button after three seconds (18.85) | v0.67.0 | 18.85 |
+| 72 | a grace period for the second factor policy | **done** (v0.68.0). `PANEL_2FA_GRACE_DAYS`: days after an account is created in which it may sign in without the factor the policy asks for (18.87) | v0.68.0 | 18.87 |
 
 **Rules for the tasks not yet done.** Decided on the request of 2026-10-31 (`todo.md`), "choose yourself". General rules for all of them: (1) Nothing is shown that the program cannot really do: the IPS page does not say "dry run" unless a drop is really tested (task 42 calls what it does a "rule test"). (2) Every change of the system goes through a verb of section 4.5; the panel never writes outside `/var/lib/dpistack`. (3) Every action that changes something is written to the audit log (task 35) with the user, the time, the address and the result. (4) The permission of the user is checked in the panel for every route (task 34), the verbs trust the panel. (5) There are no resource budgets for the panel. (6) New screens follow the design of 9.1 and work in both themes.
 
@@ -3004,3 +3008,17 @@ Open: the state of triage (acknowledged, snoozed) does not silence a delivery (d
 | --- | --- |
 | D247 | **A lock of its own, not the installer's.** The installer holds its lock for the whole of an install, which takes minutes; a sign-in with a recovery code must not wait for that or fail after 30 seconds. users.json has its own writers only, so a separate file is enough |
 | D248 | **The lock is taken in the shell that does the work, not in the panel.** The panel is not the only writer (`dpistack users` from a terminal, the installer), so the guard has to be where the file is written; a mutex in the panel would leave those open |
+
+### 18.87 Task 72: a grace period for the second factor policy (v0.68.0)
+
+**The gap.** With `PANEL_2FA_REQUIRED` on, an account without a second factor gets no session before it sets one up, so turning the policy on takes effect for everyone at the next sign in. The owner approved the contract gap (the key `PANEL_2FA_GRACE_DAYS`, a minor version) and left open where the days are counted from.
+
+**What it does.** `PANEL_2FA_GRACE_DAYS` (int, `0` to `90`, default `0`). An account the policy covers and that has no second factor signs in with its password alone until that many days after its `created` date. `GET /api/me` then carries `two_factor_grace_until` (UTC, RFC 3339) and the Account screen says the date. When the date passes the session ends and the next sign in asks for a second factor as before. An account that has set one up is unaffected; `0` is the strict policy of 18.81. The flag `-2fa-grace-days N` reaches the panel only while the policy is on, so with it off the unit file does not change. In the security check the `two-factor` row is `warn` while the grace is on and an account has no factor, and says so, instead of promising that the account will set one up at its next sign in.
+
+**Tested.** `panel/internal/api/totp_grace_test.go` (a password alone gives a session in the window, the date in `/api/me`, the end of the window, an account without a date, `0`, an account the policy does not cover); `tests/panel_2fa.bats` and `tests/panel_security.bats` (the flag in the unit, the range, the container, the warn row); `login.test.mjs` (the text). `go test ./...`, the JS tests, the generators `--check` and the example config check pass.
+
+| id | decision |
+| --- | --- |
+| D249 | **The window is counted from the creation date of the account.** The alternative, from the day the policy was turned on, needs a stored date: a new field in the users file or a state file, and a new `dpistack` verb for the panel to set it, which is more contract than the owner approved. The price is that an account older than the grace has none, so the key helps with new accounts and with accounts created while it is set. To roll the policy out to existing accounts use `PANEL_2FA_REQUIRED=privileged` first, or ask people to set up a factor before turning it on. The owner called the choice open (the project is in beta); if a stored date is wanted later it is a new task with its own gap |
+| D250 | **No creation date, no grace.** An account whose `created` is empty or not RFC 3339 gets none: an account that cannot be dated is treated strictly rather than open for ever |
+| D251 | **One test in one place.** `mustSetUp2FA` (policy covers it, no factor, grace over) is the only check at the three places that refuse a session or an API token; the places that block turning the factor off or shorten a token still ask `requires2FA`, because during the grace period the policy still covers the account |

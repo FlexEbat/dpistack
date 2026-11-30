@@ -102,7 +102,7 @@ security_check_users() {
 # any permission beyond viewing, acknowledging events, running the tests and
 # reading the audit log. A custom account is judged by its own permissions.
 security_check_twofactor() {
-	local users total policy lacking_all lacking_priv names
+	local users total policy lacking_all lacking_priv names grace
 	if [[ "$(security_val PANEL_ENABLE)" != yes ]]; then
 		security_row two-factor na "Second factor" "The panel is off, so there are no sign ins." ""
 		return 0
@@ -117,12 +117,16 @@ security_check_twofactor() {
 		return 0
 	fi
 	policy=$(security_val PANEL_2FA_REQUIRED)
+	grace=$(security_val PANEL_2FA_GRACE_DAYS)
+	[[ "$grace" =~ ^[0-9]+$ ]] && grace=$((10#$grace)) || grace=0
 	lacking_all=$(jq -r '[.[] | select(.factor | not) | .name] | join(", ")' <<<"$users")
 	lacking_priv=$(jq -r '[.[] | select(.privileged and (.factor | not)) | .name] | join(", ")' <<<"$users")
 	case "$policy" in
 	yes)
 		if [[ -z "$lacking_all" ]]; then
 			security_row two-factor ok "Second factor" "The settings require one for every account, and every account has one." ""
+		elif ((grace > 0)); then
+			security_row two-factor warn "Second factor" "The settings require one for every account, but $lacking_all have none and may sign in with a password alone for $grace days after they were created (PANEL_2FA_GRACE_DAYS)." "Each of them sets one up in Account, or dpistack settings set PANEL_2FA_GRACE_DAYS=0 to require it at the next sign in"
 		else
 			security_row two-factor ok "Second factor" "The settings require one for every account; $lacking_all will set one up at the next sign in." ""
 		fi
@@ -130,6 +134,8 @@ security_check_twofactor() {
 	privileged)
 		if [[ -z "$lacking_priv" ]]; then
 			security_row two-factor ok "Second factor" "The settings require one for the accounts that may change the system, and each has one." ""
+		elif ((grace > 0)); then
+			security_row two-factor warn "Second factor" "The settings require one for the accounts that may change the system, but $lacking_priv have none and may sign in with a password alone for $grace days after they were created (PANEL_2FA_GRACE_DAYS)." "Each of them sets one up in Account, or dpistack settings set PANEL_2FA_GRACE_DAYS=0 to require it at the next sign in"
 		else
 			security_row two-factor ok "Second factor" "The settings require one for the accounts that may change the system; $lacking_priv will set one up at the next sign in." ""
 		fi
