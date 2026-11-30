@@ -1,11 +1,12 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v114** (2026-11-24)
-**Program version: v0.66.0** (tasks 0-56 are done (18.58), 57 to 68 are all done (18.73, 18.81); two-factor sign-in can be required for all or for the privileged accounts (18.81, 18.82) and the security check names who has none (18.83); two-factor sign-in (18.80); Caddy as the other reverse proxy (18.79); a certificate is mandatory (18.78); the panel serves HTTPS itself (18.77); scheduled, retained and encrypted backups (18.76); settings that an update brings are asked for (18.75); the index of tasks, with what is done and what remains, is 18.0; the assumptions are in section 17)
+**Document version: v115** (2026-11-24)
+**Program version: v0.67.0** (tasks 0-56 are done (18.58), 57 to 68 are all done (18.73, 18.81); two-factor sign-in can be required for all or for the privileged accounts (18.81, 18.82) and the security check names who has none (18.83); two-factor sign-in (18.80); Caddy as the other reverse proxy (18.79); a certificate is mandatory (18.78); the panel serves HTTPS itself (18.77); scheduled, retained and encrypted backups (18.76); settings that an update brings are asked for (18.75); the index of tasks, with what is done and what remains, is 18.0; the assumptions are in section 17)
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
+- v0.67.0: task 71 (18.85). A pop-up recommends HTTPS when the dashboard page was not opened over https: blurred background, a button that works after a three second countdown, shown at each load of the page.
 - v0.66.0: task 70 (18.83). The security check has a `two-factor` item: the accounts that may change the system and sign in with a password alone are named while `PANEL_2FA_REQUIRED` is `no`.
 - v0.65.0: 18.82. `PANEL_2FA_REQUIRED=privileged` asks for a second factor only the accounts that may change the system; `-require-2fa` takes yes, privileged or no (bare means yes).
 - v0.64.1: 18.81 second pass. With `PANEL_2FA_REQUIRED=yes` an API token is refused while its owner has no second factor, and a new token lives at most 90 days.
@@ -16,6 +17,7 @@ Program changelog. Only the last five entries are kept; older ones are deleted (
 - v0.60.0: task 64 (18.77): `PANEL_TLS`, `PANEL_CERT`, `PANEL_KEY`, the panel serves HTTPS itself and reads a renewed certificate without a restart, `dpistack tls show|renew`, the watchdog renews a self-signed certificate 30 days before the end, one way of making self-signed certificates for the panel and for nginx (EC P-256, 825 days, subjectAltName).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v115: v0.67.0. Task 71 done, 18.85 written (decisions D242 to D246).
 - v114: v0.66.0. 18.84 written, a decision only (D241), no code.
 - v113: v0.66.0. Task 70 done, 18.83 written (decision D240).
 - v112: v0.65.0. 18.82 written (decisions D237 to D239), the value `privileged` in 4.3.
@@ -1356,6 +1358,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 68 | two-factor sign-in can be required | **done** (v0.64.0). `PANEL_2FA_REQUIRED=yes`: an account without a second factor sets it up at sign-in and has no session before; no way for the person to turn it off (18.81) | v0.64.0 | 18.81 |
 | 69 | two-factor policy for the privileged accounts | **done** (v0.65.0). `PANEL_2FA_REQUIRED=privileged` covers only the accounts that may change the system (18.82) | v0.65.0 | 18.82 |
 | 70 | the security check names accounts without a second factor | **done** (v0.66.0). A `two-factor` item in `security check` and on the Security screen (18.83) | v0.66.0 | 18.83 |
+| 71 | HTTPS notice in the dashboard | **done** (v0.67.0). A pop-up with a blurred background, shown at each load of the page when it was not opened over https, closed only by a button after three seconds (18.85) | v0.67.0 | 18.85 |
 
 **Rules for the tasks not yet done.** Decided on the request of 2026-10-31 (`todo.md`), "choose yourself". General rules for all of them: (1) Nothing is shown that the program cannot really do: the IPS page does not say "dry run" unless a drop is really tested (task 42 calls what it does a "rule test"). (2) Every change of the system goes through a verb of section 4.5; the panel never writes outside `/var/lib/dpistack`. (3) Every action that changes something is written to the audit log (task 35) with the user, the time, the address and the result. (4) The permission of the user is checked in the panel for every route (task 34), the verbs trust the panel. (5) There are no resource budgets for the panel. (6) New screens follow the design of 9.1 and work in both themes.
 
@@ -2968,4 +2971,22 @@ Open: the state of triage (acknowledged, snoozed) does not silence a delivery (d
 | id | decision |
 | --- | --- |
 | D241 | **No. The way to HTTPS for the components is `ACCESS_MODE=nginx` or `caddy`, which exist.** In those modes the components listen on 127.0.0.1 and the proxy serves them over TLS with a certificate made here or imported (`NGINX_TLS`, `dpistack tls import`), so there is already a ready-made solution and a second one, inside each component, would be a new place where a certificate has to be made, renewed, readable by two more service accounts and rotated on a restart of each service. The two components also want the certificate in different shapes (ntopng a single PEM with key and chain, EveBox separate files and its own flag names), and none of that can be proved here without the real programs: the tests of this project use stand ins for them. `lan` stays what it is, a mode for a network one trusts, and the security check keeps naming it with the fix `ACCESS_MODE=localhost` or `ACCESS_MODE=nginx`. Revisit if a component stops working behind a proxy (a path prefix or a websocket that the proxy cannot carry) |
+
+### 18.85 Task 71: the HTTPS notice (v0.67.0)
+
+**The request.** A pop-up that recommends HTTPS, over a slightly blurred page, closed only by an "I understand" button that works after three seconds and shows the countdown; shown each time the dashboard page is loaded again, and not shown when HTTPS is already in use.
+
+**What changed.** `panel/web/modules/httpsnotice.js`, a `<dialog id="https-notice">` in `index.html`, a few rules in `app.css` and one call in `app.js`, made when the dashboard is shown after the sign in. The dialog is opened with `showModal()` (the page behind it cannot be used and the focus stays in it); its backdrop is `blur(5px)`. It is shown when the protocol of the page is not `https:`, once for each load of the page. The button starts disabled with the text `I understand (3)` and counts down; it works only when three seconds have passed since the dialog opened, and then closes it for good. The `cancel` event (Escape) is refused. The text says that the password and the session travel unencrypted and that the panel should be opened at an address that starts with `https://`, or TLS turned on in the proxy in front of it.
+
+**Why it will rarely show.** Since v0.61.0 the panel serves HTTPS only, so a page reaches the browser over HTTP only through something in front of the panel that answers over HTTP. The notice is judged by the address the browser sees, which is what matters to the person reading it; there is no setting for it.
+
+**Tested.** 10 tests in `panel/web/test/httpsnotice.test.mjs` (the protocol rule, the label, over https nothing, the opening state, the early click, late timers, a click without a tick, Escape, reopening, once per page), and a real browser: `scripts/ui-check/check.mjs` opens the panel over plain http, so it checks that the notice appears with its button off and a countdown and a blurred backdrop, survives Escape pressed four times, works no earlier than three seconds after it opened, closes with the button and appears again after a reload, before it takes the screenshots (the first is kept as `https-notice.png`).
+
+| id | decision |
+| --- | --- |
+| D242 | **The condition is the protocol of the page, not a setting.** "HTTPS is already selected" is what the browser shows in the address; the panel has no switch for it (D-notes of 18.76 and v0.61.0 made TLS compulsory), and a setting that turned a security notice off would be one more place to forget |
+| D243 | **Once for each load of the page, not for each sign in.** A reload shows it again, as asked; a second sign in in the same page (the session ended) does not, because the person has just read it |
+| D244 | **A native modal dialog.** `showModal()` gives the blurred backdrop, the blocked page and the focus trap without code of our own, and the build info dialog is the same element. Escape (`cancel`) is refused, and when a browser closes it anyway (Chromium closes a dialog on repeated Escape whatever `cancel` says) the change of its `open` attribute is seen in the same turn and the dialog is opened again before anything is painted; the `close` event, which came more than 300 ms late in the real browser, is the second way |
+| D245 | **The three seconds are read from the clock, not counted in ticks.** A page that was busy runs its late timers one after the other; counting ticks let the button work after less than a second in the real browser. The label and the state of the button come from the time left, and the click itself is refused until the deadline, with or without a tick |
+| D246 | **The screenshot job drives the notice.** It opens the panel over plain http, so the notice would cover every screen; the script uses it first, which also gives the one test in a real browser. It asks for a minimum of three seconds and no maximum, because a headless browser without a GPU stalled for about 12 seconds after a reload |
 

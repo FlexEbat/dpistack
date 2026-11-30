@@ -1,6 +1,6 @@
 // Opens every screen of the panel at three widths in headless Chromium, writes
 // a screenshot of each and fails when a screen scrolls sideways or the page
-// throws. Usage: node check.mjs <panel url> <output directory>
+// throws. It also drives the HTTPS notice, which the plain http address shows. Usage: node check.mjs <panel url> <output directory>
 import fs from "node:fs";
 import chromium from "@sparticuz/chromium";
 import puppeteer from "puppeteer-core";
@@ -22,12 +22,80 @@ const browser = await puppeteer.launch({
 });
 const page = await browser.newPage();
 const problems = [];
+// The notice stamps its own opening and the moment its button starts to work,
+// so the three seconds are measured in the page and not by this script.
+await page.evaluateOnNewDocument(() => {
+  const orig = HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal = function () {
+    const first = this.id === "https-notice" && window.__noticeOpenedAt === undefined;
+    if (first) window.__noticeOpenedAt = performance.now();
+    const result = orig.call(this);
+    if (first) {
+      const b = this.querySelector("#https-notice-ok");
+      window.__noticeFirst = { disabled: b.disabled, text: b.textContent };
+    }
+    return result;
+  };
+  window.addEventListener("DOMContentLoaded", () => {
+    const b = document.querySelector("#https-notice-ok");
+    new MutationObserver(() => {
+      if (!b.disabled && window.__noticeEnabledAt === undefined) window.__noticeEnabledAt = performance.now();
+    }).observe(b, { attributes: true, attributeFilter: ["disabled"] });
+  });
+});
 page.on("pageerror", (e) => problems.push(`script error: ${e.message}`));
 
 await page.setViewport({ width: 1440, height: 900 });
 await page.goto(url, { waitUntil: "networkidle0" });
 await page.type("#password", "correct horse");
 await page.click("#login-form button[type=submit]");
+
+// The HTTPS notice: this check opens the panel over plain http, so it must
+// appear over the dashboard, with its button off and counting down, survive
+// Escape, work no earlier than three seconds after it opened and then close with the button, and appear
+// again after a reload. Only then do the screens get their turn.
+async function useNotice(label) {
+  await page.waitForSelector("#https-notice[open]", { timeout: 60000 });
+  // the state at the moment it opened, taken in the page, and the blur of its background
+  const first = await page.evaluate(() => ({
+    ...window.__noticeFirst,
+    blur: getComputedStyle(document.querySelector("#https-notice"), "::backdrop").backdropFilter,
+  }));
+  if (!first.disabled || !/^I understand \(\d\)$/.test(first.text)) problems.push(`${label}: the notice button must start disabled with a countdown, it was ${JSON.stringify(first)}`);
+  if (!/blur/.test(first.blur)) problems.push(`${label}: the background of the notice is not blurred (${first.blur})`);
+  for (let k = 0; k < 4; k++) await page.keyboard.press("Escape"); // the browser gives in after two
+  if (!(await page.evaluate(() => document.querySelector("#https-notice").open))) problems.push(`${label}: Escape closed the notice`);
+  // One step in the page, so a slow browser cannot let the three seconds pass
+  // between looking and clicking: a click while the button is off does nothing.
+  const early = await page.evaluate(() => {
+    const b = document.querySelector("#https-notice-ok");
+    const wasOff = b.disabled;
+    b.click();
+    return { wasOff, open: document.querySelector("#https-notice").open };
+  });
+  if (early.wasOff && !early.open) problems.push(`${label}: a click on the disabled button closed the notice`);
+  if (label === "first load") await page.screenshot({ path: `${out}/https-notice.png` });
+  await page.waitForFunction(() => !document.querySelector("#https-notice-ok").disabled, { timeout: 60000 });
+  const t = await page.evaluate(() => [window.__noticeOpenedAt, window.__noticeEnabledAt, performance.now()]);
+  const waited = t[1] - t[0];
+  if (!(waited >= 2900)) problems.push(`${label}: the button worked ${Math.round(waited)} ms after the notice opened (opened ${Math.round(t[0])}, enabled ${Math.round(t[1])}, now ${Math.round(t[2])}), three seconds were asked`);
+  const text = await page.evaluate(() => document.querySelector("#https-notice-ok").textContent);
+  if (text !== "I understand") problems.push(`${label}: the button says ${JSON.stringify(text)} when it works`);
+  const state = await page.evaluate(() => {
+    const d = document.querySelector("#https-notice");
+    const r = document.querySelector("#https-notice-ok").getBoundingClientRect();
+    return { open: d.open, display: getComputedStyle(d).display, w: Math.round(r.width), h: Math.round(r.height) };
+  });
+  if (!state.open || !state.w) {
+    problems.push(`${label}: the notice was gone before its button was used: ${JSON.stringify(state)}`);
+    return;
+  }
+  await page.click("#https-notice-ok");
+  await page.waitForFunction(() => !document.querySelector("#https-notice").open, { timeout: 3000 });
+}
+await useNotice("first load");
+await page.reload({ waitUntil: "domcontentloaded" });
+await useNotice("after a reload");
 await new Promise((r) => setTimeout(r, 2500));
 
 for (const [w, h] of WIDTHS) {

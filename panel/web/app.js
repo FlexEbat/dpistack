@@ -22,6 +22,7 @@ import * as topbar from "./modules/topbar.js";
 import { start as startSettings } from "./modules/settings.js";
 import * as account from "./modules/account.js";
 import * as login from "./modules/login.js";
+import * as httpsNotice from "./modules/httpsnotice.js";
 import * as security from "./modules/security.js";
 import { start as startAudit } from "./modules/audit.js";
 import { start as startBackups } from "./modules/backups.js";
@@ -424,6 +425,12 @@ function showView(name) {
 let stopVersion = null;
 let stopTop = null;
 
+const notice = httpsNotice.createNotice({
+  dialog: $("https-notice"),
+  button: $("https-notice-ok"),
+  protocol: location.protocol,
+});
+
 async function showOverview() {
   // Who is signed in decides which entries of the menu are shown.
   me = await api("/api/me").catch(() => me);
@@ -435,6 +442,8 @@ async function showOverview() {
   const wanted = shell.viewFromHash(location.hash, VIEWS);
   const allowed = wanted && account.visibleViews([wanted], me.perms).length;
   showView(allowed ? wanted : "overview");
+  // A page that was not opened over HTTPS says so, once for each load of it.
+  notice.show();
   // The corner: the version, and the update when there is one.
   // The repository links are set here, so the page itself carries no external address.
   for (const a of document.querySelectorAll("a[data-repo]")) {
