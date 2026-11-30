@@ -1,6 +1,6 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v117** (2026-11-30)
+**Document version: v118** (2026-11-30)
 **Program version: v0.68.0** (task 72: a grace period for the second factor policy (18.87); a review pass: one writer of users.json at a time (18.86); tasks 0-56 are done (18.58), 57 to 68 are all done (18.73, 18.81); two-factor sign-in can be required for all or for the privileged accounts (18.81, 18.82) and the security check names who has none (18.83); two-factor sign-in (18.80); Caddy as the other reverse proxy (18.79); a certificate is mandatory (18.78); the panel serves HTTPS itself (18.77); scheduled, retained and encrypted backups (18.76); settings that an update brings are asked for (18.75); the index of tasks, with what is done and what remains, is 18.0; the assumptions are in section 17)
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
@@ -19,6 +19,7 @@ Program changelog. Only the last five entries are kept; older ones are deleted (
 - v0.60.0: task 64 (18.77): `PANEL_TLS`, `PANEL_CERT`, `PANEL_KEY`, the panel serves HTTPS itself and reads a renewed certificate without a restart, `dpistack tls show|renew`, the watchdog renews a self-signed certificate 30 days before the end, one way of making self-signed certificates for the panel and for nginx (EC P-256, 825 days, subjectAltName).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v118: v0.68.0 and v0.67.1 are released (tags pushed from main, release workflow green, 8 assets each; the installer of v0.68.0 matches its .sha256 and the bundle in main). No code change.
 - v117: v0.68.0. Task 72 done, 18.87 written (decisions D249 to D251), one key in 4.3 (the contract gap was answered by the owner).
 - v116: v0.67.1. 18.86 written (decisions D247, D248).
 - v115: v0.67.0. Task 71 done, 18.85 written (decisions D242 to D246).
