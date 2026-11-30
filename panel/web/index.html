@@ -612,6 +612,14 @@
     </section>
   </div>
 </main>
+<dialog id="https-notice" class="dlg-warn" role="alertdialog" aria-labelledby="https-notice-title" aria-describedby="https-notice-text">
+  <div class="dlg-head">
+    <svg viewBox="0 0 24 24" class="dlg-mark" aria-hidden="true"><path d="M12 3l9 16H3zM12 10v4M12 17h.01"/></svg>
+    <h2 id="https-notice-title">Use HTTPS</h2>
+  </div>
+  <p id="https-notice-text">This page was opened over plain HTTP, so the password and the session of the panel travel unencrypted and can be read by anyone on the network path. Use HTTPS: open the panel at an address that starts with https://. If the panel sits behind your own proxy, turn TLS on there.</p>
+  <div class="dlg-foot"><button id="https-notice-ok" class="primary" type="button" disabled>I understand (3)</button></div>
+</dialog>
 <dialog id="update-dialog" aria-labelledby="update-title">
   <div class="dlg-head">
     <svg viewBox="0 0 24 24" class="dlg-mark" aria-hidden="true"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg>

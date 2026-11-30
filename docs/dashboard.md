@@ -9,6 +9,10 @@ The interface is responsive: on a wide screen the navigation is on the left, on 
 ## Look
 
 The panel is one dark console. A sidebar in groups (it collapses to icons), a top bar with the live state, and cards on a navy canvas. The Overview shows the health banner, four state cards, ring gauges for CPU, memory and disks, the interfaces, traffic charts, alerts by severity and the components. Charts show the values under the pointer, you can drag over a stretch to zoom and double click to reset. A quiet background of drifting points stops when the tab is hidden, and everything that moves stops under `prefers-reduced-motion`.
+## The HTTPS notice
+
+When the dashboard is opened over plain HTTP (the address starts with `http://`), a pop-up over the page recommends HTTPS: the password and the session would travel unencrypted. The page behind it is slightly blurred. Its button, "I understand", counts three seconds down and works only after that; Escape and a click outside do not close it. It comes back each time the page is loaded again, so a reload shows it again, and it is not shown at all when the page was opened over HTTPS. The panel itself serves HTTPS only, so the notice appears when something in front of it answers over HTTP, such as a proxy; turn TLS on there.
+
 ## Screens
 
 | Screen | What is on it |
