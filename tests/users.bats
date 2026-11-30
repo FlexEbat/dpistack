@@ -213,6 +213,17 @@ totp_set() {
 	[ "$status" -eq 2 ]
 }
 
+@test "a recovery code used by several sign-ins at once is accepted once" {
+	seed_admin
+	totp_set admin >/dev/null
+	for i in 1 2 3 4 5 6 7 8; do
+		(printf '%s\n' "$H1" | "$CTL" users totp-used admin >/dev/null 2>&1 && echo ok >>"$DPISTACK_ROOT/won") &
+	done
+	wait
+	[ "$(wc -l <"$DPISTACK_ROOT/won")" -eq 1 ]
+	[ "$(jq -r '.users[0].totp.recovery | length' "$USERS")" -eq 1 ]
+}
+
 @test "totp-reset takes the second factor off and leaves the rest of the account" {
 	seed_admin
 	totp_set admin >/dev/null
