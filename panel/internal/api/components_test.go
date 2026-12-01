@@ -43,6 +43,12 @@ start|stop|restart)
   *) echo "dpistack: unknown component: $2" >&2; exit 5 ;;
   esac ;;
 reload) echo "rules reloaded" ;;
+diagnose)
+  case "$2" in
+  nosuch) echo "dpistack: diagnose: unknown part: nosuch" >&2; exit 2 ;;
+  rules) printf 'rules: failed (exit status 1/FAILURE)\n  last lines of the journal:\n  rules: no connection to the rule server\n' ;;
+  *) echo "every selected part is running" ;;
+  esac ;;
 logs)
   case "$2" in
   nosuch) echo "dpistack: unknown component: nosuch" >&2; exit 5 ;;

@@ -20,7 +20,7 @@ When the dashboard is opened over plain HTTP (the address starts with `http://`)
 | Overview | the overall status of the stack, the state of the components, key figures |
 | Network | the capture chain (host, capture interfaces, Suricata, `eve.json`, EveBox) and the table of interfaces; read only |
 | Traffic | devices, applications, domains and connections from the newest `flow`, `dns` and `tls` events, with a filter, a detail view of one device and a link to ntopng; read only |
-| Components | start, stop and restart of every component, the IDS/IPS mode with a confirmation and a countdown, capture interfaces |
+| Components | start, stop and restart of every component, **Why?** on a part that does not run (its state and the last lines of its log), the IDS/IPS mode with a confirmation and a countdown, capture interfaces |
 | Settings | every `dpistack.conf` setting and the secrets |
 | Configs | an editor for `suricata.yaml`, `evebox.yaml`, `ntopng.conf`, `local.rules`, `enable.conf`, `disable.conf`, `modify.conf`, `drop.conf`; check, save with a backup, roll back, and Saved versions: every version that was saved, to compare with the editor (a line with `-` is only in the saved version, `+` only in the editor) or to put in the editor |
 | Rules | rule sources, groups, single rules by sid, search, an update with a rollback on error; the counts per rule source (total, enabled, disabled), the history of updates, a search by category, source, state and text (disabled rules included), an editor for `local.rules` with a check (no rule, no sid, a sid used twice or by the rule set, `suricata -T`) and the earlier versions of the file with a comparison |

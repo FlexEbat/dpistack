@@ -258,6 +258,7 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/eve", s.need(auth.PermView, s.eveList))
 	mux.HandleFunc("GET /api/eve/stream", s.need(auth.PermView, s.eveStream))
 	mux.HandleFunc("GET /api/logs/{id}", s.need(auth.PermView, s.logs))
+	mux.HandleFunc("GET /api/diagnose/{id}", s.need(auth.PermView, s.diagnose))
 	mux.HandleFunc("GET /api/logs/{id}/stream", s.need(auth.PermView, s.logStream))
 	// Every other /api path answers 401 without a session, so the API
 	// does not reveal which paths exist.
