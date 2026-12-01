@@ -18,7 +18,11 @@ teardown() { rm -rf "$DPISTACK_ROOT"; }
 	"$REPO_DIR/tests/helpers/verbs" settings list --json | jq -r '.keys[].key' | sort >"$DPISTACK_ROOT/real"
 	jq -r '.keys[].key' "$REPO_DIR/scripts/ui-check/settings.json" | sort >"$DPISTACK_ROOT/fixture"
 	run diff "$DPISTACK_ROOT/fixture" "$DPISTACK_ROOT/real"
-	[ "$status" -eq 0 ] || { echo "regenerate scripts/ui-check/settings.json (see the top of this file)"; echo "$output"; false; }
+	[ "$status" -eq 0 ] || {
+		echo "regenerate scripts/ui-check/settings.json (see the top of this file)"
+		echo "$output"
+		false
+	}
 }
 
 @test "ui-check fixture: the browser check looks at every setting" {
@@ -28,6 +32,9 @@ teardown() { rm -rf "$DPISTACK_ROOT"; }
 
 @test "ui-check fixture: the browser check visits every screen of the menu" {
 	for v in $(grep -o 'data-view="[a-z0-9_-]*"' "$REPO_DIR/panel/web/index.html" | cut -d'"' -f2 | sort -u); do
-		grep -q "^const VIEWS = .*\"$v\"" "$REPO_DIR/scripts/ui-check/check.mjs" || { echo "check.mjs does not visit: $v"; false; }
+		grep -q "^const VIEWS = .*\"$v\"" "$REPO_DIR/scripts/ui-check/check.mjs" || {
+			echo "check.mjs does not visit: $v"
+			false
+		}
 	done
 }
