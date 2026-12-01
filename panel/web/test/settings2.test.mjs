@@ -31,10 +31,18 @@ test("search finds a key by name, hint or group, and counts the advanced ones it
 
 test("categories count what is shown and how much of it is edited", () => {
   const basic = categories(KEYS, false, {});
-  assert.deepEqual(basic.find((c) => c.id === "access"), { id: "access", title: "Access and ports", count: 1, changed: 0 });
+  assert.deepEqual(basic.find((c) => c.id === "access"), { id: "access", title: "Access and ports", count: 1, changed: 0, advanced: 1 });
   assert.equal(categories(KEYS, true, {}).find((c) => c.id === "access").count, 2);
   assert.equal(categories(KEYS, false, { ACCESS_MODE: "lan", WATCH_INTERVAL_SEC: "30" }).find((c) => c.id === "access").changed, 1);
-  assert.ok(!categories([KEYS[1]], false, {}).some((c) => c.id === "access"), "a category with nothing to show is left out");
+  assert.ok(!categories([KEYS[0]], true, {}).some((c) => c.id === "watch"), "a category that has no setting at all is left out");
+});
+
+test("a category that holds only advanced settings is listed, with how many are hidden", () => {
+  const only = categories([KEYS[1]], false, {}).find((c) => c.id === "access");
+  assert.deepEqual(only, { id: "access", title: "Access and ports", count: 0, changed: 0, advanced: 1 });
+  assert.equal(categories([KEYS[1]], true, {}).find((c) => c.id === "access").advanced, 0, "with the advanced settings on nothing is hidden");
+  // The text the screen shows for such a category says why it looks empty.
+  assert.match(here("modules/settings.js"), /advanced settings, hidden/);
 });
 
 test("a key applies by the rules of the schema: is, is not, has", () => {

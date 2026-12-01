@@ -1,11 +1,12 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v118** (2026-11-30)
-**Program version: v0.68.0** (task 72: a grace period for the second factor policy (18.87); a review pass: one writer of users.json at a time (18.86); tasks 0-56 are done (18.58), 57 to 68 are all done (18.73, 18.81); two-factor sign-in can be required for all or for the privileged accounts (18.81, 18.82) and the security check names who has none (18.83); two-factor sign-in (18.80); Caddy as the other reverse proxy (18.79); a certificate is mandatory (18.78); the panel serves HTTPS itself (18.77); scheduled, retained and encrypted backups (18.76); settings that an update brings are asked for (18.75); the index of tasks, with what is done and what remains, is 18.0; the assumptions are in section 17)
+**Document version: v119** (2026-12-01)
+**Program version: v0.68.1** (a screen-by-screen review of the panel (18.88); task 72: a grace period for the second factor policy (18.87); a review pass: one writer of users.json at a time (18.86); tasks 0-56 are done (18.58), 57 to 68 are all done (18.73, 18.81); two-factor sign-in can be required for all or for the privileged accounts (18.81, 18.82) and the security check names who has none (18.83); two-factor sign-in (18.80); Caddy as the other reverse proxy (18.79); a certificate is mandatory (18.78); the panel serves HTTPS itself (18.77); scheduled, retained and encrypted backups (18.76); settings that an update brings are asked for (18.75); the index of tasks, with what is done and what remains, is 18.0; the assumptions are in section 17)
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
+- v0.68.1: 18.88. The browser check in CI now draws every setting and visits all 19 screens (its fixture had 86 of 120 keys), the Account screen no longer scrolls sideways on a phone, the Configs screen lists the saved versions of a file with a comparison, and a settings category with only advanced keys is listed.
 - v0.68.0: task 72 (18.87). `PANEL_2FA_GRACE_DAYS`: with `PANEL_2FA_REQUIRED` on, an account without a second factor signs in with its password alone until that many days after it was created, and Account tells it the date.
 - v0.67.1: 18.86. Every `dpistack users` verb that changes users.json (and the admin password writer) takes a lock first, so a recovery code used by several sign-ins at once is accepted once and no change of an account is lost to a parallel one.
 - v0.67.0: task 71 (18.85). A pop-up recommends HTTPS when the dashboard page was not opened over https: blurred background, a button that works after a three second countdown, shown at each load of the page.
@@ -19,6 +20,7 @@ Program changelog. Only the last five entries are kept; older ones are deleted (
 - v0.60.0: task 64 (18.77): `PANEL_TLS`, `PANEL_CERT`, `PANEL_KEY`, the panel serves HTTPS itself and reads a renewed certificate without a restart, `dpistack tls show|renew`, the watchdog renews a self-signed certificate 30 days before the end, one way of making self-signed certificates for the panel and for nginx (EC P-256, 825 days, subjectAltName).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v119: v0.68.1. 18.88 written (decisions D252 to D254).
 - v118: v0.68.0 and v0.67.1 are released (tags pushed from main, release workflow green, 8 assets each; the installer of v0.68.0 matches its .sha256 and the bundle in main). No code change.
 - v117: v0.68.0. Task 72 done, 18.87 written (decisions D249 to D251), one key in 4.3 (the contract gap was answered by the owner).
 - v116: v0.67.1. 18.86 written (decisions D247, D248).
@@ -3023,3 +3025,19 @@ Open: the state of triage (acknowledged, snoozed) does not silence a delivery (d
 | D249 | **The window is counted from the creation date of the account.** The alternative, from the day the policy was turned on, needs a stored date: a new field in the users file or a state file, and a new `dpistack` verb for the panel to set it, which is more contract than the owner approved. The price is that an account older than the grace has none, so the key helps with new accounts and with accounts created while it is set. To roll the policy out to existing accounts use `PANEL_2FA_REQUIRED=privileged` first, or ask people to set up a factor before turning it on. The owner called the choice open (the project is in beta); if a stored date is wanted later it is a new task with its own gap |
 | D250 | **No creation date, no grace.** An account whose `created` is empty or not RFC 3339 gets none: an account that cannot be dated is treated strictly rather than open for ever |
 | D251 | **One test in one place.** `mustSetUp2FA` (policy covers it, no factor, grace over) is the only check at the three places that refuse a session or an API token; the places that block turning the factor off or shorten a token still ask `requires2FA`, because during the grace period the policy still covers the account |
+
+### 18.88 A screen-by-screen review of the panel (v0.68.1)
+
+**How.** The panel was run in headless Chromium against the real output of `dpistack settings list` and screenshots of every screen were looked at. No new key, route or file format.
+
+**Found and fixed.**
+1. `scripts/ui-check/settings.json`, the settings the CI browser check is given, held 86 of the 120 keys: the 34 newer ones (the second factor, TLS, backups, history, alert notifications, capture tuning) were never drawn in CI. The fixture is now the real output, `tests/ui_check_fixture.bats` fails when it differs from the schema in either direction, `check.mjs` opens every category with the advanced settings on and fails on a key without an input or a description or one that is in no category, and visits all 19 screens (it visited 15; History, Audit, Security and Account were missing, and a test now checks that every screen of the menu is in the list).
+2. The Account screen was wider than a phone (578 px in 390): a grid item is as wide as its widest content, and the users table made the column wider instead of scrolling in its box. `#view-account > * { min-width: 0; }`. The extended check found it.
+3. The Configs screen had a text box and Roll back only, although the panel already served the saved versions of every file. The button Saved versions lists them (time, lines, size); Compare shows the lines that differ from the editor (`-` only in the saved version, `+` only in the editor, three lines of context); Put in the editor loads one without saving it. `configs-model.js` holds the line diff (a pair over 16 million line pairs is not compared). Tested against the real `config-history` in a sandbox root.
+4. With the advanced settings off, the categories Rules and Test checks (only advanced keys) were missing from the list, so a new user could not find them. A category with only advanced keys is listed with how many are hidden, and says so when opened.
+
+| id | decision |
+| --- | --- |
+| D252 | **The fixture is generated, and a test keeps it honest.** A hand-kept copy of the schema drifted by 34 keys; a bats test that compares it with `settings list --json` fails the first time a key is added without regenerating it, which is cheaper than a second list to remember |
+| D253 | **The comparison is made in the browser, not by a new route.** The two texts are already there (the editor and `GET /api/config/{name}/history/{id}`), so a route would only add contract |
+| D254 | **Not changed on purpose:** the Russian guide has no Configs row, so only the English one was extended; the certificates screen and `diagnose` need new routes and are the next task (the contract gap in this conversation was approved) |

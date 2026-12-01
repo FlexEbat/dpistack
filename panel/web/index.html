@@ -239,9 +239,16 @@
       <button id="cfg-save" type="button">Save</button>
       <button id="cfg-apply" type="button">Save and apply</button>
       <button id="cfg-revert" type="button">Roll back</button>
+      <button id="cfg-versions" type="button" aria-expanded="false" aria-controls="cfg-history">Saved versions</button>
     </div>
     <textarea id="cfg-editor" class="editor" spellcheck="false" autocomplete="off" aria-label="File contents"></textarea>
     <pre id="cfg-result" class="result" role="status"></pre>
+    <section id="cfg-history" hidden>
+      <h2>Saved versions</h2>
+      <p id="cfg-history-note" class="muted" aria-live="polite"></p>
+      <div id="cfg-history-list"></div>
+      <pre id="cfg-diff" class="result" role="status" tabindex="0" aria-label="Differences"></pre>
+    </section>
   </div>
   <div id="view-rules" hidden>
     <p id="rules-error" class="error" role="alert"></p>

@@ -13,7 +13,7 @@ const WIDTHS = [
   [768, 1024],
   [1440, 900],
 ];
-const VIEWS = ["overview", "network", "traffic", "events", "metrics", "alerts", "rules", "exceptions", "ips", "components", "logs", "tests", "backups", "configs", "settings"];
+const VIEWS = ["overview", "network", "traffic", "events", "metrics", "alerts", "rules", "exceptions", "ips", "components", "logs", "tests", "backups", "configs", "settings", "history", "audit", "security", "account"];
 
 const browser = await puppeteer.launch({
   args: [...chromium.args, "--no-sandbox"],
@@ -118,10 +118,43 @@ for (const [w, h] of WIDTHS) {
     await page.screenshot({ path: `${out}/${v}-${w}.png` });
   }
 }
+// Every setting of the schema is drawn, in a category, with its input and its
+// description. The categories that hold only advanced keys show up with the
+// advanced settings on, so that is how they are counted.
+{
+  const schema = JSON.parse(fs.readFileSync(new URL("./settings.json", import.meta.url), "utf8")).keys.map((k) => k.key);
+  await page.setViewport({ width: 1440, height: 900 });
+  await page.evaluate(() => document.querySelector('button[data-view="settings"]')?.click());
+  await new Promise((r) => setTimeout(r, 900));
+  await page.evaluate(() => {
+    const a = document.getElementById("settings-advanced");
+    if (a && !a.checked) a.click();
+  });
+  const cats = await page.evaluate(() => document.querySelectorAll("#settings-cats .cat-btn").length);
+  const shown = new Set();
+  for (let i = 0; i < cats; i++) {
+    await page.evaluate((i) => document.querySelectorAll("#settings-cats .cat-btn")[i].click(), i);
+    await new Promise((r) => setTimeout(r, 250));
+    const rows = await page.evaluate(() =>
+      [...document.querySelectorAll("#settings-groups label[for^='set-']")].map((l) => ({
+        key: l.htmlFor.slice(4),
+        input: !!document.getElementById(l.htmlFor),
+        hint: !!l.parentElement?.querySelector(".hint"),
+      })),
+    );
+    for (const r of rows) {
+      shown.add(r.key);
+      if (!r.input) problems.push(`settings: ${r.key} has no input`);
+      if (!r.hint) problems.push(`settings: ${r.key} has no description`);
+    }
+  }
+  const missing = schema.filter((k) => !shown.has(k));
+  if (missing.length) problems.push(`settings: not drawn in any category: ${missing.join(", ")}`);
+}
 await browser.close();
 
 if (problems.length) {
   console.error("ui-check FAILED:\n" + [...new Set(problems)].join("\n"));
   process.exit(1);
 }
-console.log(`ui-check ok: ${VIEWS.length} screens at ${WIDTHS.map((x) => x[0]).join(", ")} px, shots in ${out}`);
+console.log(`ui-check ok: all settings drawn, ${VIEWS.length} screens at ${WIDTHS.map((x) => x[0]).join(", ")} px, shots in ${out}`);

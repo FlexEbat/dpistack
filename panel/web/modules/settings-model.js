@@ -207,8 +207,11 @@ export function categories(keys, showAdvanced, edits) {
   const changed = changedValues(keys, edits);
   return GROUPS.map(([id, title]) => {
     const items = keys.filter((k) => k.group === id && (showAdvanced || k.level === "basic"));
-    return { id, title, count: items.length, changed: items.filter((k) => k.key in changed).length };
-  }).filter((c) => c.count > 0);
+    // What the level keeps out of sight: a category with only advanced
+    // settings is still listed, or it could not be found without the switch.
+    const advanced = showAdvanced ? 0 : keys.filter((k) => k.group === id && k.level !== "basic").length;
+    return { id, title, count: items.length, changed: items.filter((k) => k.key in changed).length, advanced };
+  }).filter((c) => c.count > 0 || c.advanced > 0);
 }
 
 // applies tells whether a key means anything with the values as they are now.

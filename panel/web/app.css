@@ -252,6 +252,8 @@ tr:hover td { background: rgba(79, 140, 255, 0.05); }
 tr.clickable { cursor: pointer; }
 td.actions { white-space: nowrap; display: flex; gap: var(--s2); border-bottom: 0; }
 section:has(> table), div:has(> table) { overflow-x: auto; }
+/* a grid item is as wide as its widest content unless told otherwise: the users table must scroll inside its box, not widen the screen */
+#view-account > * { min-width: 0; }
 section:has(> table) { background: var(--card); border: 1px solid var(--edge); border-radius: var(--r-lg); padding: var(--s2) var(--s3); }
 details { border: 1px solid var(--edge); border-radius: var(--r-md); padding: var(--s2) var(--s3); background: rgba(8, 13, 28, 0.5); }
 summary { cursor: pointer; font-weight: 600; }
