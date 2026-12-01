@@ -1,11 +1,12 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v119** (2026-12-01)
-**Program version: v0.68.1** (a screen-by-screen review of the panel (18.88); task 72: a grace period for the second factor policy (18.87); a review pass: one writer of users.json at a time (18.86); tasks 0-56 are done (18.58), 57 to 68 are all done (18.73, 18.81); two-factor sign-in can be required for all or for the privileged accounts (18.81, 18.82) and the security check names who has none (18.83); two-factor sign-in (18.80); Caddy as the other reverse proxy (18.79); a certificate is mandatory (18.78); the panel serves HTTPS itself (18.77); scheduled, retained and encrypted backups (18.76); settings that an update brings are asked for (18.75); the index of tasks, with what is done and what remains, is 18.0; the assumptions are in section 17)
+**Document version: v120** (2026-12-01)
+**Program version: v0.69.0** (task 73: "Why?" for a part that does not run (18.89); a screen-by-screen review of the panel (18.88); task 72: a grace period for the second factor policy (18.87); a review pass: one writer of users.json at a time (18.86); tasks 0-56 are done (18.58), 57 to 68 are all done (18.73, 18.81); two-factor sign-in can be required for all or for the privileged accounts (18.81, 18.82) and the security check names who has none (18.83); two-factor sign-in (18.80); Caddy as the other reverse proxy (18.79); a certificate is mandatory (18.78); the panel serves HTTPS itself (18.77); scheduled, retained and encrypted backups (18.76); settings that an update brings are asked for (18.75); the index of tasks, with what is done and what remains, is 18.0; the assumptions are in section 17)
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
+- v0.69.0: task 73 (18.89). The Components screen can say why a part does not run (`GET /api/diagnose/{id}`).
 - v0.68.1: 18.88. The browser check in CI now draws every setting and visits all 19 screens (its fixture had 86 of 120 keys), the Account screen no longer scrolls sideways on a phone, the Configs screen lists the saved versions of a file with a comparison, and a settings category with only advanced keys is listed.
 - v0.68.0: task 72 (18.87). `PANEL_2FA_GRACE_DAYS`: with `PANEL_2FA_REQUIRED` on, an account without a second factor signs in with its password alone until that many days after it was created, and Account tells it the date.
 - v0.67.1: 18.86. Every `dpistack users` verb that changes users.json (and the admin password writer) takes a lock first, so a recovery code used by several sign-ins at once is accepted once and no change of an account is lost to a parallel one.
@@ -20,6 +21,7 @@ Program changelog. Only the last five entries are kept; older ones are deleted (
 - v0.60.0: task 64 (18.77): `PANEL_TLS`, `PANEL_CERT`, `PANEL_KEY`, the panel serves HTTPS itself and reads a renewed certificate without a restart, `dpistack tls show|renew`, the watchdog renews a self-signed certificate 30 days before the end, one way of making self-signed certificates for the panel and for nginx (EC P-256, 825 days, subjectAltName).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v120: v0.69.0. Task 73 done, 18.89 written (decisions D255 to D257), one route in 4.7.
 - v119: v0.68.1. 18.88 written (decisions D252 to D254).
 - v118: v0.68.0 and v0.67.1 are released (tags pushed from main, release workflow green, 8 assets each; the installer of v0.68.0 matches its .sha256 and the bundle in main). No code change.
 - v117: v0.68.0. Task 72 done, 18.87 written (decisions D249 to D251), one key in 4.3 (the contract gap was answered by the owner).
@@ -600,6 +602,7 @@ All answers are JSON, an error is `{"error":"text"}` with the code 4xx/5xx. All 
 | `GET /api/history/devices` | `ctl devices --json`; permission `view`; a JSON array of `{ip, first, last}` |
 | `GET /api/logs/{id}?lines=N` | the last lines |
 | `GET /api/logs/{id}/stream` | SSE, a live tail (at most 4 streams at once) |
+| `GET /api/diagnose/{id}` | why a part does not run: `{id, text}`, the text of `dpistack diagnose <id>` (state, exit status, last log lines); the permission of the logs (task 73, 18.89) |
 | `GET /api/eve?type=&q=&since=&limit=` | `{available, reason?, file_present, types, events:[{id,type,time,event}]}`, newest first; `limit` 1-500 (50 by default), `since` in RFC 3339; with `EVE_FILE=no` `available` is false with a reason |
 | `GET /api/eve/stream?type=` | SSE: only the events that came after the connection and only of the chosen type; `data` is one object like in `events` above |
 | `GET /api/metrics?range=1h\|6h\|24h` | `{range, start, step, series:{pps,drops,cpu,rss,eve_size,disk:{unit, available, reason?, values:[number\|null]}}}`; every series is on one grid, `values[k]` covers `[start+k*step, start+(k+1)*step)`; the default range is `1h`, another one is a 400 |
@@ -1368,6 +1371,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 70 | the security check names accounts without a second factor | **done** (v0.66.0). A `two-factor` item in `security check` and on the Security screen (18.83) | v0.66.0 | 18.83 |
 | 71 | HTTPS notice in the dashboard | **done** (v0.67.0). A pop-up with a blurred background, shown at each load of the page when it was not opened over https, closed only by a button after three seconds (18.85) | v0.67.0 | 18.85 |
 | 72 | a grace period for the second factor policy | **done** (v0.68.0). `PANEL_2FA_GRACE_DAYS`: days after an account is created in which it may sign in without the factor the policy asks for (18.87) | v0.68.0 | 18.87 |
+| 73 | "Why?" for a part that does not run | **done** (v0.69.0). `GET /api/diagnose/{id}` and a button on a stopped or failed card of Components (18.89) | v0.69.0 | 18.89 |
 
 **Rules for the tasks not yet done.** Decided on the request of 2026-10-31 (`todo.md`), "choose yourself". General rules for all of them: (1) Nothing is shown that the program cannot really do: the IPS page does not say "dry run" unless a drop is really tested (task 42 calls what it does a "rule test"). (2) Every change of the system goes through a verb of section 4.5; the panel never writes outside `/var/lib/dpistack`. (3) Every action that changes something is written to the audit log (task 35) with the user, the time, the address and the result. (4) The permission of the user is checked in the panel for every route (task 34), the verbs trust the panel. (5) There are no resource budgets for the panel. (6) New screens follow the design of 9.1 and work in both themes.
 
@@ -3041,3 +3045,17 @@ Open: the state of triage (acknowledged, snoozed) does not silence a delivery (d
 | D252 | **The fixture is generated, and a test keeps it honest.** A hand-kept copy of the schema drifted by 34 keys; a bats test that compares it with `settings list --json` fails the first time a key is added without regenerating it, which is cheaper than a second list to remember |
 | D253 | **The comparison is made in the browser, not by a new route.** The two texts are already there (the editor and `GET /api/config/{name}/history/{id}`), so a route would only add contract |
 | D254 | **Not changed on purpose:** the Russian guide has no Configs row, so only the English one was extended; the certificates screen and `diagnose` need new routes and are the next task (the contract gap in this conversation was approved) |
+
+### 18.89 Task 73: "Why?" for a part that does not run (v0.69.0)
+
+**The gap.** `dpistack diagnose` says why a part is stopped or failed (state, exit status, the last lines of its log, and for EveBox what its start depends on), but the panel had no way to ask it: Components showed a red card and nothing else.
+
+**What it does.** `GET /api/diagnose/{id}` (permission `view`, the same as the logs, which show the same lines) returns `{id, text}`. The id must look like a component name (`componentID`) or the request is refused before ctl is called; a name ctl does not know is ctl's own refusal (400). A card of a part that is enabled and is `failed` or `inactive` has a button **Why?** that shows the text under the card; **Hide the reason** takes it away. The text is kept across the 10-second refresh and dropped when the part runs again. A part that is not installed, or was switched off, has no button: it is not a fault.
+
+**Tested.** `panel/internal/api/diagnose_test.go` (the reason, a running part, a bad id with no ctl call, no session), `components.test.mjs`, and in a browser against the panel: the button appears only on `watch` and `rules`, the text appears, survives a refresh and hides.
+
+| id | decision |
+| --- | --- |
+| D255 | **The same permission as the logs.** `diagnose` prints the state and the last log lines, nothing the Logs screen does not already show to a viewer |
+| D256 | **The text is shown as ctl wrote it, in a block, not parsed.** It is a few lines for a person; a parser would only break when the words of ctl change |
+| D257 | **Certificates are not in this task, and the reason matters.** `dpistack tls` answers `not for the panel` to the panel on purpose (even `tls show`): a private key and a service restart are not things the panel is allowed to do for a browser. The contract gap approved for the certificates screen assumed routes that this rule forbids, so it was not built; see the question to the owner at the end of this task |

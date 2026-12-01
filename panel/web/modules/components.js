@@ -61,6 +61,30 @@ export function toneOf(state) {
   return "na";
 }
 
+// needsReason tells whether a card offers "Why?": a part that is meant to run
+// and does not. A part that is not installed, or was switched off, is not a fault.
+export function needsReason(c) {
+  return Boolean(c.enabled) && (c.state === "failed" || c.state === "inactive");
+}
+
+// reasonText is what the card shows for the answer of /api/diagnose/{id}.
+export function reasonText(res) {
+  const text = String(res?.text ?? "").trim();
+  return text || "Nothing was reported for this part.";
+}
+
+// why asks for the reason of one part, or hides it when it is shown already.
+// The answers are kept in areas.reasons, because the cards are drawn again at
+// every refresh.
+async function why(api, areas, id) {
+  if (areas.reasons.has(id)) {
+    areas.reasons.delete(id);
+    return null;
+  }
+  areas.reasons.set(id, reasonText(await api(`/api/diagnose/${encodeURIComponent(id)}`)));
+  return null;
+}
+
 export function render(status, areas, run) {
   const grid = el("div", "comp-grid");
   for (const c of status.components) {
@@ -85,7 +109,16 @@ export function render(status, areas, run) {
       b.addEventListener("click", () => run(() => reload(areas.api)));
       actions.append(b);
     }
+    if (needsReason(c)) {
+      const b = el("button", "", areas.reasons.has(c.id) ? "Hide the reason" : "Why?");
+      b.type = "button";
+      b.addEventListener("click", () => run(() => why(areas.api, areas, c.id)));
+      actions.append(b);
+    } else {
+      areas.reasons.delete(c.id); // it runs again, or is gone: the old reason is stale
+    }
     card.append(actions);
+    if (areas.reasons.has(c.id)) card.append(el("pre", "comp-reason result", areas.reasons.get(c.id)));
     grid.append(card);
   }
   areas.list.replaceChildren(grid);
@@ -97,7 +130,7 @@ export function start(api, areas, onError) {
   let timer = null;
   let running = true;
   const seq = tickets();
-  areas = { ...areas, api };
+  areas = { ...areas, api, reasons: new Map() };
 
   async function refresh() {
     clearTimeout(timer);

@@ -69,3 +69,11 @@ func (r *Runner) RulesFind(ctx context.Context, o RulesFindOptions) ([]byte, err
 func (r *Runner) RulesFacets(ctx context.Context) ([]byte, error) {
 	return r.runWith(ctx, maxOutput, rulesTimeout, nil, "rules-facets")
 }
+
+// Diagnose runs `diagnose <id>`: why a part does not run, in words (its state,
+// the exit status and the last lines of its log). A part that runs gets one
+// sentence saying so.
+func (r *Runner) Diagnose(ctx context.Context, id string) (string, error) {
+	out, err := r.runWith(ctx, maxOutput, callTimeout, nil, "diagnose", id)
+	return strings.TrimRight(string(out), "\n"), err
+}
