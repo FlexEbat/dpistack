@@ -216,7 +216,8 @@ export function start(api, els, onError) {
     }
     card.append(el("h2", "", searching ? "Search results" : (GROUPS.find((g) => g[0] === category) || ["", ""])[1]));
     if (!items.length) {
-      card.append(el("p", "muted empty", searching ? "No setting matches." : "Nothing in this category at this level."));
+      const hidden = searching ? 0 : keys.filter((k) => k.group === category && k.level !== "basic").length;
+      card.append(el("p", "muted empty", searching ? "No setting matches." : hidden ? "All " + hidden + " settings of this category are advanced settings, hidden until you turn on Show advanced settings." : "Nothing in this category at this level."));
     }
     for (const k of items) card.append(makeRow(k));
     if (hiddenAdvanced > 0) {
@@ -232,7 +233,8 @@ export function start(api, els, onError) {
       b.type = "button";
       const on = !query.trim() && c.id === category;
       b.setAttribute("aria-pressed", on ? "true" : "false");
-      b.append(" ", el("span", "muted", String(c.count)));
+      b.append(" ", el("span", "muted", c.count > 0 ? String(c.count) : ""));
+      if (c.advanced) b.append(" ", el("span", "muted", "+" + c.advanced + " advanced"));
       if (c.changed) b.append(" ", el("span", "badge warn", String(c.changed)));
       b.addEventListener("click", () => {
         category = c.id;

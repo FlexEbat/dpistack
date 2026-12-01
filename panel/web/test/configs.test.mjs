@@ -1,0 +1,58 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { lineDiff, diffLines, versionLabel } from "../modules/configs-model.js";
+
+const here = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+
+test("lineDiff: equal texts have no change", () => {
+  const d = lineDiff("a\nb\n", "a\nb\n");
+  assert.equal(d.changed, 0);
+  assert.deepEqual(d.ops.map((o) => o.op), [" ", " "]);
+});
+
+test("lineDiff: a changed, an added and a removed line", () => {
+  const d = lineDiff("a\nb\nc\nd\n", "a\nB\nc\nd\ne\n");
+  assert.deepEqual(d.ops.map((o) => o.op + o.text), [" a", "-b", "+B", " c", " d", "+e"]);
+  assert.equal(d.changed, 3);
+});
+
+test("lineDiff: an empty side, and a text without a final newline", () => {
+  assert.deepEqual(lineDiff("", "x").ops.map((o) => o.op + o.text), ["+x"]);
+  assert.deepEqual(lineDiff("x", "").ops.map((o) => o.op + o.text), ["-x"]);
+  assert.equal(lineDiff("a\nb", "a\nb\n").changed, 0, "a final newline alone is not a change");
+});
+
+test("lineDiff: a very large pair is refused, not computed", () => {
+  const big = Array.from({ length: 6000 }, (_, i) => "line " + i).join("\n");
+  const other = Array.from({ length: 6000 }, (_, i) => "other " + i).join("\n");
+  const d = lineDiff(big, other);
+  assert.equal(d.tooLarge, true);
+});
+
+test("diffLines: only the changes with three lines of context, and a gap marker", () => {
+  const a = Array.from({ length: 30 }, (_, i) => "l" + i).join("\n");
+  const b = a.replace("l15", "L15");
+  const out = diffLines(lineDiff(a, b));
+  assert.ok(out.includes("-l15") && out.includes("+L15"));
+  assert.ok(out.includes(" l12") && out.includes(" l18"));
+  assert.ok(!out.includes(" l5\n") && !out.includes(" l25"));
+  assert.match(out, /\.\.\./);
+  assert.equal(diffLines(lineDiff("a", "a")), "", "no change, no text");
+});
+
+test("versionLabel: the time, the lines and the size in words", () => {
+  const t = versionLabel({ id: "20261130T125108Z", time: "2026-11-30T12:51:08Z", size: 1536, lines: 40 });
+  assert.match(t, /2026-11-30 12:51:08/);
+  assert.match(t, /40 lines/);
+  assert.match(t, /1\.5 KiB/);
+  assert.match(versionLabel({ id: "x", time: "2026-11-30T12:51:08Z", size: 10, lines: 1 }), /1 line,/);
+});
+
+test("the Configs screen has the versions button, the list and the comparison", () => {
+  const html = here("index.html");
+  for (const id of ["cfg-versions", "cfg-history", "cfg-history-list", "cfg-diff"]) assert.ok(html.includes(`id="${id}"`), id);
+  const js = here("modules/configs.js");
+  assert.match(js, /\/history/);
+  assert.match(js, /lineDiff/);
+});
