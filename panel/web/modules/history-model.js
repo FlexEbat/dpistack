@@ -24,7 +24,7 @@ export function reportSummary(res) {
   if (days.length === 0) {
     return res.enabled === false
       ? "History is off. Turn on HISTORY_ENABLE in Settings (Watchdog), then wait for traffic: the watchdog starts a summary from the moment it is on."
-      : `No history for ${res.from} to ${res.to} yet. History is on; the watchdog adds a day as soon as Suricata sees traffic.`;
+      : `No history${res.from && res.to ? ` for ${res.from} to ${res.to}` : ""} yet. History is on; the watchdog adds a day as soon as Suricata sees traffic.`;
   }
   return `${res.label === "weekly" ? "Week" : "Day"} ${res.from} to ${res.to}: ${res.flows} flow${res.flows === 1 ? "" : "s"}, ${formatBytes(res.bytes)}, ${days.length} day${days.length === 1 ? "" : "s"} with data.`;
 }

@@ -69,3 +69,12 @@ test("when history is off the screen says so and does not claim it is waiting fo
   assert.equal(historyOff(on), false);
   assert.equal(historyOff(null), false);
 });
+
+import { reportSummary as summaryOf } from "../modules/history-model.js";
+
+test("an empty answer without dates never prints the word undefined", () => {
+  const text = summaryOf({ enabled: true, days: [] });
+  assert.doesNotMatch(text, /undefined/);
+  assert.match(text, /^No history yet\./);
+  assert.match(summaryOf({ enabled: true, days: [], from: "2026-11-20", to: "2026-11-20" }), /for 2026-11-20 to 2026-11-20 yet/);
+});

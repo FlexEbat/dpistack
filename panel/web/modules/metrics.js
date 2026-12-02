@@ -19,6 +19,22 @@ export const SERIES = [
   { name: "disk", tone: "b", title: "Free space on the log disk", scale: 100, format: (v) => `${v.toLocaleString("en-US", { maximumFractionDigits: 1 })} %` },
 ];
 
+// layout puts the traffic and log charts first and the panel's own CPU and
+// memory in a fold, closed until the person opens it.
+const OWN = ["cpu", "rss"];
+export function layout(res, doc = document) {
+  const card = (def) => seriesCard(def, res.series[def.name], res);
+  const main = SERIES.filter((d) => !OWN.includes(d.name)).map(card);
+  const fold = doc.createElement("details");
+  fold.className = "fold";
+  fold.append(Object.assign(doc.createElement("summary"), { textContent: "The panel itself: CPU and memory" }));
+  const inner = doc.createElement("div");
+  inner.className = "charts";
+  inner.append(...SERIES.filter((d) => OWN.includes(d.name)).map(card));
+  fold.append(inner);
+  return [...main, fold];
+}
+
 // parseHours reads the own period: a whole number of hours from 1 to 24, or
 // null. 12 and "12" and "12h" are the same period; 0, 25, 1.5 and "" are not.
 export function parseHours(text) {
@@ -134,7 +150,7 @@ export function start(api, els, onError) {
     try {
       const res = await api(`/api/metrics?range=${range}`);
       if (!running || !seq.current(ticket)) return;
-      els.charts.replaceChildren(...SERIES.map((def) => seriesCard(def, res.series[def.name], res)));
+      els.charts.replaceChildren(...layout(res));
       els.error.textContent = "";
     } catch (err) {
       if (!running || !seq.current(ticket)) return;

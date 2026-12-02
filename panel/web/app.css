@@ -539,3 +539,16 @@ input[aria-invalid="true"] { border-color: var(--red); }
 .cm-mount .cm-deletedChunk { background: rgba(229, 72, 77, 0.1); }
 .cm-mount .cm-changedText { background: rgba(76, 201, 217, 0.25); }
 .cm-mount .cm-deletedText { background: rgba(229, 72, 77, 0.3); }
+
+/* events and traffic: severity on a row, bars in a cell, chips for applications */
+tr.sev-1 td:first-child, tr.sev-2 td:first-child, tr.sev-3 td:first-child, tr.sev-0 td:first-child { box-shadow: inset 3px 0 0 var(--tone, var(--grey)); }
+.tag.sev-text { color: var(--tone, var(--text-2)); border-color: transparent; background: var(--raise); }
+tr.sev-1 .sev-text { --tone: var(--sev-1); } tr.sev-2 .sev-text { --tone: var(--sev-2); } tr.sev-3 .sev-text { --tone: var(--sev-3); }
+.cellbar { display: grid; gap: var(--s1); min-width: 96px; }
+.cellbar-track { display: block; height: 3px; border-radius: 2px; background: var(--raise); overflow: hidden; }
+.cellbar-fill { display: block; height: 100%; background: var(--text-2); }
+.chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
+.fold { grid-column: 1 / -1; }
+.fold > summary { cursor: pointer; width: fit-content; padding: var(--s2) var(--s4); border: 1px solid var(--edge); border-radius: var(--r-sm); background: var(--card); color: var(--text-2); font-size: var(--t-sm); font-weight: 500; }
+.fold > summary:hover { background: var(--raise); color: var(--text); }
+.fold[open] > summary { margin-bottom: var(--s4); }
