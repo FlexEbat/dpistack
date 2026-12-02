@@ -247,7 +247,7 @@ nav .bar { display: flex; align-items: center; justify-content: space-between; p
 .tone-a { --tone: var(--accent); } .tone-b { --tone: var(--green); } .tone-c { --tone: var(--red); } .tone-d { --tone: var(--c5); }
 .tone-ok { --tone: var(--green); } .tone-warn { --tone: var(--amber); } .tone-crit { --tone: var(--red); } .tone-na { --tone: var(--grey); }
 .dot { display: inline-block; width: 9px; height: 9px; flex: none; border-radius: var(--r-full); background: var(--tone, var(--grey));  }
-.badge { display: inline-flex; align-items: center; padding: 1px var(--s2); border-radius: var(--r-full); font-size: var(--t-xs); font-weight: 600; border: 1px solid var(--edge); color: var(--text-2); background: rgba(237, 237, 237, 0.084); }
+.badge { white-space: nowrap; display: inline-flex; align-items: center; padding: 1px var(--s2); border-radius: var(--r-full); font-size: var(--t-xs); font-weight: 600; border: 1px solid var(--edge); color: var(--text-2); background: rgba(237, 237, 237, 0.084); }
 .badge.ok { color: var(--green); border-color: rgba(76, 195, 138, 0.4); background: rgba(76, 195, 138, 0.1); }
 .badge.warn { color: var(--amber); border-color: rgba(224, 164, 58, 0.42); background: rgba(224, 164, 58, 0.1); }
 .badge.crit, .badge.bad { color: var(--red); border-color: rgba(229, 72, 77, 0.46); background: rgba(229, 72, 77, 0.1); }
@@ -552,3 +552,5 @@ tr.sev-1 .sev-text { --tone: var(--sev-1); } tr.sev-2 .sev-text { --tone: var(--
 .fold > summary { cursor: pointer; width: fit-content; padding: var(--s2) var(--s4); border: 1px solid var(--edge); border-radius: var(--r-sm); background: var(--card); color: var(--text-2); font-size: var(--t-sm); font-weight: 500; }
 .fold > summary:hover { background: var(--raise); color: var(--text); }
 .fold[open] > summary { margin-bottom: var(--s4); }
+#view-events td:first-child { overflow-wrap: normal; word-break: normal; min-width: 5.5rem; }
+.chart.stacked { width: 100%; height: auto; }

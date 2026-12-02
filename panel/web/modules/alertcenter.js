@@ -42,6 +42,7 @@ export function start(api, areas, onError, canAck) {
 
   function row(alert) {
     const tr = el("tr");
+    tr.className = "sev-" + ({ crit: 1, warn: 2 }[alert.severity] || 0);
     const state = el("div");
     state.append(badge(stateLevel(alert.state), stateWord(alert.state)));
     const detail = stateDetail(alert);

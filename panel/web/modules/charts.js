@@ -330,7 +330,8 @@ export function areaChart({ series, labels = [], format = (v) => String(v) }) {
 // the bottom edge at an index, coloured by severity (1, 2, 3 or 0).
 // series: [{ name, tone, values }], labels: one text per index.
 export function stackedChart({ series, labels = [], markers = [], format = (v) => String(v) }) {
-  const SW = 640;
+  // the drawing is as wide as the screen allows, up to 640, so that text keeps its size on a phone
+  const SW = Math.min(640, Math.max(300, (globalThis.innerWidth || 640) - 72));
   const SH = 220;
   const SPAD = { t: 12, r: 12, b: 28, l: 64 };
   const wrap = html("div", "chart-wrap");
