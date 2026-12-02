@@ -27,6 +27,8 @@ cat >"$work/ctl" <<'STUB'
 #!/bin/sh
 case "$*" in
 *settings*list*) cat "$(dirname "$0")/settings.json" ;;
+*alerts*list*) cat "$(dirname "$0")/alerts-list.sample.json" ;;
+*alerts*history*) cat "$(dirname "$0")/alerts-history.sample.json" ;;
 *config-read*suricata.yaml*) cat "$(dirname "$0")/suricata.sample.yaml" ;;
 *config-read*local.rules*) cat "$(dirname "$0")/local.sample.rules" ;;
 *config-read*) cat "$(dirname "$0")/dpistack.sample.conf" ;;
@@ -46,7 +48,7 @@ esac
 STUB
 cp "$here/settings.json" "$work/settings.json"
 cp "$here/eve.sample.json" "$work/eve.json"
-cp "$here/suricata.sample.yaml" "$here/local.sample.rules" "$here/dpistack.sample.conf" "$work/"
+cp "$here/suricata.sample.yaml" "$here/local.sample.rules" "$here/dpistack.sample.conf" "$here/alerts-list.sample.json" "$here/alerts-history.sample.json" "$work/"
 chmod +x "$work/ctl"
 
 "$work/panel" -addr "127.0.0.1:$port" -auth-file "$work/panel.auth" -users-file "$work/none.json" \

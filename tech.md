@@ -1,11 +1,12 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v122** (2026-12-02)
-**Program version: v0.71.0** (task 75: severity on the Events rows, bars and chips on Traffic, the panel's own charts folded on Metrics (18.91); task 74: a graphite design for the whole panel, a new Overview with traffic by application, a new sign-in page and a code editor for Configs (18.90); task 73: "Why?" for a part that does not run (18.89); a screen-by-screen review of the panel (18.88); task 72: a grace period for the second factor policy (18.87); a review pass: one writer of users.json at a time (18.86); tasks 0-56 are done (18.58), 57 to 68 are all done (18.73, 18.81); two-factor sign-in can be required for all or for the privileged accounts (18.81, 18.82) and the security check names who has none (18.83); two-factor sign-in (18.80); Caddy as the other reverse proxy (18.79); a certificate is mandatory (18.78); the panel serves HTTPS itself (18.77); scheduled, retained and encrypted backups (18.76); settings that an update brings are asked for (18.75); the index of tasks, with what is done and what remains, is 18.0; the assumptions are in section 17)
+**Document version: v123** (2026-12-02)
+**Program version: v0.72.0** (task 76: the Alert Center reads by severity, the traffic chart fits a phone (18.92); task 75: severity on the Events rows, bars and chips on Traffic, the panel's own charts folded on Metrics (18.91); task 74: a graphite design for the whole panel, a new Overview with traffic by application, a new sign-in page and a code editor for Configs (18.90); task 73: "Why?" for a part that does not run (18.89); a screen-by-screen review of the panel (18.88); task 72: a grace period for the second factor policy (18.87); a review pass: one writer of users.json at a time (18.86); tasks 0-56 are done (18.58), 57 to 68 are all done (18.73, 18.81); two-factor sign-in can be required for all or for the privileged accounts (18.81, 18.82) and the security check names who has none (18.83); two-factor sign-in (18.80); Caddy as the other reverse proxy (18.79); a certificate is mandatory (18.78); the panel serves HTTPS itself (18.77); scheduled, retained and encrypted backups (18.76); settings that an update brings are asked for (18.75); the index of tasks, with what is done and what remains, is 18.0; the assumptions are in section 17)
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
+- v0.72.0: task 76 (18.92). Alert Center rows carry an edge in the colour of their severity, a badge no longer wraps, the traffic chart on the Overview is drawn at the width of a phone screen so its text stays readable, and the Events time column wraps at the space.
 - v0.71.0: task 75 (18.91). Events rows carry the severity of an alert (an edge and a word), Traffic shows a bar under each byte count and the applications as tags, Metrics puts the traffic and log charts first and folds the panel's own CPU and memory, and History no longer prints "undefined" for an answer without dates.
 - v0.70.0: task 74 (18.90). The panel has a new look (graphite, one accent, colour only for severity, state and chart series), a new Overview (traffic by application, top applications, busiest devices, latest alerts by severity, "Needs attention"; the system metrics are folded behind one button), a new sign-in page, and a code editor (CodeMirror 6) on Configs with colouring, search, marks on the lines a check names and a side by side comparison.
 - v0.69.0: task 73 (18.89). The Components screen can say why a part does not run (`GET /api/diagnose/{id}`).
@@ -18,9 +19,9 @@ Program changelog. Only the last five entries are kept; older ones are deleted (
 - v0.64.1: 18.81 second pass. With `PANEL_2FA_REQUIRED=yes` an API token is refused while its owner has no second factor, and a new token lives at most 90 days.
 - v0.64.0: task 68 (18.81): `PANEL_2FA_REQUIRED`. With it on, an account without a second factor sets one up on the sign-in page right after its password (QR code, first code, recovery codes once) and has no session before; a session of such an account is not valid; the person cannot turn it off; the panel flag is `-require-2fa`.
 - v0.63.0: task 65 (18.80): two-factor sign-in. TOTP (RFC 6238) with ten recovery codes; the password alone gives a ticket, the code gives the session; set up and turned off in Account, reset by a manager; `users totp-set|totp-reset|totp-used`; the panel's CSP allows `data:` images for the QR code; the panel JS and Go are now built and tested locally with Go 1.27.
-- v0.62.0: task 67 (18.79): `ACCESS_MODE=caddy`, Caddy as the other reverse proxy, run as its own service `dpistack-caddy`; it makes and renews its certificate by itself, so none is chosen; `CADDY_DOMAIN` for a public certificate; `dpistack tls show` shows the root of its local CA.
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v123: v0.72.0. Task 76 done, 18.92 written (decisions D271 and D272).
 - v122: v0.71.0. Task 75 done, 18.91 written (decisions D267 to D270).
 - v121: v0.70.0. Task 74 done, 18.90 written (decisions D258 to D266), 9.1 rewritten for the new design.
 - v120: v0.69.0. Task 73 done, 18.89 written (decisions D255 to D257), one route in 4.7.
@@ -36,7 +37,6 @@ Changelog of this document. Only the last five entries are kept; older ones are 
 - v110: v0.64.0. Task 68 done, 18.81 written (decisions D229 to D234), one key in 4.3, a section on two factor sign-in in the dashboard guide.
 - v109: v0.63.0. Task 65 done, 18.80 written (decisions D220 to D228); every task of the list 57 to 67 is done.
 - v108: v0.62.0. The owner asked for Caddy as an alternative to nginx (task 67), 18.79 written (decisions D213 to D219).
-- v107: v0.61.0. The owner asked for a mandatory certificate (task 66), 18.78 written (decisions D208 to D212), `tls import` in 4.5.
 - v99: v0.54.0. Task 59 done (decision D191), keys in 4.3, the Capture bullet of the Suricata section.
 - v98: v0.53.1. 18.74 written (decision D190).
 - v97: v0.53.0. Task 58 done (D187 to D189), the API rows of 5 and the verbs of 4.5 name the lists.
@@ -1375,6 +1375,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 73 | "Why?" for a part that does not run | **done** (v0.69.0). `GET /api/diagnose/{id}` and a button on a stopped or failed card of Components (18.89) | v0.69.0 | 18.89 |
 | 74 | a new design, a new Overview, a new sign-in page, a code editor for Configs | **done** (v0.70.0). Graphite and one accent, traffic by application, the system metrics folded behind a button, CodeMirror 6 for the config files (18.90) | v0.70.0 | 18.90 |
 | 75 | the monitoring screens read by severity and size | **done** (v0.71.0). Events, Traffic and Metrics (18.91) | v0.71.0 | 18.91 |
+| 76 | the Alert Center by severity, the phone width | **done** (v0.72.0) (18.92) | v0.72.0 | 18.92 |
 
 **Rules for the tasks not yet done.** Decided on the request of 2026-10-31 (`todo.md`), "choose yourself". General rules for all of them: (1) Nothing is shown that the program cannot really do: the IPS page does not say "dry run" unless a drop is really tested (task 42 calls what it does a "rule test"). (2) Every change of the system goes through a verb of section 4.5; the panel never writes outside `/var/lib/dpistack`. (3) Every action that changes something is written to the audit log (task 35) with the user, the time, the address and the result. (4) The permission of the user is checked in the panel for every route (task 34), the verbs trust the panel. (5) There are no resource budgets for the panel. (6) New screens follow the design of 9.1 and work in both themes.
 
@@ -3111,3 +3112,18 @@ Not in this task: a redesign of the Alerts, Events, Traffic, Network, Metrics an
 | D270 | **Waiting for a condition beats a longer sleep in the browser check.** A longer fixed delay only makes the flake rarer and the check slower every time |
 
 Not in this task: the Alert Center (it needs data in the browser fixture first), Network sparklines, Components, Rules and IPS beyond the new tokens, a stored traffic history.
+
+### 18.92 Task 76: the Alert Center by severity, the phone width (v0.72.0)
+
+**The gap.** Looking at the screens at 390 px after task 75: the traffic chart on the Overview was drawn at 640 units wide and shrunk to a phone, so its text was too small to read; the Events time wrapped in the middle of a number; a `Warning` badge in the Alert Center wrapped onto two lines. The Alert Center had no data in the browser fixture, so it was never drawn with rows in CI.
+
+**What it does.** An Alert Center row has an edge in the colour of its severity (critical red, warning amber, info grey), the same as Events and the Overview. `.badge` does not wrap. The stacked chart takes its drawing width from the screen (300 to 640 units). The time column of Events wraps at its space. The browser fixture has a list of five alerts and two decisions (`alerts-list.sample.json`, `alerts-history.sample.json`), so the Alert Center is drawn with data in CI.
+
+**Tested.** The browser check at 390, 768 and 1440 px with the new fixture; the existing suites.
+
+| id | decision |
+| --- | --- |
+| D271 | **The width of a chart is the width of the screen, not a constant.** A drawing scaled down to a third of its size also shrinks its text to a third; it is better to draw fewer units than to shrink them. The chart is redrawn at each poll, so a resized window catches up at the next one |
+| D272 | **The fixture carries the data of every screen that has rows.** A screen that CI only ever draws empty can break with data and nobody sees it; this was the Alert Center |
+
+Not in this task: Network sparklines (the interface counters have no history to draw), Components, Rules, IPS and Logs beyond the tokens, a stored traffic history.

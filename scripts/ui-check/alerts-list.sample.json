@@ -1,0 +1,7 @@
+{"ts":"2026-12-02T09:00:00Z","alerts":[
+{"key":"watch:disk.free","state":"new","severity":"crit","source":"watchdog","title":"The log disk is almost full","detail":"96 % used, 9.0 GiB free","last_seen":"2026-12-02T08:58:00+0000","count":14},
+{"key":"watch:rules","state":"new","severity":"warn","source":"watchdog","title":"The rules update failed","detail":"the last update exited with status 1","last_seen":"2026-12-02T08:40:00+0000","count":3},
+{"key":"suricata:2033000","state":"acknowledged","severity":"crit","source":"suricata","title":"ET MALWARE Possible Cobalt Strike Beacon","detail":"10.0.0.23 to 20.190.151.6","last_seen":"2026-12-02T08:31:00+0000","count":2,"by":"admin","note":"looking into it"},
+{"key":"suricata:9000001","state":"snoozed","severity":"warn","source":"suricata","title":"DPISTACK BitTorrent traffic","detail":"10.0.0.7 to 198.51.100.20","last_seen":"2026-12-02T07:55:00+0000","count":48,"by":"admin","until":1796288400},
+{"key":"watch:ntopng","state":"resolved","severity":"info","source":"watchdog","title":"ntopng restarted","detail":"it came back by itself","last_seen":"2026-12-02T06:10:00+0000","count":1,"cleared":true}
+],"counts":{"new":2,"acknowledged":1,"snoozed":1,"resolved":1,"new_crit":1}}

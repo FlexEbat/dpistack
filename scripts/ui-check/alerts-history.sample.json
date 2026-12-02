@@ -1,0 +1,4 @@
+{"history":[
+{"ts":"2026-12-02T08:35:00Z","kind":"action","key":"suricata:2033000","title":"ET MALWARE Possible Cobalt Strike Beacon","action":"ack","by":"admin","note":"looking into it"},
+{"ts":"2026-12-02T08:00:00Z","kind":"action","key":"suricata:9000001","title":"DPISTACK BitTorrent traffic","action":"snooze","by":"admin"}
+]}
