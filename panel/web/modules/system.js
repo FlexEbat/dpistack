@@ -77,6 +77,8 @@ export function ifaceRows(info) {
     speed: i.speed_mbps ? i.speed_mbps + " Mbit/s" : "",
     rx: humanBytes(i.rx_bytes),
     tx: humanBytes(i.tx_bytes),
+    rxBytes: i.rx_bytes || 0,
+    txBytes: i.tx_bytes || 0,
     lost: (i.rx_dropped || 0) + (i.tx_dropped || 0),
     errors: (i.rx_errors || 0) + (i.tx_errors || 0),
     capture: i.capture === undefined ? "" : i.capture ? "capturing" : "",

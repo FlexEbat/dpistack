@@ -80,7 +80,7 @@ function areas() {
 }
 
 test("a failing source does not sign out and the others still draw", async () => {
-  globalThis.document = { createElement: () => ({ className: "", dataset: {}, append() {}, setAttribute() {}, textContent: "" }) };
+  globalThis.document = { createElement: () => ({ className: "", dataset: {}, style: {}, append() {}, setAttribute() {}, textContent: "" }) };
   const a = areas();
   const stop = start(
     async (path) => {
@@ -105,7 +105,7 @@ test("a 401 is passed on", async () => {
 });
 
 test("both sources failing says the host state could not be read", async () => {
-  globalThis.document = { createElement: () => ({ className: "", dataset: {}, append() {}, setAttribute() {}, textContent: "" }) };
+  globalThis.document = { createElement: () => ({ className: "", dataset: {}, style: {}, append() {}, setAttribute() {}, textContent: "" }) };
   const a = areas();
   const stop = start(async () => { throw Object.assign(new Error("x"), { status: 500 }); }, a, () => {});
   await new Promise((r) => setTimeout(r, 10));
