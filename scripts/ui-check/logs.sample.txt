@@ -1,0 +1,9 @@
+2/12/2026 -- 08:00:01 - <Notice> - This is Suricata version 8.0.8 RELEASE running in SYSTEM mode
+2/12/2026 -- 08:00:01 - <Info> - CPUs/cores online: 4
+2/12/2026 -- 08:00:02 - <Info> - eve-log output device (regular) initialized: eve.json
+2/12/2026 -- 08:00:03 - <Info> - 1 rule files processed. 48212 rules successfully loaded, 0 rules failed, 0 rules skipped
+2/12/2026 -- 08:00:05 - <Warning> - [ERRCODE: SC_WARN_NO_STATS_LOGGERS(279)] - stats are enabled but no loggers are active
+2/12/2026 -- 08:00:08 - <Notice> - all 5 packet processing threads, 4 management threads initialized, engine started.
+2/12/2026 -- 08:14:41 - <Error> - [ERRCODE: SC_ERR_PCAP_DISPATCH(20)] - error code -1 interface eth1: the device is not up
+2/12/2026 -- 08:14:42 - <Warning> - [ERRCODE: SC_WARN_DEPRECATED(1)] - the option "default-log-dir" is deprecated
+2/12/2026 -- 08:30:00 - <Info> - rule reload complete

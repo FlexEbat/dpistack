@@ -229,13 +229,15 @@ export function start(api, els, onError) {
   function renderCats() {
     const list = el("div", "cat-list");
     for (const c of categories(keys, showAdvanced, edits)) {
-      const b = el("button", "cat-btn", c.title);
+      const b = el("button", "cat-btn");
       b.type = "button";
       const on = !query.trim() && c.id === category;
       b.setAttribute("aria-pressed", on ? "true" : "false");
-      b.append(" ", el("span", "muted", c.count > 0 ? String(c.count) : ""));
-      if (c.advanced) b.append(" ", el("span", "muted", "+" + c.advanced + " advanced"));
-      if (c.changed) b.append(" ", el("span", "badge warn", String(c.changed)));
+      const meta = el("span", "cat-meta");
+      meta.append(el("span", "muted", c.count > 0 ? String(c.count) : ""));
+      if (c.advanced) meta.append(el("span", "muted", "+" + c.advanced + " advanced"));
+      if (c.changed) meta.append(el("span", "badge warn", String(c.changed)));
+      b.append(el("span", "cat-name", c.title), meta);
       b.addEventListener("click", () => {
         category = c.id;
         query = "";
