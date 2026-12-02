@@ -1,4 +1,4 @@
-// The design rules of section 9.1 (the Aurora NOC design, v0.47.0) as tests:
+// The design rules of the panel (graphite and one accent, task 74) as tests:
 // they read the stylesheets and the page and fail when a rule is broken, so
 // the look cannot drift into ad hoc values. There is no browser in CI, so
 // what a browser would render is checked by the rules, not by pixels.
@@ -55,7 +55,7 @@ const each = (fn) => {
 };
 
 const BANNED_FONTS = /\b(Inter|Roboto|Arial|Open Sans|Helvetica)\b/i;
-const TOKEN_RULES = ["--bg", "--card", "--edge", "--text", "--muted", "--blue", "--cyan", "--green", "--amber", "--red", "--violet", "--ease"];
+const TOKEN_RULES = ["--nav-bg", "--bg", "--card", "--raise", "--edge", "--text", "--text-2", "--muted", "--accent", "--green", "--amber", "--red", "--sev-1", "--sev-2", "--sev-3", "--c1", "--c2", "--c3", "--ease"];
 const classesOf = (css) => new Set([...css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\{[^}]*\}/g, "{}").matchAll(/\.([a-zA-Z][\w-]*)/g)].map((m) => m[1]));
 
 test("the fonts: Geist and Geist Mono bundled, no banned family, no italics", () => {
@@ -69,10 +69,10 @@ test("the fonts: Geist and Geist Mono bundled, no banned family, no italics", ()
   for (const f of ["fonts/geist.woff2", "fonts/geist-mono.woff2", "fonts/OFL.txt"]) assert.ok(existsSync(join(web, f)), f);
 });
 
-test("no weight above bold (700)", () => {
+test("no weight above 600", () => {
   each((name, r) => {
     if (r.selector.startsWith("@font-face")) return;
-    for (const [p, v] of r.decls) if (p === "font-weight") assert.ok(Number(v) <= 700, `${name} ${r.selector}: ${p} ${v}`);
+    for (const [p, v] of r.decls) if (p === "font-weight") assert.ok(Number(v) <= 600, `${name} ${r.selector}: ${p} ${v}`);
   });
 });
 
@@ -99,12 +99,12 @@ test("spacing and radius stay on the grid: 4px steps (and 2px) for spacing, toke
       if (SPACING.some((s) => p === s || p.startsWith(s + "-")) && !p.startsWith("scroll")) {
         for (const px of v.matchAll(/(-?[\d.]+)px/g)) assert.ok(Number(px[1]) % 4 === 0 || Number(px[1]) === 2 || Number(px[1]) === 1, `${name} ${r.selector}: ${p} ${v}`);
       }
-      if (p === "border-radius") assert.match(v, /^(0|50%|6px|var\(--r-(sm|md|lg|full)\))$/, `${name} ${r.selector}: ${v}`);
+      if (p === "border-radius") assert.match(v, /^(0|50%|2px|4px|6px|var\(--r-(sm|md|lg|full)\))$/, `${name} ${r.selector}: ${v}`);
     }
   });
 });
 
-test("motion: colour and position changes take 200ms or more, nothing animates all, reduced motion is honoured", () => {
+test("motion: feedback takes 120ms or more, nothing animates all, reduced motion is honoured", () => {
   each((name, r) => {
     if (r.atrule && r.atrule.includes("prefers-reduced-motion")) return;
     for (const [p, v] of r.decls) {
@@ -112,7 +112,7 @@ test("motion: colour and position changes take 200ms or more, nothing animates a
       assert.doesNotMatch(v, /\ball\b/, `${name} ${r.selector}: animates all`);
       for (const one of v.split(/,(?![^(]*\))/)) {
         const dur = one.trim().match(/\s(\d+)ms\b/);
-        assert.ok(dur && Number(dur[1]) >= 200, `${name} ${r.selector}: ${one.trim()}`);
+        assert.ok(dur && Number(dur[1]) >= 120, `${name} ${r.selector}: ${one.trim()}`);
       }
     }
   });
@@ -146,7 +146,7 @@ test("the page and the scripts use only classes that the stylesheet knows", () =
 test("the charts are drawn by the chart kit and styled by classes, never inline", () => {
   const charts = read("modules/charts.js");
   assert.doesNotMatch(charts, /setAttribute\(["']style["']|innerHTML|\bfetch\(/);
-  for (const c of ["chart-line", "chart-area", "chart-grid", "chart-cursor", "chart-band", "chart-tip", "ring-fill", "donut-seg", "radar-shape", "stop-top", "stop-bottom"]) {
+  for (const c of ["chart-line", "chart-area", "chart-grid", "chart-cursor", "chart-band", "chart-tip", "ring-fill", "layer", "mark"]) {
     assert.match(SHEETS["app.css"], new RegExp(`\\.${c}\\b`), c);
   }
 });
@@ -181,4 +181,21 @@ test("the settings descriptions have no hyphens inside the sentences", () => {
 
 test("no alert() anywhere in the scripts", () => {
   for (const f of ["app.js", "modules/chrome.js"]) assert.doesNotMatch(read(f), /(^|[^.\w])alert\(/, f);
+});
+
+test("quiet chrome: no blur (but the HTTPS notice), no glow, no gradient between hues, no uppercase labels, no looping motion except the live dot", () => {
+  const css = SHEETS["app.css"];
+  assert.deepEqual(css.match(/[^{}]*\{[^{}]*backdrop-filter[^{}]*\}/g).map((r) => r.trim().split("{")[0].trim()), ["#https-notice::backdrop"], "only the HTTPS notice blurs the page behind it, as asked");
+  assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ""), /text-transform/);
+  each((name, r) => {
+    for (const [p, v] of r.decls) {
+      if (p === "box-shadow") assert.doesNotMatch(v, /\d+px \d+px [1-9]\d*px[^,]*(accent|c\d|green|amber|red)/, `${name} ${r.selector}: a coloured glow`);
+      if (p === "background" || p === "background-image") {
+        const stops = [...v.matchAll(/var\(--([a-z0-9-]+)\)/g)].map((m) => m[1]);
+        if (/gradient/.test(v)) assert.ok(stops.every((t) => ["card", "raise", "bg", "well"].includes(t)), `${name} ${r.selector}: a gradient that is not a tone shift`);
+      }
+      if (p === "animation") assert.ok(/^(shimmer|beat|rise|none)\b/.test(v), `${name} ${r.selector}: ${v}`);
+    }
+  });
+  assert.ok(!existsSync(join(web, "fx.js")), "the drifting background is gone");
 });

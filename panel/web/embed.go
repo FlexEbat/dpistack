@@ -6,5 +6,5 @@ import "embed"
 
 // Files is the static site served at /.
 //
-//go:embed index.html favicon.svg app.css fx.js app.js modules fonts
+//go:embed index.html favicon.svg app.css app.js modules vendor fonts
 var Files embed.FS

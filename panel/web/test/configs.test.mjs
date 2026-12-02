@@ -56,3 +56,24 @@ test("the Configs screen has the versions button, the list and the comparison", 
   assert.match(js, /\/history/);
   assert.match(js, /lineDiff/);
 });
+
+import { fileInfo, marksFrom } from "../modules/configs-model.js";
+
+test("fileInfo: every known file has a mode and a sentence, an unknown one is guessed by its name", () => {
+  assert.equal(fileInfo("suricata.yaml").mode, "yaml");
+  assert.equal(fileInfo("local.rules").mode, "rules");
+  assert.ok(fileInfo("dpistack.conf").about.length > 10);
+  assert.equal(fileInfo("x.yml").mode, "yaml");
+  assert.deepEqual(fileInfo("whatever"), { mode: "plain", about: "" });
+});
+
+test("marksFrom: finds the lines a checker names, once each, and nothing else", () => {
+  const out = ["<Error> - [ERRCODE: SC_ERR_YAML] - failed to parse at line 12", "suricata.yaml:30:5: mapping values are not allowed", "something without a line", "again line 12"].join("\n");
+  const m = marksFrom(out);
+  assert.deepEqual(m.map((x) => x.line), [12, 30]);
+  assert.match(m[0].message, /failed to parse/);
+  assert.doesNotMatch(m[0].message, /ERRCODE/);
+  assert.deepEqual(marksFrom(""), []);
+  assert.deepEqual(marksFrom("all good"), []);
+  assert.equal(marksFrom(Array.from({ length: 50 }, (_, i) => "line " + (i + 1) + " bad").join("\n")).length, 20);
+});

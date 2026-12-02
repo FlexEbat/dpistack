@@ -13,7 +13,23 @@ export function alertsOf(res) {
   if (!res || res.available === false || !Array.isArray(res.events)) return null;
   return res.events.map((e) => {
     const sev = Number(e.event && e.event.alert && e.event.alert.severity);
-    return { id: e.id, time: e.time || "", severity: sev >= 1 && sev <= 3 ? sev : 0, text: summarize("alert", e.event || {}) };
+    const ev = e.event || {};
+    const a = ev.alert || {};
+    return {
+      id: e.id,
+      time: e.time || "",
+      severity: sev >= 1 && sev <= 3 ? sev : 0,
+      text: summarize("alert", ev),
+      signature: a.signature || "",
+      category: a.category || "",
+      sid: a.signature_id || 0,
+      src: ev.src_ip || "",
+      dst: ev.dest_ip || "",
+      dport: ev.dest_port || 0,
+      proto: ev.proto || "",
+      app: (ev.ndpi && ev.ndpi.app_protocol) || (ev.app_proto && ev.app_proto !== "failed" ? ev.app_proto : ""),
+      action: a.action || "",
+    };
   });
 }
 

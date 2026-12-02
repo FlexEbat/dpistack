@@ -35,6 +35,12 @@ function asEvents(res) {
   return res && Array.isArray(res.events) ? res.events : [];
 }
 
+// ndpiApp is the application nDPI named for a flow, when the plugin ran.
+function ndpiApp(e) {
+  const name = e && e.ndpi && e.ndpi.app_protocol;
+  return typeof name === "string" && name && name.toLowerCase() !== "unknown" ? name : "";
+}
+
 // connections turns flow events into rows, newest first as served.
 export function connections(res) {
   const rows = [];
@@ -49,7 +55,7 @@ export function connections(res) {
       dst: e.dest_ip,
       dport: e.dest_port || 0,
       proto: e.proto || "",
-      app: e.app_proto && e.app_proto !== "failed" ? e.app_proto : "",
+      app: ndpiApp(e) || (e.app_proto && e.app_proto !== "failed" ? e.app_proto : ""),
       sent: num(f.bytes_toserver),
       received: num(f.bytes_toclient),
       packets: num(f.pkts_toserver) + num(f.pkts_toclient),

@@ -78,6 +78,40 @@ export function areaGeometry(values, { w, h, pad = { t: 8, r: 8, b: 8, l: 8 }, m
   return { lines, areas, top, x, y, inner: { x: pad.l, y: pad.t, w: iw, h: ih } };
 }
 
+
+// stackLayers lays several series one on top of another in a box. Each layer
+// is a closed path between the running total below it and the one with it.
+// The values of one series may be shorter than the others; a gap counts as 0.
+export function stackLayers(series, { w, h, pad = { t: 8, r: 8, b: 8, l: 8 }, max } = {}) {
+  const n = Math.max(...series.map((s) => s.length), 0);
+  const totals = new Array(n).fill(0);
+  for (const s of series) for (let i = 0; i < n; i++) totals[i] += Number.isFinite(s[i]) ? s[i] : 0;
+  const top = max !== undefined ? max : niceMax(n ? Math.max(...totals) : 0);
+  const iw = w - pad.l - pad.r;
+  const ih = h - pad.t - pad.b;
+  const x = (i) => pad.l + (n > 1 ? (i / (n - 1)) * iw : iw / 2);
+  const y = (v) => pad.t + ih - (top > 0 ? Math.min(v / top, 1) * ih : 0);
+  const below = new Array(n).fill(0);
+  const layers = [];
+  for (const s of series) {
+    const upper = [];
+    const lower = [];
+    for (let i = 0; i < n; i++) {
+      const v = Number.isFinite(s[i]) ? s[i] : 0;
+      lower.push([x(i), y(below[i])]);
+      below[i] += v;
+      upper.push([x(i), y(below[i])]);
+    }
+    if (!n || upper.every((p, i) => p[1] === lower[i][1])) {
+      layers.push("");
+      continue;
+    }
+    const back = lower.slice().reverse().map(([px, py]) => `L${px.toFixed(1)},${py.toFixed(1)}`).join("");
+    layers.push(`${smooth(upper)}${back}Z`);
+  }
+  return { layers, top, totals, x, y, inner: { x: pad.l, y: pad.t, w: iw, h: ih } };
+}
+
 // indexAt maps an x in the drawing to the nearest value index.
 export function indexAt(px, { left, width }, n) {
   if (n <= 1 || width <= 0) return 0;
@@ -287,6 +321,64 @@ export function areaChart({ series, labels = [], format = (v) => String(v) }) {
     draw();
   });
   draw();
+  return wrap;
+}
+
+
+// stackedChart draws several series stacked, one flat colour each, with a
+// hover read-out of every series at one moment. markers put a small dot on
+// the bottom edge at an index, coloured by severity (1, 2, 3 or 0).
+// series: [{ name, tone, values }], labels: one text per index.
+export function stackedChart({ series, labels = [], markers = [], format = (v) => String(v) }) {
+  const SW = 640;
+  const SH = 220;
+  const SPAD = { t: 12, r: 12, b: 28, l: 64 };
+  const wrap = html("div", "chart-wrap");
+  const box = svg("svg", { viewBox: `0 0 ${SW} ${SH}`, class: "chart stacked", role: "img", preserveAspectRatio: "none" });
+  const tip = html("div", "chart-tip");
+  tip.hidden = true;
+  wrap.append(box, tip);
+  const geo = stackLayers(series.map((s) => s.values), { w: SW, h: SH, pad: SPAD });
+  for (const t of gridTicks(geo.top, 4)) {
+    const y = geo.y(t);
+    box.append(svg("line", { x1: SPAD.l, x2: SW - SPAD.r, y1: y, y2: y, class: "chart-grid" }));
+    box.append(svg("text", { x: SPAD.l - 8, y: y + 4, class: "chart-tick", "text-anchor": "end" }, format(t)));
+  }
+  const n = geo.totals.length;
+  const marks = Math.min(5, n);
+  for (let k = 0; k < marks; k++) {
+    const i = marks > 1 ? Math.round((k / (marks - 1)) * (n - 1)) : 0;
+    if (labels[i]) box.append(svg("text", { x: geo.x(i), y: SH - 8, class: "chart-tick", "text-anchor": k === 0 ? "start" : k === marks - 1 ? "end" : "middle" }, labels[i]));
+  }
+  series.forEach((s, k) => {
+    if (geo.layers[k]) box.append(svg("path", { d: geo.layers[k], class: `layer tone-${s.tone}` }));
+  });
+  for (const m of markers) {
+    if (m.index < 0 || m.index >= n) continue;
+    box.append(svg("circle", { cx: geo.x(m.index), cy: SH - SPAD.b + 6, r: 3, class: `mark sev-${m.severity}` }));
+  }
+  box.addEventListener("pointermove", (ev) => {
+    const r = box.getBoundingClientRect();
+    const i = indexAt(ev.clientX - r.left, { left: (SPAD.l / SW) * r.width, width: (geo.inner.w / SW) * r.width }, n);
+    box.querySelector(".chart-cursor")?.remove();
+    box.append(svg("line", { x1: geo.x(i), x2: geo.x(i), y1: SPAD.t, y2: SH - SPAD.b, class: "chart-cursor" }));
+    tip.replaceChildren(html("strong", "", labels[i] || ""));
+    series.forEach((s) => {
+      const v = s.values[i];
+      if (!v) return;
+      const line = html("span", "chart-tip-row");
+      line.append(html("i", `dot tone-${s.tone}`), html("span", "", `${s.name}: ${format(v)}`));
+      tip.append(line);
+    });
+    const cx = (geo.x(i) / SW) * r.width;
+    tip.hidden = false;
+    tip.classList.toggle("flip", cx > r.width * 0.6);
+    tip.style.left = `${cx}px`;
+  });
+  box.addEventListener("pointerleave", () => {
+    tip.hidden = true;
+    box.querySelector(".chart-cursor")?.remove();
+  });
   return wrap;
 }
 

@@ -70,7 +70,7 @@ const SCREENS = {
   overview: () =>
     startOverview(
       api,
-      { overall: $("overall"), mix: $("components-mix"), components: $("components"), checks: $("checks"), error: $("overview-error"), hostBox: $("host-box"), host: $("host"), ifaces: $("host-ifaces"), glanceBox: $("glance-box"), cards: $("glance-cards"), warnings: $("glance-warnings"), alertsBox: $("alerts-box"), severity: $("alerts-severity"), recent: $("alerts-recent"), trafficBox: $("traffic-box"), traffic: $("traffic") },
+      { overall: $("overall"), components: $("components"), checks: $("checks"), error: $("overview-error"), hostBox: $("host-box"), host: $("host"), ifaces: $("host-ifaces"), glanceBox: $("glance-box"), cards: $("glance-cards"), warnings: $("glance-warnings"), alertsBox: $("alerts-box"), severity: $("alerts-severity"), recent: $("alerts-recent"), trafficBox: $("traffic-box"), traffic: $("traffic"), flowBox: $("flow-box"), flowNote: $("flow-note"), flowLegend: $("flow-legend"), flowChart: $("flow-chart"), appsBox: $("apps-box"), apps: $("apps-list"), talkersBox: $("talkers-box"), talkers: $("talkers-list"), systemToggle: $("system-toggle"), systemBox: $("system-box") },
       showLogin,
     ),
   components: () => {
@@ -142,6 +142,13 @@ const SCREENS = {
       {
         name: $("cfg-name"),
         editor: $("cfg-editor"),
+        cm: $("cfg-cm"),
+        about: $("cfg-about"),
+        state: $("cfg-state"),
+        lines: $("cfg-lines"),
+        pos: $("cfg-pos"),
+        marks: $("cfg-marks"),
+        merge: $("cfg-merge"),
         check: $("cfg-check"),
         save: $("cfg-save"),
         apply: $("cfg-apply"),
