@@ -9,8 +9,20 @@ function option(value, text) {
   return o;
 }
 
+// logLevel says how a log line reads: "err" for errors and failures, "warn"
+// for warnings, "" for the rest. Suricata marks its own lines with <Error>
+// and <Warning>; other components use the plain words.
+export function logLevel(line) {
+  // "0 rules failed" is a good report, not a failure
+  const failed = /\bfailed\b/i.test(line) && !/\b0 (rules )?failed\b/i.test(line);
+  if (failed || /<(Error|Critical)>|\b(ERROR|FATAL|CRITICAL)\b/i.test(line)) return "err";
+  if (/<Warning>|\bWARN(ING)?\b/i.test(line)) return "warn";
+  return "";
+}
+
 export function start(api, els, onError) {
   let source = null;
+  let kept = [];
 
   function stopFollow() {
     source?.close();
@@ -19,14 +31,21 @@ export function start(api, els, onError) {
   }
 
   function show(lines) {
-    els.output.textContent = lines.join("\n");
+    kept = lines;
+    els.output.replaceChildren(
+      ...lines.map((text) => {
+        const level = logLevel(text);
+        const span = document.createElement("span");
+        span.className = level ? "log-line log-" + level : "log-line";
+        span.textContent = text + "\n";
+        return span;
+      }),
+    );
     els.output.scrollTop = els.output.scrollHeight;
   }
 
   function append(line) {
-    const lines = els.output.textContent ? els.output.textContent.split("\n") : [];
-    lines.push(line);
-    show(lines.slice(-MAX_SHOWN));
+    show([...kept, line].slice(-MAX_SHOWN));
   }
 
   async function load() {
@@ -45,7 +64,7 @@ export function start(api, els, onError) {
   function follow() {
     if (source) return stopFollow();
     els.error.textContent = "";
-    els.output.textContent = "";
+    show([]);
     const n = encodeURIComponent(els.lines.value);
     source = new EventSource(`/api/logs/${encodeURIComponent(els.component.value)}/stream?lines=${n}`);
     els.follow.textContent = "Stop following";

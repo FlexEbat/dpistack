@@ -108,9 +108,9 @@ button {
 }
 button:hover:not(:disabled) { background: var(--hover); border-color: var(--edge-strong); }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
-button.primary, button[type="submit"] { background: var(--accent); border-color: transparent; color: var(--on-accent); font-weight: 600; }
-button.primary:hover:not(:disabled), button[type="submit"]:hover:not(:disabled) { background: #6ba0ff; }
-button[aria-pressed="true"] { background: rgba(237, 237, 237, 0.12); border-color: var(--accent); color: #fff; }
+button.primary, .login-box button[type="submit"] { background: var(--accent); border-color: transparent; color: var(--on-accent); font-weight: 600; }
+button.primary:hover:not(:disabled), .login-box button[type="submit"]:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 86%, white); }
+button[aria-pressed="true"] { background: rgba(237, 237, 237, 0.12); border-color: var(--accent); color: var(--text); }
 .icon-btn { padding: var(--s2); width: 36px; height: 36px; border-radius: var(--r-full); }
 .icon-btn.small { width: 28px; height: 28px; padding: var(--s1); }
 .icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -207,7 +207,7 @@ nav .bar { display: flex; align-items: center; justify-content: space-between; p
 .nav-group { display: grid; gap: 2px; }
 .nav-label { display: flex; align-items: center; gap: var(--s2); margin: var(--s2) var(--s3) var(--s1); font-size: var(--t-sm); color: var(--muted); font-weight: 500; }
 .nav-group button { justify-content: flex-start; background: transparent; border: 1px solid transparent; color: var(--text-2); padding: var(--s2) var(--s3); font-size: var(--t-base); font-weight: 500; border-radius: var(--r-md); }
-.nav-group button:hover { background: var(--hover); color: #fff; border-color: transparent; }
+.nav-group button:hover { background: var(--hover); color: var(--text); border-color: transparent; }
 .nav-group button[aria-current="page"] { color: var(--text); background: var(--raise); border-color: var(--edge); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); }
 .ico { width: 20px; height: 20px; flex: none; fill: currentColor; }
 .nav-group button .ico { color: var(--muted); }
@@ -280,7 +280,7 @@ details { border: 1px solid var(--edge); border-radius: var(--r-md); padding: va
 summary { cursor: pointer; font-weight: 600; }
 
 /* logs, results, editors */
-pre, .log, .result { margin: 0; padding: var(--s4); background: var(--well); border: 1px solid var(--edge); border-radius: var(--r-md); color: #c8d6f5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 560px; overflow: auto; line-height: 1.6; }
+pre, .log, .result { margin: 0; padding: var(--s4); background: var(--well); border: 1px solid var(--edge); border-radius: var(--r-md); color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 560px; overflow: auto; line-height: 1.6; }
 pre:empty, .result:empty { display: none; }
 .result.error { border-color: rgba(229, 72, 77, 0.5); }
 .diff td, .diff th { padding: var(--s1) var(--s3); }
@@ -333,7 +333,9 @@ pre:empty, .result:empty { display: none; }
 .settings-cols { display: grid; grid-template-columns: 240px minmax(0, 1fr) 340px; gap: var(--s4); align-items: start; }
 .settings-cats, .settings-side { display: grid; gap: var(--s3); position: sticky; top: 92px; align-content: start; }
 .cat-list { display: grid; gap: 2px; }
-.cat-btn { justify-content: space-between; background: transparent; border-color: transparent; }
+.cat-btn { justify-content: space-between; gap: var(--s3); text-align: left; background: transparent; border-color: transparent; }
+.cat-name { min-width: 0; }
+.cat-meta { display: inline-flex; align-items: center; gap: var(--s2); flex: none; white-space: nowrap; font-size: var(--t-xs); }
 .cat-btn[aria-pressed="true"], .cat-btn[aria-current="true"] { background: rgba(237, 237, 237, 0.108); border-color: var(--accent); }
 .settings-main { display: grid; gap: var(--s4); }
 .setting { display: grid; gap: var(--s2); padding: var(--s4); border: 1px solid var(--edge); border-radius: var(--r-md); background: var(--well); }
@@ -554,3 +556,6 @@ tr.sev-1 .sev-text { --tone: var(--sev-1); } tr.sev-2 .sev-text { --tone: var(--
 .fold[open] > summary { margin-bottom: var(--s4); }
 #view-events td:first-child { overflow-wrap: normal; word-break: normal; min-width: 5.5rem; }
 .chart.stacked { width: 100%; height: auto; }
+.log-line { display: block; }
+.log-err { color: var(--red); }
+.log-warn { color: var(--amber); }
