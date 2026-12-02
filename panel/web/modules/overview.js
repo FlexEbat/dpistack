@@ -197,6 +197,15 @@ export function renderTraffic(res, areas) {
   if (ok) areas.traffic.replaceChildren(...defs.map((d) => seriesCard(d, res.series[d.name], res)));
 }
 
+// warningLink says where a warning is dealt with, so the way out is one click.
+export function warningLink(text) {
+  if (/has failed|is stopped but set to start/.test(text)) return { href: "#components", label: "Why?" };
+  if (/no interface is set/.test(text)) return { href: "#components", label: "Set up capture" };
+  if (/dropped/.test(text)) return { href: "#network", label: "Interfaces" };
+  if (/disk/i.test(text)) return { href: "#settings", label: "Log settings" };
+  return null;
+}
+
 // warningTone: a fault reads red, anything else amber.
 const warningTone = (text) => (/has failed/.test(text) ? "crit" : "warn");
 
@@ -221,7 +230,12 @@ export function renderGlance({ status, system, mode, eve }, areas, now = Date.no
   const head = el("div", "section-head");
   head.append(el("h2", "", "Needs attention"), el("span", "muted", warn.length + (warn.length === 1 ? " item" : " items")));
   const list = el("ul", "inventory");
-  for (const w of warn) list.append(row(warningTone(w), w, ""));
+  for (const w of warn) {
+    const to = warningLink(w);
+    const link = to ? el("a", "link", to.label) : null;
+    if (link) link.href = to.href;
+    list.append(row(warningTone(w), w, "", link));
+  }
   areas.warnings.replaceChildren(head, list);
   areas.warnings.hidden = !warn.length;
 

@@ -56,6 +56,19 @@ function renderOthers(parts, area) {
   area.replaceChildren(el("h2", "", "Other parts"), el("p", "muted", "Not part of the event chain above; their own state."), card);
 }
 
+// bytesCell is a size with a thin bar under it, scaled to the largest row.
+function bytesCell(text, value, max) {
+  const td = el("td");
+  const box = el("span", "cellbar");
+  const track = el("i", "cellbar-track");
+  const fill = el("i", "cellbar-fill");
+  fill.style.width = (max > 0 ? (value / max) * 100 : 0).toFixed(1) + "%";
+  track.append(fill);
+  box.append(el("span", "", text), track);
+  td.append(box);
+  return td;
+}
+
 function renderIfaces(system, area) {
   const rows = system ? ifaceRows(system) : [];
   if (!rows.length) {
@@ -66,9 +79,14 @@ function renderIfaces(system, area) {
   const head = el("tr");
   for (const h of ["Interface", "State", "Speed", "Received", "Sent", "Dropped", "Errors", ""]) head.append(el("th", "", h));
   t.append(head);
+  const maxRx = Math.max(0, ...rows.map((r) => r.rxBytes));
+  const maxTx = Math.max(0, ...rows.map((r) => r.txBytes));
   for (const r of rows) {
     const tr = el("tr");
-    for (const c of [r.name + (r.virtual ? " (virtual)" : ""), r.state, r.speed || "not reported", r.rx, r.tx, String(r.lost), String(r.errors), r.capture]) tr.append(el("td", "", c));
+    const state = el("td");
+    state.append(el("i", "dot tone-" + (r.state === "up" ? "ok" : r.state === "down" ? "na" : "warn")), " ", r.state);
+    const count = (n) => el("td", n > 0 ? "state-text tone-crit" : "", String(n));
+    tr.append(el("td", "", r.name + (r.virtual ? " (virtual)" : "")), state, el("td", "", r.speed || "not reported"), bytesCell(r.rx, r.rxBytes, maxRx), bytesCell(r.tx, r.txBytes, maxTx), count(r.lost), count(r.errors), el("td", "", r.capture));
     t.append(tr);
   }
   area.replaceChildren(t);

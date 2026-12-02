@@ -54,3 +54,14 @@ test("stackLayers stacks: each layer sits on the one below and an empty layer dr
   assert.deepEqual(g.totals, [2, 4]);
   assert.equal(g.y(4), 0);
 });
+
+import { warningLink } from "../modules/overview.js";
+
+test("every kind of warning has a way out, an unknown one has none", () => {
+  assert.equal(warningLink("rules has failed.").href, "#components");
+  assert.equal(warningLink("watch is stopped but set to start on boot.").label, "Why?");
+  assert.equal(warningLink("Suricata is running but no interface is set to be captured.").label, "Set up capture");
+  assert.equal(warningLink("12 packets were dropped on the capture interfaces since boot.").href, "#network");
+  assert.equal(warningLink("The disk / is more than 90 % full.").href, "#settings");
+  assert.equal(warningLink("something new"), null);
+});
