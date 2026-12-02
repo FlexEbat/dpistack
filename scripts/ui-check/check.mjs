@@ -43,10 +43,20 @@ await page.evaluateOnNewDocument(() => {
     }).observe(b, { attributes: true, attributeFilter: ["disabled"] });
   });
 });
+// UI_SYSTEM=1 opens the folded system metrics of the Overview; UI_FULL=1 takes the whole page, not the first screen.
+if (process.env.UI_SYSTEM) await page.evaluateOnNewDocument(() => localStorage.setItem("dpistack.overview.system", "1"));
+page.on("console", (m) => {
+  if (/Content Security Policy|violates the following/i.test(m.text())) problems.push(`CSP: ${m.text().slice(0, 90)} at ${m.location().url}:${m.location().lineNumber}:${m.location().columnNumber}`);
+});
 page.on("pageerror", (e) => problems.push(`script error: ${e.message}`));
 
 await page.setViewport({ width: 1440, height: 900 });
 await page.goto(url, { waitUntil: "networkidle0" });
+// the sign-in page, at the widest and the narrowest width
+await page.screenshot({ path: `${out}/login-1440.png` });
+await page.setViewport({ width: 390, height: 844 });
+await page.screenshot({ path: `${out}/login-390.png` });
+await page.setViewport({ width: 1440, height: 900 });
 await page.type("#password", "correct horse");
 await page.click("#login-form button[type=submit]");
 
@@ -115,7 +125,26 @@ for (const [w, h] of WIDTHS) {
     }));
     if (o.sw > o.cw) problems.push(`${v} at ${w}px scrolls sideways (${o.sw} > ${o.cw})`);
     if (o.note !== 0) problems.push(`${v} at ${w}px: the note is not at the very top (${o.note})`);
-    await page.screenshot({ path: `${out}/${v}-${w}.png` });
+    if (process.env.UI_FULL) await page.evaluate(() => document.querySelectorAll(".js-reveal").forEach((e) => e.classList.add("in")));
+    await page.screenshot({ path: `${out}/${v}-${w}.png`, fullPage: !!process.env.UI_FULL });
+  }
+}
+// The config editor: CodeMirror must load under the panel's own content
+// security policy, colour each kind of file and hold the text it was given.
+{
+  await page.setViewport({ width: 1440, height: 900 });
+  await page.evaluate(() => document.querySelector('button[data-view="configs"]')?.click());
+  await page.waitForFunction(() => document.querySelector("#cfg-cm:not([hidden])")?.shadowRoot?.querySelector(".cm-editor"), { timeout: 10000 }).catch(() => problems.push("configs: the code editor did not load"));
+  for (const [file, token, shot] of [["suricata.yaml", ".tok-propertyName", "configs-yaml"], ["local.rules", ".tok-keyword", "configs-rules"]]) {
+    await page.select("#cfg-name", file);
+    await new Promise((r) => setTimeout(r, 1800));
+    const o = await page.evaluate((token) => ({ lines: document.querySelector("#cfg-cm").shadowRoot.querySelectorAll(".cm-line").length, tokens: document.querySelector("#cfg-cm").shadowRoot.querySelectorAll(token).length, status: document.querySelector("#cfg-state")?.textContent }), token);
+    if (o.lines < 3) problems.push(`configs: ${file} shows ${o.lines} lines`);
+    if (!o.tokens) problems.push(`configs: ${file} has no ${token} colouring`);
+    if (o.status !== "Saved") problems.push(`configs: ${file} says "${o.status}" before any edit`);
+    await page.mouse.click(700, 450); // a click makes the headless browser paint the new text
+    await new Promise((r) => setTimeout(r, 400));
+    await page.screenshot({ path: `${out}/${shot}-1440.png` });
   }
 }
 // Every setting of the schema is drawn, in a category, with its input and its

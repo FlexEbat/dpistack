@@ -3,10 +3,15 @@
 import { tickets } from "./poll.js";
 import { statCards, ifaceRows } from "./system.js";
 import { SERIES, seriesCard } from "./metrics.js";
-import { donut, radar, ringGauge } from "./charts.js";
+import { ringGauge, stackedChart } from "./charts.js";
+import { connections } from "./traffic-model.js";
+import { timeline, bucketOf, ranking, talkers } from "./overview-traffic.js";
+import { humanBytes } from "./system.js";
 import { alertsOf, since, severityCounts, stateCards, warnings } from "./overview-model.js";
 
 const ALERT_LIMIT = 200;
+const FLOW_LIMIT = 500;
+const SYSTEM_KEY = "dpistack.overview.system";
 const DAY_MS = 24 * 3600 * 1000;
 
 const POLL_MS = 10000;
@@ -44,52 +49,42 @@ function row(tone, title, note, trailing) {
 
 const COMPONENT_TONE = { active: "ok", inactive: "warn", failed: "crit", absent: "na" };
 
-// render fills the three overview areas from one /api/status answer.
+// ago says how long before now a moment was, in the largest unit that fits.
+export function ago(ts, now = Date.now()) {
+  const t = Date.parse(ts);
+  if (Number.isNaN(t)) return "";
+  const s = Math.max(0, Math.round((now - t) / 1000));
+  if (s < 60) return "just now";
+  if (s < 3600) return Math.floor(s / 60) + " min ago";
+  if (s < 86400) return Math.floor(s / 3600) + " h ago";
+  return Math.floor(s / 86400) + " d ago";
+}
+
+// render fills the status line, the components and the checks from one
+// /api/status answer.
 export function render(status, areas) {
   const health = status.health;
   const overall = health ? health.overall : "na";
-  areas.overall.className = "hero " + overall;
+  areas.overall.className = "status-line " + overall;
   areas.overall.replaceChildren(
-    el("i", "pulse tone-" + overall),
-    (() => {
-      const box = el("div", "hero-text");
-      box.append(el("strong", "overall-text", OVERALL[overall] || overall), el("span", "muted", health ? "Checked " + fmtTime(health.ts) : "The watchdog has not written a report yet"));
-      return box;
-    })(),
-    badge(overall),
+    el("i", "dot tone-" + overall),
+    el("strong", "", OVERALL[overall] || overall),
+    el("span", "muted", health ? "Checked " + fmtTime(health.ts) : "The watchdog has not written a report yet"),
   );
 
   const grid = el("ul", "inventory");
   for (const c of status.components) {
     const tone = COMPONENT_TONE[c.state] || "na";
     const meta = [c.runtime, c.version, c.state !== "absent" && c.enabled ? "starts on boot" : ""].filter(Boolean).join(" · ");
-    grid.append(row(tone, c.id, meta, el("span", "badge " + tone, STATE[c.state] || c.state)));
+    grid.append(row(tone, c.id, meta, el("span", "state-text tone-" + tone, STATE[c.state] || c.state)));
   }
   const comps = [grid];
   if (status.ndpi_plugin) comps.push(el("p", "muted", "nDPI plugin: " + status.ndpi_plugin));
   areas.components.replaceChildren(...comps);
 
-  const live = status.components.filter((c) => c.state !== "absent");
-  if (areas.mix) {
-    const count = (state) => live.filter((c) => c.state === state).length;
-    areas.mix.replaceChildren(
-      live.length
-        ? donut({
-            caption: "Components by state",
-            center: count("active") + "/" + live.length,
-            parts: [
-              { label: "Running", value: count("active"), tone: "ok" },
-              { label: "Stopped", value: count("inactive"), tone: "warn" },
-              { label: "Failed", value: count("failed"), tone: "crit" },
-            ],
-          })
-        : el("p", "muted empty", "Nothing is installed yet."),
-    );
-  }
-
   const checks = health ? health.checks : [];
   const list = el("ul", "inventory checks-list");
-  for (const c of checks) list.append(row(c.status || "na", c.id, (c.detail || c.value || "") + (c.since ? " · since " + fmtTime(c.since) : ""), badge(c.status)));
+  for (const c of checks) list.append(row(c.status || "na", c.id, (c.detail || c.value || "") + (c.since ? " · since " + fmtTime(c.since) : ""), el("span", "state-text tone-" + (c.status || "na"), c.status || "na")));
   areas.checks.replaceChildren(checks.length ? list : el("p", "muted empty", "No checks yet."));
 }
 
@@ -133,6 +128,66 @@ export function renderSystem(info, areas) {
   areas.hostBox.hidden = !cards.length && !rows.length;
 }
 
+const SEVERITY_NAME = { 1: "High", 2: "Medium", 3: "Low", 0: "Unknown" };
+
+// A thin list row with a bar for its share: an application or a device.
+function shareRow(name, text, share, tone) {
+  const li = el("li", "share");
+  const top = el("span", "share-top");
+  top.append(el("strong", "", name), el("span", "mono muted", text));
+  const track = el("span", "share-track");
+  const fill = el("i", "share-fill " + tone);
+  fill.style.width = (Math.max(0, Math.min(1, share)) * 100).toFixed(1) + "%";
+  track.append(fill);
+  li.append(top, track);
+  return li;
+}
+
+const SERIES_TONES = ["c1", "c2", "c3", "c4", "c5", "c6"];
+
+// renderFlows draws the traffic of the newest flows by application, the
+// ranking of the applications and the busiest devices. Alerts are dots on the
+// time axis. Without flow events the three parts hide.
+export function renderFlows(flowRes, alerts, areas) {
+  const conns = connections(flowRes);
+  const line = timeline(conns);
+  const have = !!line && line.values.some((v) => v.some((x) => x > 0));
+  areas.flowBox.hidden = !have;
+  areas.appsBox.hidden = !have;
+  areas.talkersBox.hidden = !have;
+  if (!have) return;
+
+  const tones = line.names.map((n, i) => (n === "Other" ? "c6" : SERIES_TONES[i % 5]));
+  const fmt = (d) => new Date(d).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const markers = (alerts || []).map((a) => ({ index: bucketOf(line, Date.parse(a.time)), severity: a.severity })).filter((m) => m.index >= 0);
+  areas.flowNote.textContent = "Newest " + line.flows + " flows, " + fmt(line.from) + " to " + fmt(line.to) + (line.flows >= FLOW_LIMIT ? " (the most the panel keeps)" : "");
+  areas.flowLegend.replaceChildren(
+    ...line.names.map((n, i) => {
+      const li = el("li");
+      li.append(el("i", "dot tone-" + tones[i]), el("span", "", n));
+      return li;
+    }),
+  );
+  areas.flowChart.replaceChildren(
+    stackedChart({
+      series: line.names.map((n, i) => ({ name: n, tone: tones[i], values: line.values[i] })),
+      labels: line.starts.map(fmt),
+      markers,
+      format: (v) => humanBytes(v),
+    }),
+  );
+
+  const apps = ranking(conns);
+  const appList = el("ul", "shares");
+  apps.forEach((a, i) => appList.append(shareRow(a.app, humanBytes(a.bytes) + " · " + Math.round(a.share * 100) + " %", a.share, i === 0 ? "lead" : "")));
+  areas.apps.replaceChildren(appList);
+
+  const who = talkers(conns);
+  const whoList = el("ul", "shares");
+  who.forEach((d, i) => whoList.append(shareRow(d.ip, humanBytes(d.bytes) + " · " + d.flows + " flows", d.share, i === 0 ? "lead" : "")));
+  areas.talkers.replaceChildren(who.length ? whoList : el("p", "muted empty", "No private addresses in the newest flows."));
+}
+
 // renderTraffic draws the packet rate and the drop rate of the last hour,
 // the same cards as the Metrics screen. Without metrics the block hides.
 export function renderTraffic(res, areas) {
@@ -142,53 +197,102 @@ export function renderTraffic(res, areas) {
   if (ok) areas.traffic.replaceChildren(...defs.map((d) => seriesCard(d, res.series[d.name], res)));
 }
 
-const SEVERITY_TONE = { 1: "crit", 2: "warn", 3: "a", 0: "na" };
+// warningTone: a fault reads red, anything else amber.
+const warningTone = (text) => (/has failed/.test(text) ? "crit" : "warn");
 
-// renderGlance fills the cards, the warnings, the alerts by severity and
-// the latest alerts. A source that did not answer is null and its part is
-// left out; the whole block hides when nothing is left.
+// renderGlance fills the number cards, the "needs attention" list, the
+// severity split and the latest alerts. A source that did not answer is null
+// and its part is left out; the whole block hides when nothing is left.
 export function renderGlance({ status, system, mode, eve }, areas, now = Date.now()) {
   const alerts = alertsOf(eve);
   const cards = stateCards({ status, system, mode, alerts, now });
   areas.cards.replaceChildren(
     ...cards.map((c) => {
-      const card = el("div", "card kpi " + c.level);
-      card.append(el("span", "muted kpi-label", c.label), el("strong", "kpi-value", c.value));
-      const foot = el("span", "kpi-foot");
-      if (c.level !== "na") foot.append(badge(c.level));
-      if (c.note) foot.append(el("span", "muted", c.note));
-      card.append(foot);
+      const card = el("div", "card kpi");
+      const label = el("span", "kpi-label muted");
+      if (c.level !== "na") label.append(el("i", "dot tone-" + c.level));
+      label.append(c.label);
+      card.append(label, el("strong", "kpi-value", c.value));
+      if (c.note) card.append(el("span", "muted", c.note));
       return card;
     }),
   );
   const warn = status ? warnings({ status, system, health: status.health }) : [];
-  areas.warnings.replaceChildren(...warn.map((w) => el("p", "warning", w)));
+  const head = el("div", "section-head");
+  head.append(el("h2", "", "Needs attention"), el("span", "muted", warn.length + (warn.length === 1 ? " item" : " items")));
+  const list = el("ul", "inventory");
+  for (const w of warn) list.append(row(warningTone(w), w, ""));
+  areas.warnings.replaceChildren(head, list);
   areas.warnings.hidden = !warn.length;
 
   const day = alerts ? since(alerts, DAY_MS, now) : [];
   if (alerts) {
     const c = severityCounts(day);
-    const top = Math.max(c.high, c.medium, c.low, c.unknown, 1);
-    const capped = alerts.length >= ALERT_LIMIT ? " (of the latest " + ALERT_LIMIT + " alerts)" : "";
-    areas.severity.replaceChildren(
-      el("p", "muted", "Alerts in the last 24 hours" + capped),
-      radar({
-        caption: "Alerts by severity",
-        axes: [
-          { label: "High", value: c.high / top, text: String(c.high) },
-          { label: "Medium", value: c.medium / top, text: String(c.medium) },
-          { label: "Low", value: c.low / top, text: String(c.low) },
-          { label: "Unknown", value: c.unknown / top, text: String(c.unknown) },
-        ],
-      }),
-    );
+    const parts = [
+      [1, c.high],
+      [2, c.medium],
+      [3, c.low],
+      [0, c.unknown],
+    ];
+    const total = parts.reduce((n, p) => n + p[1], 0);
+    const bar = el("div", "sev-split");
+    for (const [sev, n] of parts) {
+      if (!n) continue;
+      const seg = el("i", "sev-seg sev-" + sev);
+      seg.style.flexGrow = String(n);
+      bar.append(seg);
+    }
+    const legend = el("ul", "legend-row");
+    for (const [sev, n] of parts) {
+      const li = el("li");
+      li.append(el("i", "dot sev-" + sev), el("span", "", SEVERITY_NAME[sev] + " " + n));
+      legend.append(li);
+    }
+    const capped = alerts.length >= ALERT_LIMIT ? ", of the latest " + ALERT_LIMIT : "";
+    areas.severity.replaceChildren(el("p", "muted", "Last 24 hours" + capped), total ? bar : el("span"), legend);
     const latest = alerts.slice(0, 6);
-    const list = el("ul", "inventory");
-    for (const a of latest) list.append(row(SEVERITY_TONE[a.severity], a.text, a.time ? fmtTime(a.time) : ""));
-    areas.recent.replaceChildren(latest.length ? list : el("p", "muted empty", "No alerts yet."));
+    const items = el("ul", "alert-list");
+    for (const a of latest) {
+      const li = el("li", "alert sev-" + a.severity);
+      const main = el("span", "alert-main");
+      const path = [a.src && a.dst ? a.src + " → " + a.dst + (a.dport ? ":" + a.dport : "") : "", a.proto, a.app].filter(Boolean).join(" · ");
+      main.append(el("strong", "", a.signature || a.text), el("span", "muted mono", path));
+      const side = el("span", "alert-side");
+      if (a.category) side.append(el("span", "tag", a.category));
+      side.append(el("span", "muted mono", (SEVERITY_NAME[a.severity] || "").toLowerCase() + (a.time ? " · " + ago(a.time, now) : "")));
+      li.append(main, side);
+      items.append(li);
+    }
+    areas.recent.replaceChildren(latest.length ? items : el("p", "muted empty", "No alerts yet."));
   }
   areas.alertsBox.hidden = !alerts;
-  areas.glanceBox.hidden = !cards.length && !warn.length && !alerts;
+  areas.glanceBox.hidden = !cards.length;
+}
+
+// bindSystemToggle shows or hides the system metrics behind one button and
+// remembers the choice; a browser that refuses storage still works.
+export function bindSystemToggle(button, box, storage) {
+  if (!button || !box) return;
+  const read = () => {
+    try {
+      return storage.getItem(SYSTEM_KEY) === "1";
+    } catch {
+      return false;
+    }
+  };
+  const set = (open) => {
+    box.hidden = !open;
+    button.setAttribute("aria-expanded", open ? "true" : "false");
+    try {
+      storage.setItem(SYSTEM_KEY, open ? "1" : "0");
+    } catch {
+      /* the choice is not kept */
+    }
+  };
+  const open = read();
+  box.hidden = !open;
+  button.setAttribute("aria-expanded", open ? "true" : "false");
+  button.addEventListener("click", () => set(box.hidden));
 }
 
 // start polls while the tab is visible and the screen is shown, and stops
@@ -197,6 +301,11 @@ export function start(api, areas, onError) {
   let timer = null;
   let running = true;
   const seq = tickets();
+  try {
+    bindSystemToggle(areas.systemToggle, areas.systemBox, globalThis.localStorage);
+  } catch {
+    /* no storage */
+  }
 
   async function tick() {
     timer = null;
@@ -209,15 +318,16 @@ export function start(api, areas, onError) {
       areas.error.textContent = "";
       // The other parts are extra: when one fails the rest of the screen
       // stays, and only a 401 signs the user out.
-      const extra = await Promise.allSettled([api("/api/system"), api("/api/mode"), api("/api/eve?type=alert&limit=" + ALERT_LIMIT), api("/api/metrics?range=1h")]);
+      const extra = await Promise.allSettled([api("/api/system"), api("/api/mode"), api("/api/eve?type=alert&limit=" + ALERT_LIMIT), api("/api/metrics?range=1h"), api("/api/eve?type=flow&limit=" + FLOW_LIMIT)]);
       if (!running || !seq.current(ticket)) return;
       const unauth = extra.find((r) => r.status === "rejected" && r.reason && r.reason.status === 401);
       if (unauth) return onError(unauth.reason);
-      const [system, mode, eve, traffic] = extra.map((r) => (r.status === "fulfilled" ? r.value : null));
+      const [system, mode, eve, traffic, flows] = extra.map((r) => (r.status === "fulfilled" ? r.value : null));
       if (system) renderSystem(system, areas);
       else areas.hostBox.hidden = true;
       renderGlance({ status, system, mode, eve }, areas);
       renderTraffic(traffic, areas);
+      renderFlows(flows, alertsOf(eve), areas);
     } catch (err) {
       if (!running || !seq.current(ticket)) return;
       if (err.status === 401) return onError(err);

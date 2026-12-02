@@ -87,3 +87,42 @@ export function versionLabel(v) {
   const when = String(v.time).replace("T", " ").replace("Z", "");
   return `${when}, ${v.lines} ${v.lines === 1 ? "line" : "lines"}, ${sizeText(v.size)}`;
 }
+
+// What each editable file is, and how the editor colours it.
+const FILES = {
+  "dpistack.conf": ["shell", "Settings of dpistack itself: ports, components and access"],
+  "suricata.yaml": ["yaml", "The Suricata engine: interfaces, outputs, detection and application layer"],
+  "local.rules": ["rules", "Your own detection rules, one rule on each line"],
+  "enable.conf": ["shell", "Rules to switch on"],
+  "disable.conf": ["shell", "Rules to switch off"],
+  "modify.conf": ["shell", "Rules to rewrite before they are loaded"],
+  "drop.conf": ["shell", "Rules that block traffic in IPS mode"],
+  "threshold.config": ["shell", "Limits on how often a rule may alert"],
+  "ntopng.conf": ["shell", "Options of ntopng"],
+  "evebox.yaml": ["yaml", "Settings of EveBox"],
+};
+
+export function fileInfo(name) {
+  const f = FILES[name];
+  if (f) return { mode: f[0], about: f[1] };
+  return { mode: /\.ya?ml$/.test(name) ? "yaml" : /\.rules$/.test(name) ? "rules" : "plain", about: "" };
+}
+
+// marksFrom finds the lines a checker complained about. Checkers name a line
+// as "line 12", "file:12:" or "at line 12"; anything else gives no mark, and
+// the whole output is still shown. At most 20 marks, one for each line.
+export function marksFrom(output) {
+  const marks = [];
+  const seen = new Set();
+  for (const raw of String(output || "").split("\n")) {
+    const m = raw.match(/\bline[ :]+(\d{1,6})\b/i) || raw.match(/^[^\s:]+:(\d{1,6})(?::\d+)?:/) || raw.match(/\bat line (\d{1,6})\b/i);
+    if (!m) continue;
+    const line = Number(m[1]);
+    if (!line || seen.has(line)) continue;
+    seen.add(line);
+    const message = raw.replace(/^\s*<[A-Za-z]+>\s*-\s*/, "").replace(/\[ERRCODE:[^\]]*\]\s*-?\s*/, "").trim();
+    marks.push({ line, message: message.slice(0, 240), severity: /warn/i.test(raw) && !/error/i.test(raw) ? "warning" : "error" });
+    if (marks.length >= 20) break;
+  }
+  return marks;
+}

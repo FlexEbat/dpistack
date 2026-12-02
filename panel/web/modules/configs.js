@@ -1,7 +1,8 @@
 // The Configs screen: pick a file, edit it, check, save, save and apply, revert,
 // and look through the versions that were saved before.
 
-import { lineDiff, diffLines, versionLabel } from "./configs-model.js";
+import { lineDiff, diffLines, versionLabel, fileInfo, marksFrom } from "./configs-model.js";
+import { createAdapter } from "./editor.js";
 
 function option(value) {
   const o = document.createElement("option");
@@ -13,13 +14,60 @@ function option(value) {
 export function start(api, els, onError) {
   let loaded = ""; // the text as the server gave it, to tell an edit from none
   let busy = false;
+  let diffView = null;
 
-  const dirty = () => els.editor.value !== loaded;
+  const text = (node, value) => {
+    if (node) node.textContent = value;
+  };
+  function refresh() {
+    const edited = dirty();
+    text(els.state, edited ? "Unsaved changes" : "Saved");
+    if (els.state) els.state.className = "state-text " + (edited ? "tone-warn" : "tone-ok");
+  }
+  const ed = createAdapter({
+    textarea: els.editor,
+    host: els.cm,
+    onChange: refresh,
+    onCursor: (p) => {
+      text(els.pos, `Line ${p.line}, column ${p.col}`);
+      text(els.lines, p.lines + (p.lines === 1 ? " line" : " lines"));
+    },
+  });
+  ed.load().then(() => {
+    // the editor came after the first file: give it the text and the mode
+    if (ed.ready) {
+      ed.value = loaded;
+      ed.setMode(fileInfo(els.name.value).mode);
+    }
+  });
+
+  const dirty = () => ed.value !== loaded;
   const path = () => `/api/config/${encodeURIComponent(els.name.value)}`;
+
+  // The lines a failed check names are marked in the editor and listed under
+  // it; a click on the list goes to the line.
+  function showMarks(marks) {
+    ed.mark(marks);
+    if (!els.marks) return;
+    els.marks.replaceChildren(
+      ...marks.map((m) => {
+        const li = document.createElement("li");
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "small";
+        b.textContent = `Line ${m.line}: ${m.message}`;
+        b.onclick = () => ed.goTo(m.line);
+        li.append(b);
+        return li;
+      }),
+    );
+    els.marks.hidden = !marks.length;
+  }
 
   function report(ok, text, output) {
     els.result.className = ok ? "result" : "result error";
     els.result.textContent = [text, output].filter(Boolean).join("\n");
+    showMarks(ok ? [] : marksFrom(output));
   }
 
   function setBusy(on) {
@@ -31,8 +79,15 @@ export function start(api, els, onError) {
     try {
       const res = await api(path());
       loaded = res.content;
-      els.editor.value = res.content;
-      if (!keepResult) els.result.textContent = "";
+      const info = fileInfo(els.name.value);
+      ed.setMode(info.mode);
+      ed.value = res.content;
+      text(els.about, info.about);
+      refresh();
+      if (!keepResult) {
+        els.result.textContent = "";
+        showMarks([]);
+      }
     } catch (err) {
       if (err.status === 401) return onError(err);
       report(false, err.message);
@@ -58,21 +113,27 @@ export function start(api, els, onError) {
   }
 
   const send = (query) => () =>
-    api(path() + query, { method: "PUT", headers: { "Content-Type": "text/plain" }, body: els.editor.value });
+    api(path() + query, { method: "PUT", headers: { "Content-Type": "text/plain" }, body: ed.value });
 
   els.check.onclick = () =>
     run(
-      () => api(path() + "/check", { method: "POST", headers: { "Content-Type": "text/plain" }, body: els.editor.value }),
+      () => api(path() + "/check", { method: "POST", headers: { "Content-Type": "text/plain" }, body: ed.value }),
       "Check passed, the file is unchanged.",
     );
 
   els.save.onclick = async () => {
-    if (await run(send("?apply=0"), "Saved.")) loaded = els.editor.value;
+    if (await run(send("?apply=0"), "Saved.")) {
+      loaded = ed.value;
+      refresh();
+    }
   };
 
   els.apply.onclick = async () => {
     if (!confirm(`Save ${els.name.value} and apply? The component will be reloaded.`)) return;
-    if (await run(send("?apply=1"), "Saved and applied.")) loaded = els.editor.value;
+    if (await run(send("?apply=1"), "Saved and applied.")) {
+      loaded = ed.value;
+      refresh();
+    }
   };
 
   els.revert.onclick = async () => {
@@ -86,6 +147,12 @@ export function start(api, els, onError) {
     els.history.hidden = true;
     els.versions.setAttribute("aria-expanded", "false");
     els.diff.textContent = "";
+    if (diffView) diffView.destroy();
+    diffView = null;
+    if (els.merge) {
+      els.merge.replaceChildren();
+      els.merge.hidden = true;
+    }
   }
 
   async function version(id) {
@@ -108,7 +175,7 @@ export function start(api, els, onError) {
     }
     const versions = res.versions || [];
     els.historyNote.textContent = versions.length
-      ? "Compare shows what differs between a saved version and the editor: a line starting with - is only in the saved version, + only in the editor."
+      ? "Compare puts a saved version beside the editor: the left side is the saved version, the right side is what is in the editor now."
       : "No version was saved yet. A version is kept each time the file is saved.";
     els.historyList.replaceChildren(
       ...versions.map((v) => {
@@ -122,7 +189,15 @@ export function start(api, els, onError) {
         compare.onclick = async () => {
           try {
             const old = await version(v.id);
-            const d = lineDiff(old.content, els.editor.value);
+            if (diffView) diffView.destroy();
+            if (els.merge) els.merge.replaceChildren();
+            diffView = els.merge ? ed.diff(els.merge, old.content) : null;
+            if (diffView) {
+              els.diff.textContent = "";
+              els.merge.hidden = false;
+              return;
+            }
+            const d = lineDiff(old.content, ed.value);
             els.diff.textContent = d.tooLarge ? "Too large to compare line by line." : diffLines(d) || "No difference from the editor.";
           } catch (err) {
             if (err.status === 401) onError(err);
@@ -136,7 +211,7 @@ export function start(api, els, onError) {
           if (dirty() && !confirm("There are unsaved edits. Replace them with this version?")) return;
           try {
             const old = await version(v.id);
-            els.editor.value = old.content;
+            ed.value = old.content;
             report(true, `The version of ${v.time.replace("T", " ").replace("Z", "")} is in the editor. It is not saved: Save or Save and apply keeps it.`);
           } catch (err) {
             if (err.status === 401) onError(err);

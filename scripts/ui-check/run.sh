@@ -27,6 +27,9 @@ cat >"$work/ctl" <<'STUB'
 #!/bin/sh
 case "$*" in
 *settings*list*) cat "$(dirname "$0")/settings.json" ;;
+*config-read*suricata.yaml*) cat "$(dirname "$0")/suricata.sample.yaml" ;;
+*config-read*local.rules*) cat "$(dirname "$0")/local.sample.rules" ;;
+*config-read*) cat "$(dirname "$0")/dpistack.sample.conf" ;;
 *status*) cat <<'JSON'
 {"components":[
 {"id":"suricata","runtime":"native","state":"active","enabled":true,"version":"8.0.8"},
@@ -43,6 +46,7 @@ esac
 STUB
 cp "$here/settings.json" "$work/settings.json"
 cp "$here/eve.sample.json" "$work/eve.json"
+cp "$here/suricata.sample.yaml" "$here/local.sample.rules" "$here/dpistack.sample.conf" "$work/"
 chmod +x "$work/ctl"
 
 "$work/panel" -addr "127.0.0.1:$port" -auth-file "$work/panel.auth" -users-file "$work/none.json" \
