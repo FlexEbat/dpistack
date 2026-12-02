@@ -7,6 +7,8 @@ import { activeFilters, exportName, filterEvents, groupBy, related, since, sidHi
 
 const MAX_ROWS = 500; // the most the screen keeps, as much as the server gives
 
+const SEVERITY_WORD = { 1: "high", 2: "medium", 3: "low" };
+
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -134,7 +136,11 @@ export function start(api, els, onError) {
 
   function row(ev) {
     const tr = el("tr");
-    tr.append(el("td", "", when(ev.time)), el("td", "", ev.type));
+    const sev = ev.type === "alert" && ev.event && ev.event.alert ? Number(ev.event.alert.severity) : 0;
+    if (sev) tr.className = "sev-" + (sev >= 1 && sev <= 3 ? sev : 0);
+    const kind = el("td", "", ev.type);
+    if (sev) kind.append(" ", el("span", "tag sev-text", SEVERITY_WORD[sev] || "unknown"));
+    tr.append(el("td", "", when(ev.time)), kind);
     const td = el("td");
     const details = el("details");
     details.append(el("summary", "", summarize(ev.type, ev.event) || "(no description)"));

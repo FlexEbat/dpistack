@@ -137,7 +137,9 @@ for (const [w, h] of WIDTHS) {
   await page.waitForFunction(() => document.querySelector("#cfg-cm:not([hidden])")?.shadowRoot?.querySelector(".cm-editor"), { timeout: 10000 }).catch(() => problems.push("configs: the code editor did not load"));
   for (const [file, token, shot] of [["suricata.yaml", ".tok-propertyName", "configs-yaml"], ["local.rules", ".tok-keyword", "configs-rules"]]) {
     await page.select("#cfg-name", file);
-    await new Promise((r) => setTimeout(r, 1800));
+    // the editor colours text in time slices: wait for the colour, up to 6 seconds
+    await page.waitForFunction((token) => document.querySelector("#cfg-cm")?.shadowRoot?.querySelector(token), { timeout: 6000 }, token).catch(() => {});
+    await new Promise((r) => setTimeout(r, 400));
     const o = await page.evaluate((token) => ({ lines: document.querySelector("#cfg-cm").shadowRoot.querySelectorAll(".cm-line").length, tokens: document.querySelector("#cfg-cm").shadowRoot.querySelectorAll(token).length, status: document.querySelector("#cfg-state")?.textContent }), token);
     if (o.lines < 3) problems.push(`configs: ${file} shows ${o.lines} lines`);
     if (!o.tokens) problems.push(`configs: ${file} has no ${token} colouring`);

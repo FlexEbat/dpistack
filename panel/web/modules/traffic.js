@@ -22,6 +22,26 @@ function when(iso) {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("en-GB");
 }
 
+// bytesCell is a number with a thin bar under it, to compare the rows.
+function bytesCell(value, max) {
+  const box = el("span", "cellbar");
+  box.append(el("span", "", humanBytes(value)));
+  const track = el("i", "cellbar-track");
+  const fill = el("i", "cellbar-fill");
+  fill.style.width = (max > 0 ? Math.min(1, value / max) * 100 : 0).toFixed(1) + "%";
+  track.append(fill);
+  box.append(track);
+  return box;
+}
+
+// chips shows the first applications as small tags and counts the rest.
+function chips(apps, limit = 3) {
+  const box = el("span", "chips");
+  for (const a of apps.slice(0, limit)) box.append(el("span", "tag", a));
+  if (apps.length > limit) box.append(el("span", "muted mono", "+" + (apps.length - limit)));
+  return box;
+}
+
 function table(heads, rows, onRow) {
   const t = el("table");
   const head = el("tr");
@@ -29,7 +49,12 @@ function table(heads, rows, onRow) {
   t.append(head);
   for (const cells of rows) {
     const tr = el("tr");
-    cells.values.forEach((v) => tr.append(el("td", "", String(v))));
+    cells.values.forEach((v) => {
+      const td = el("td");
+      if (v && typeof v === "object" && v.nodeType) td.append(v);
+      else td.textContent = String(v);
+      tr.append(td);
+    });
     if (onRow && cells.key) {
       tr.className = "clickable";
       tr.tabIndex = 0;
@@ -116,7 +141,7 @@ function renderTab(tab, v, area, pick) {
       node = list.length
         ? table(
             ["Address", "Connections", "Sent", "Received", "Applications", "Other addresses", "Last seen"],
-            rows(list).map((d) => ({ key: d.ip, values: [d.ip, d.flows, humanBytes(d.sent), humanBytes(d.received), d.apps.join(", "), d.peers, when(d.last)] })),
+            rows(list).map((d) => ({ key: d.ip, values: [d.ip, d.flows, bytesCell(d.sent, Math.max(...list.map((x) => x.sent))), bytesCell(d.received, Math.max(...list.map((x) => x.received))), chips(d.apps), d.peers, when(d.last)] })),
             pick,
           )
         : el("p", "muted empty", "No device matches. Private addresses only; switch on external addresses to see the rest.");
