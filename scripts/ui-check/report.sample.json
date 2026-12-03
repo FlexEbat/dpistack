@@ -1,0 +1,6 @@
+{"enabled":true,"label":"daily","from":"2026-12-01","to":"2026-12-01","flows":3480,"bytes":1342177280,
+"days":[{"date":"2026-12-01","flows":3480,"bytes":1342177280}],
+"apps":[{"app":"TLS.YouTube","flows":420,"bytes":912261120},{"app":"QUIC.Google","flows":610,"bytes":201326592},{"app":"TLS.Microsoft365","flows":880,"bytes":125829120},{"app":"HTTP","flows":520,"bytes":52428800},{"app":"BitTorrent","flows":96,"bytes":31457280},{"app":"DNS","flows":954,"bytes":1048576}],
+"devices":[{"ip":"10.0.0.7","flows":900,"bytes":503316480,"top_app":"TLS.YouTube"},{"ip":"10.0.0.23","flows":820,"bytes":402653184,"top_app":"QUIC.Google"},{"ip":"192.168.1.40","flows":640,"bytes":251658240,"top_app":"TLS.Microsoft365"},{"ip":"10.0.0.12","flows":590,"bytes":125829120,"top_app":"HTTP"}],
+"alerts":[{"sid":2033000,"count":2,"severity":1,"msg":"ET MALWARE Possible Cobalt Strike Beacon"},{"sid":9000001,"count":48,"severity":1,"msg":"DPISTACK BitTorrent traffic"},{"sid":2230015,"count":6,"severity":2,"msg":"SURICATA TLS invalid certificate"}],
+"new_devices":["192.168.1.40"]}

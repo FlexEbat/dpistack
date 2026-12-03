@@ -38,7 +38,7 @@ test("the summary says the period, the totals and the days with data, or why the
 test("the tables hold the rows of the report", () => {
   assert.deepEqual(appRows(RES), [["tls", "3", "10.3 KiB"]]);
   assert.deepEqual(deviceRows(RES), [["10.0.0.5", "4", "10.7 KiB", "tls"], ["192.168.1.20", "1", "1000 B", ""]]);
-  assert.deepEqual(alertRows(RES), [["2000001", "3", "2", "ET P2P BitTorrent"]]);
+  assert.deepEqual(alertRows(RES), [["2000001", "3", "medium", "ET P2P BitTorrent"]]);
   assert.equal(newDeviceText(RES), "New devices in this period: 192.168.1.20");
   assert.equal(newDeviceText({ new_devices: [] }), "No new device in this period.");
   assert.deepEqual(knownRows([{ ip: "10.0.0.5", first: "2026-11-01", last: "2026-11-20" }]), [["10.0.0.5", "2026-11-01", "2026-11-20"]]);
@@ -77,4 +77,10 @@ test("an empty answer without dates never prints the word undefined", () => {
   assert.doesNotMatch(text, /undefined/);
   assert.match(text, /^No history yet\./);
   assert.match(summaryOf({ enabled: true, days: [], from: "2026-11-20", to: "2026-11-20" }), /for 2026-11-20 to 2026-11-20 yet/);
+});
+
+
+test("the alerts of a period say high, medium or low, and keep an unknown number as it is", () => {
+  const rows = alertRows({ alerts: [{ sid: 1, count: 2, severity: 1, msg: "a" }, { sid: 2, count: 1, severity: 3, msg: "b" }, { sid: 3, count: 1, severity: 7, msg: "c" }] });
+  assert.deepEqual(rows.map((r) => r[2]), ["high", "low", "7"]);
 });

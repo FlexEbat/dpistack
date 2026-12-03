@@ -37,8 +37,10 @@ export function deviceRows(res) {
   return ((res && res.devices) || []).map((d) => [d.ip, String(d.flows), formatBytes(d.bytes), d.top_app || ""]);
 }
 
+const SEVERITY_WORD = { 1: "high", 2: "medium", 3: "low" };
+
 export function alertRows(res) {
-  return ((res && res.alerts) || []).map((a) => [String(a.sid), String(a.count), String(a.severity), a.msg || ""]);
+  return ((res && res.alerts) || []).map((a) => [String(a.sid), String(a.count), SEVERITY_WORD[a.severity] || String(a.severity), a.msg || ""]);
 }
 
 export function newDeviceText(res) {

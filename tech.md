@@ -1,11 +1,12 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v125** (2026-12-02)
-**Program version: v0.74.0** (task 78: Logs coloured by level, a tidy Settings list, one accent action on a screen, fixtures for more screens (18.94); task 77: a way out from each warning, bars and state on Network (18.93); task 76: the Alert Center reads by severity, the traffic chart fits a phone (18.92); task 75: severity on the Events rows, bars and chips on Traffic, the panel's own charts folded on Metrics (18.91); task 74: a graphite design for the whole panel, a new Overview with traffic by application, a new sign-in page and a code editor for Configs (18.90); task 73: "Why?" for a part that does not run (18.89); a screen-by-screen review of the panel (18.88); task 72: a grace period for the second factor policy (18.87); a review pass: one writer of users.json at a time (18.86); tasks 0-56 are done (18.58), 57 to 68 are all done (18.73, 18.81); two-factor sign-in can be required for all or for the privileged accounts (18.81, 18.82) and the security check names who has none (18.83); two-factor sign-in (18.80); Caddy as the other reverse proxy (18.79); a certificate is mandatory (18.78); the panel serves HTTPS itself (18.77); scheduled, retained and encrypted backups (18.76); settings that an update brings are asked for (18.75); the index of tasks, with what is done and what remains, is 18.0; the assumptions are in section 17)
+**Document version: v126** (2026-12-02)
+**Program version: v0.75.0** (task 79: IPS counters as cards, readable times and severity words on IPS and History, fixtures for IPS and History (18.95); task 78: Logs coloured by level, a tidy Settings list, one accent action on a screen, fixtures for more screens (18.94); task 77: a way out from each warning, bars and state on Network (18.93); task 76: the Alert Center reads by severity, the traffic chart fits a phone (18.92); task 75: severity on the Events rows, bars and chips on Traffic, the panel's own charts folded on Metrics (18.91); task 74: a graphite design for the whole panel, a new Overview with traffic by application, a new sign-in page and a code editor for Configs (18.90); task 73: "Why?" for a part that does not run (18.89); a screen-by-screen review of the panel (18.88); task 72: a grace period for the second factor policy (18.87); a review pass: one writer of users.json at a time (18.86); tasks 0-56 are done (18.58), 57 to 68 are all done (18.73, 18.81); two-factor sign-in can be required for all or for the privileged accounts (18.81, 18.82) and the security check names who has none (18.83); two-factor sign-in (18.80); Caddy as the other reverse proxy (18.79); a certificate is mandatory (18.78); the panel serves HTTPS itself (18.77); scheduled, retained and encrypted backups (18.76); settings that an update brings are asked for (18.75); the index of tasks, with what is done and what remains, is 18.0; the assumptions are in section 17)
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
+- v0.75.0: task 79 (18.95). The IPS counters are number cards, the times of the latest blocked events read as dates, the alerts of a History period say high, medium or low, and the browser fixture draws IPS and History with data.
 - v0.74.0: task 78 (18.94). Log lines are coloured by level (errors red, warnings amber), the category list of Settings lines up, ordinary submit buttons are neutral so a screen has at most one accent action, three old hard coded colours are tokens, and the browser fixture has data for Backups, Logs and the IDS/IPS state.
 - v0.73.0: task 77 (18.93). Each item of "Needs attention" on the Overview has a link to where it is dealt with, and the interface table on Network shows the state as a dot, a bar under each byte count, and drops and errors in red when they are above zero.
 - v0.72.0: task 76 (18.92). Alert Center rows carry an edge in the colour of their severity, a badge no longer wraps, the traffic chart on the Overview is drawn at the width of a phone screen so its text stays readable, and the Events time column wraps at the space.
@@ -18,9 +19,9 @@ Program changelog. Only the last five entries are kept; older ones are deleted (
 - v0.67.0: task 71 (18.85). A pop-up recommends HTTPS when the dashboard page was not opened over https: blurred background, a button that works after a three second countdown, shown at each load of the page.
 - v0.66.0: task 70 (18.83). The security check has a `two-factor` item: the accounts that may change the system and sign in with a password alone are named while `PANEL_2FA_REQUIRED` is `no`.
 - v0.65.0: 18.82. `PANEL_2FA_REQUIRED=privileged` asks for a second factor only the accounts that may change the system; `-require-2fa` takes yes, privileged or no (bare means yes).
-- v0.64.1: 18.81 second pass. With `PANEL_2FA_REQUIRED=yes` an API token is refused while its owner has no second factor, and a new token lives at most 90 days.
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v126: v0.75.0. Task 79 done, 18.95 written (decisions D278 and D279).
 - v125: v0.74.0. Task 78 done, 18.94 written (decisions D275 to D277).
 - v124: v0.73.0. Task 77 done, 18.93 written (decisions D273 and D274).
 - v123: v0.72.0. Task 76 done, 18.92 written (decisions D271 and D272).
@@ -36,7 +37,6 @@ Changelog of this document. Only the last five entries are kept; older ones are 
 - v113: v0.66.0. Task 70 done, 18.83 written (decision D240).
 - v112: v0.65.0. 18.82 written (decisions D237 to D239), the value `privileged` in 4.3.
 - v111: v0.64.1. 18.81 second pass (decisions D235, D236).
-- v110: v0.64.0. Task 68 done, 18.81 written (decisions D229 to D234), one key in 4.3, a section on two factor sign-in in the dashboard guide.
 - v99: v0.54.0. Task 59 done (decision D191), keys in 4.3, the Capture bullet of the Suricata section.
 - v98: v0.53.1. 18.74 written (decision D190).
 - v97: v0.53.0. Task 58 done (D187 to D189), the API rows of 5 and the verbs of 4.5 name the lists.
@@ -1378,6 +1378,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 76 | the Alert Center by severity, the phone width | **done** (v0.72.0) (18.92) | v0.72.0 | 18.92 |
 | 77 | a way out from each warning, Network by size and state | **done** (v0.73.0) (18.93) | v0.73.0 | 18.93 |
 | 78 | the review of the admin screens | **done** (v0.74.0). Logs by level, Settings list, one accent action, fixtures (18.94) | v0.74.0 | 18.94 |
+| 79 | IPS and History with data | **done** (v0.75.0) (18.95) | v0.75.0 | 18.95 |
 
 **Rules for the tasks not yet done.** Decided on the request of 2026-10-31 (`todo.md`), "choose yourself". General rules for all of them: (1) Nothing is shown that the program cannot really do: the IPS page does not say "dry run" unless a drop is really tested (task 42 calls what it does a "rule test"). (2) Every change of the system goes through a verb of section 4.5; the panel never writes outside `/var/lib/dpistack`. (3) Every action that changes something is written to the audit log (task 35) with the user, the time, the address and the result. (4) The permission of the user is checked in the panel for every route (task 34), the verbs trust the panel. (5) There are no resource budgets for the panel. (6) New screens follow the design of 9.1 and work in both themes.
 
@@ -3165,3 +3166,18 @@ Not in this task: Components, Rules, IPS and Logs beyond the tokens, a stored tr
 | D277 | **When a screen shows an error in the browser fixture, the fixture is wrong, not the screen, unless the error is the screen's to handle.** The three errors were the stub answering `{}` to a command that returns a list |
 
 Not in this task: Rules, IPS, History, Audit and Security still draw their empty states in the fixture (their commands return richer data than the stub gives), Network sparklines, a stored traffic history.
+
+### 18.95 Task 79: IPS and History with data (v0.75.0)
+
+**The gap.** IPS, History, Rules, Audit and Security were drawn empty in the browser fixture, so they were never looked at with content. With data, two things showed: the IPS counters were a two column table with a very wide empty middle, and the times of the latest blocked events were raw `2026-12-02T08:41:12+0000` strings; the alerts of a History period gave the severity as a bare number.
+
+**What it does.** The IPS counters are four number cards (accepted, blocked, rejected, replaced packets). `whenText()` shows the time of a blocked event as a date and time in the reader's form, and leaves a text that is not a time as it came. The History alerts table says high, medium or low (an unknown number stays a number). The fixture has an IPS status (`ips-status.sample.json`: counters, three blocked events, readiness), a daily report and a list of known devices, and the mode of the fixture is IPS so Components and IPS agree.
+
+**Tested.** `whenText`, the severity words of `alertRows` (and the old expectation that pinned the bare number, changed on purpose), the existing suites, the browser check at three widths.
+
+| id | decision |
+| --- | --- |
+| D278 | **A group of four numbers is cards, not a table.** A table is for rows that are compared across several columns; a counter has one value, and four cards are read at a glance |
+| D279 | **A time is shown in the form of the reader, a text that is not a time is shown as it is.** The log keeps its own form for scripts; the screen is for a person |
+
+Not in this task: Rules, Audit and Security still draw their empty states in the fixture, Network sparklines, a stored traffic history.
