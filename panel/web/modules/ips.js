@@ -14,6 +14,13 @@ function el(tag, className, text) {
   return node;
 }
 
+// whenText shows a time of the log in the reader's own form; a text that is
+// not a time is shown as it came.
+export function whenText(ts) {
+  const d = new Date(String(ts || "").replace(/([+-]\d\d)(\d\d)$/, "$1:$2"));
+  return Number.isNaN(d.getTime()) ? String(ts || "") : d.toLocaleString("en-GB");
+}
+
 function badge(level, text) {
   return el("span", "badge " + (level || "na"), text || level || "na");
 }
@@ -45,7 +52,13 @@ export function render(st, areas) {
   );
 
   const counters = counterRows(st);
-  areas.counters.replaceChildren(counters.length ? table(["Counter", "Packets"], counters.map((c) => [c.title, c.value])) : el("p", "muted empty", NO_COUNTERS));
+  const cards = el("div", "kpis");
+  for (const c of counters) {
+    const card = el("div", "card kpi");
+    card.append(el("span", "kpi-label muted", c.title + " packets"), el("strong", "kpi-value", Number(c.value || 0).toLocaleString("en-GB")));
+    cards.append(card);
+  }
+  areas.counters.replaceChildren(counters.length ? cards : el("p", "muted empty", NO_COUNTERS));
 
   const lines = ruleLines(st);
   areas.rules.replaceChildren(...(lines.length ? lines.map((l) => el("p", "", l)) : [el("p", "muted empty", "No drop rule counts reported.")]));
@@ -53,7 +66,7 @@ export function render(st, areas) {
   const blocked = (st && st.blocked) || [];
   areas.blocked.replaceChildren(
     blocked.length
-      ? table(["Time", "From", "To", "Proto", "Rule"], blocked.map((b) => [b.time, b.src || "", b.dest || "", b.proto || "", `${b.sid} ${b.msg}`]))
+      ? table(["Time", "From", "To", "Proto", "Rule"], blocked.map((b) => [whenText(b.time), b.src || "", b.dest || "", b.proto || "", `${b.sid} ${b.msg}`]))
       : el("p", "muted empty", "No blocked events in the recent log."),
   );
 }

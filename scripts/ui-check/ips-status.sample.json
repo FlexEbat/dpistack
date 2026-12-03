@@ -1,0 +1,10 @@
+{"mode":"ips","method":"nfq","chains":["FORWARD"],"backend":"nftables","pending":false,"remaining_sec":0,
+"drop_rules":{"enabled":14,"disabled":2,"local_enabled":2,"local_disabled":0},
+"counters":{"accepted":184220,"blocked":812,"rejected":0,"replaced":0},
+"blocked":[
+{"time":"2026-12-02T08:41:12+0000","src":"10.0.0.7","dest":"198.51.100.20","proto":"UDP","sid":9000001,"msg":"DPISTACK BitTorrent traffic"},
+{"time":"2026-12-02T08:29:03+0000","src":"10.0.0.23","dest":"20.190.151.6","proto":"TCP","sid":2033000,"msg":"ET MALWARE Possible Cobalt Strike Beacon"},
+{"time":"2026-12-02T08:11:47+0000","src":"10.0.0.12","dest":"203.0.113.9","proto":"TCP","sid":9000020,"msg":"LOCAL block a known bad SNI"}],
+"checks":[{"id":"queue","state":"ok","text":"The NFQUEUE target is in place and Suricata reads queue 0."},
+{"id":"firewall","state":"ok","text":"The firewall sends forwarded traffic to queue 0 and lets it pass if Suricata stops."},
+{"id":"confirm","state":"warn","text":"The switch to IPS was confirmed 4 minutes ago."}],"ready":true}

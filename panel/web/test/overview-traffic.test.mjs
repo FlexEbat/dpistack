@@ -65,3 +65,11 @@ test("every kind of warning has a way out, an unknown one has none", () => {
   assert.equal(warningLink("The disk / is more than 90 % full.").href, "#settings");
   assert.equal(warningLink("something new"), null);
 });
+
+import { whenText } from "../modules/ips.js";
+
+test("whenText reads the time of a Suricata log and leaves other text alone", () => {
+  assert.match(whenText("2026-12-02T08:41:12+0000"), /^02\/12\/2026/);
+  assert.equal(whenText("not a time"), "not a time");
+  assert.equal(whenText(undefined), "");
+});
