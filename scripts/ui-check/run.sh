@@ -61,7 +61,7 @@ STUB
 cp "$here/settings.json" "$work/settings.json"
 # the sample is dated yesterday, so the history of the panel (which keeps 7
 # days and drops a flow from the future) counts it whatever day the check runs
-sed "s/2026-11-17/$(date -u -d yesterday +%F)/g" "$here/eve.sample.json" > "$work/eve.json"
+sed "s/2026-11-17/$(date -u -d yesterday +%F)/g" "$here/eve.sample.json" >"$work/eve.json"
 cp "$here/audit.sample.jsonl" "$work/audit.jsonl"
 cp "$here/suricata.sample.yaml" "$here/local.sample.rules" "$here/dpistack.sample.conf" "$here/alerts-list.sample.json" "$here/alerts-history.sample.json" "$here/logs.sample.txt" "$here/backups.sample.json" "$here/ips-status.sample.json" "$here/report.sample.json" "$here/devices.sample.json" "$here/ntopng.sample.conf" "$here/rules-stats.sample.json" "$here/rules-history.sample.json" "$here/rules-facets.sample.json" "$here/rules-find.sample.json" "$here/security-check.sample.json" "$work/"
 chmod +x "$work/ctl"
