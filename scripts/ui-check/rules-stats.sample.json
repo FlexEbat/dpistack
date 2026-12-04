@@ -1,0 +1,6 @@
+{"ruleset":{"present":true,"total":48213,"enabled":41876,"disabled":6337,"updated":"2026-12-02T03:10:04Z"},
+ "local":{"total":6,"enabled":5,"disabled":1},
+ "sources":[
+  {"name":"et/open","cached":true,"total":47890,"enabled":41620,"disabled":6270,"missing":0,"fetched":"2026-12-02T03:10:01Z"},
+  {"name":"oisf/trafficid","cached":true,"total":317,"enabled":251,"disabled":66,"missing":4,"fetched":"2026-12-02T03:10:02Z"},
+  {"name":"tgreen/hunting","cached":false}]}

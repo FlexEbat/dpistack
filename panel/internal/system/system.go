@@ -217,6 +217,10 @@ func (r *Reader) memory() Memory {
 	return m
 }
 
+// Interfaces reads the network interfaces and their counters alone, without
+// the rest of Read; the history of the Network screen samples this.
+func (r *Reader) Interfaces() []Iface { return r.interfaces() }
+
 func (r *Reader) interfaces() []Iface {
 	base := filepath.Join(r.Sys, "class", "net")
 	entries, err := os.ReadDir(base)

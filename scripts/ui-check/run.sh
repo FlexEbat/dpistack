@@ -30,8 +30,14 @@ case "$*" in
 *alerts*list*) cat "$(dirname "$0")/alerts-list.sample.json" ;;
 *alerts*history*) cat "$(dirname "$0")/alerts-history.sample.json" ;;
 *config-read*suricata.yaml*) cat "$(dirname "$0")/suricata.sample.yaml" ;;
+*config-read*ntopng.conf*) cat "$(dirname "$0")/ntopng.sample.conf" ;;
 *config-read*local.rules*) cat "$(dirname "$0")/local.sample.rules" ;;
 *config-read*) cat "$(dirname "$0")/dpistack.sample.conf" ;;
+*rules*stats*) cat "$(dirname "$0")/rules-stats.sample.json" ;;
+*rules*history*) cat "$(dirname "$0")/rules-history.sample.json" ;;
+*rules*facets*) cat "$(dirname "$0")/rules-facets.sample.json" ;;
+*rules*find*) cat "$(dirname "$0")/rules-find.sample.json" ;;
+*security*check*) cat "$(dirname "$0")/security-check.sample.json" ;;
 *mode*status*) echo '{"mode":"ips","method":"nfq","pending":false,"remaining_sec":0}' ;;
 *ips*status*) cat "$(dirname "$0")/ips-status.sample.json" ;;
 report*) cat "$(dirname "$0")/report.sample.json" ;;
@@ -53,13 +59,16 @@ JSON
 esac
 STUB
 cp "$here/settings.json" "$work/settings.json"
-cp "$here/eve.sample.json" "$work/eve.json"
-cp "$here/suricata.sample.yaml" "$here/local.sample.rules" "$here/dpistack.sample.conf" "$here/alerts-list.sample.json" "$here/alerts-history.sample.json" "$here/logs.sample.txt" "$here/backups.sample.json" "$here/ips-status.sample.json" "$here/report.sample.json" "$here/devices.sample.json" "$work/"
+# the sample is dated yesterday, so the history of the panel (which keeps 7
+# days and drops a flow from the future) counts it whatever day the check runs
+sed "s/2026-11-17/$(date -u -d yesterday +%F)/g" "$here/eve.sample.json" >"$work/eve.json"
+cp "$here/audit.sample.jsonl" "$work/audit.jsonl"
+cp "$here/suricata.sample.yaml" "$here/local.sample.rules" "$here/dpistack.sample.conf" "$here/alerts-list.sample.json" "$here/alerts-history.sample.json" "$here/logs.sample.txt" "$here/backups.sample.json" "$here/ips-status.sample.json" "$here/report.sample.json" "$here/devices.sample.json" "$here/ntopng.sample.conf" "$here/rules-stats.sample.json" "$here/rules-history.sample.json" "$here/rules-facets.sample.json" "$here/rules-find.sample.json" "$here/security-check.sample.json" "$work/"
 chmod +x "$work/ctl"
 
 "$work/panel" -addr "127.0.0.1:$port" -auth-file "$work/panel.auth" -users-file "$work/none.json" \
-	-audit-file "" -eve-file "$work/eve.json" -health-file "$work/health.json" -ctl "$work/ctl" -sudo=false \
-	-version 0.0.0 -update-url off >"$work/panel.log" 2>&1 &
+	-audit-file "$work/audit.jsonl" -eve-file "$work/eve.json" -health-file "$work/health.json" -ctl "$work/ctl" -sudo=false \
+	-iface-step 1s -version 0.0.0 -update-url off >"$work/panel.log" 2>&1 &
 panel_pid=$!
 sleep 2
 

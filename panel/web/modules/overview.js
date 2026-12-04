@@ -5,12 +5,17 @@ import { statCards, ifaceRows } from "./system.js";
 import { SERIES, seriesCard } from "./metrics.js";
 import { ringGauge, stackedChart } from "./charts.js";
 import { connections } from "./traffic-model.js";
-import { timeline, bucketOf, ranking, talkers } from "./overview-traffic.js";
+import { timeline, bucketOf, ranking, talkers, fromHistory } from "./overview-traffic.js";
 import { humanBytes } from "./system.js";
-import { alertsOf, since, severityCounts, stateCards, warnings } from "./overview-model.js";
+import { alertsOf, since, severityCounts, stateCards, warningItems, WATCH_LINKS } from "./overview-model.js";
 
 const ALERT_LIMIT = 200;
 const FLOW_LIMIT = 500;
+
+// The period of the traffic chart: a range of the stored history, or "flows"
+// for the newest flows the panel keeps in memory.
+const PERIODS = [["1h", "1 hour"], ["6h", "6 hours"], ["24h", "24 hours"], ["7d", "7 days"], ["flows", "Newest flows"]];
+let period = "24h";
 const SYSTEM_KEY = "dpistack.overview.system";
 const DAY_MS = 24 * 3600 * 1000;
 
@@ -148,10 +153,13 @@ const SERIES_TONES = ["c1", "c2", "c3", "c4", "c5", "c6"];
 // renderFlows draws the traffic of the newest flows by application, the
 // ranking of the applications and the busiest devices. Alerts are dots on the
 // time axis. Without flow events the three parts hide.
-export function renderFlows(flowRes, alerts, areas) {
+export function renderFlows(flowRes, alerts, areas, history = null) {
   const conns = connections(flowRes);
-  const line = timeline(conns);
+  // the stored history when it has traffic in the chosen period, else the newest flows
+  const stored = period === "flows" ? null : fromHistory(history);
+  const line = stored || timeline(conns);
   const have = !!line && line.values.some((v) => v.some((x) => x > 0));
+  if (areas.flowRange) drawPeriods(areas.flowRange, !!stored);
   areas.flowBox.hidden = !have;
   areas.appsBox.hidden = !have;
   areas.talkersBox.hidden = !have;
@@ -160,7 +168,9 @@ export function renderFlows(flowRes, alerts, areas) {
   const tones = line.names.map((n, i) => (n === "Other" ? "c6" : SERIES_TONES[i % 5]));
   const fmt = (d) => new Date(d).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   const markers = (alerts || []).map((a) => ({ index: bucketOf(line, Date.parse(a.time)), severity: a.severity })).filter((m) => m.index >= 0);
-  areas.flowNote.textContent = "Newest " + line.flows + " flows, " + fmt(line.from) + " to " + fmt(line.to) + (line.flows >= FLOW_LIMIT ? " (the most the panel keeps)" : "");
+  areas.flowNote.textContent = stored
+    ? "Counted since " + new Date(stored.since).toLocaleString([], { dateStyle: "short", timeStyle: "short" }) + ", " + stored.flows.toLocaleString("en-US") + " flows, steps of " + Math.round(stored.width / 60000) + " min"
+    : "Newest " + line.flows + " flows, " + fmt(line.from) + " to " + fmt(line.to) + (line.flows >= FLOW_LIMIT ? " (the most the panel keeps)" : "");
   areas.flowLegend.replaceChildren(
     ...line.names.map((n, i) => {
       const li = el("li");
@@ -177,7 +187,7 @@ export function renderFlows(flowRes, alerts, areas) {
     }),
   );
 
-  const apps = ranking(conns);
+  const apps = stored ? stored.totals : ranking(conns);
   const appList = el("ul", "shares");
   apps.forEach((a, i) => appList.append(shareRow(a.app, humanBytes(a.bytes) + " · " + Math.round(a.share * 100) + " %", a.share, i === 0 ? "lead" : "")));
   areas.apps.replaceChildren(appList);
@@ -190,6 +200,21 @@ export function renderFlows(flowRes, alerts, areas) {
 
 // renderTraffic draws the packet rate and the drop rate of the last hour,
 // the same cards as the Metrics screen. Without metrics the block hides.
+// drawPeriods keeps the period buttons in step with the choice; a stored
+// period with no traffic yet shows the newest flows, and says so in the note.
+function drawPeriods(box, usingHistory) {
+  if (!box.children.length) {
+    for (const [value, text] of PERIODS) {
+      const b = el("button", "", text);
+      b.type = "button";
+      b.dataset.period = value;
+      box.append(b);
+    }
+  }
+  for (const b of box.children) b.setAttribute("aria-pressed", b.dataset.period === period ? "true" : "false");
+  box.dataset.source = usingHistory ? "history" : "flows";
+}
+
 export function renderTraffic(res, areas) {
   const defs = SERIES.filter((d) => d.name === "pps" || d.name === "drops");
   const ok = res && res.series && defs.every((d) => res.series[d.name]);
@@ -226,12 +251,12 @@ export function renderGlance({ status, system, mode, eve }, areas, now = Date.no
       return card;
     }),
   );
-  const warn = status ? warnings({ status, system, health: status.health }) : [];
+  const warn = status ? warningItems({ status, system, health: status.health }) : [];
   const head = el("div", "section-head");
   head.append(el("h2", "", "Needs attention"), el("span", "muted", warn.length + (warn.length === 1 ? " item" : " items")));
   const list = el("ul", "inventory");
-  for (const w of warn) {
-    const to = warningLink(w);
+  for (const { text: w, id } of warn) {
+    const to = id ? WATCH_LINKS[id] : warningLink(w);
     const link = to ? el("a", "link", to.label) : null;
     if (link) link.href = to.href;
     list.append(row(warningTone(w), w, "", link));
@@ -321,6 +346,17 @@ export function start(api, areas, onError) {
     /* no storage */
   }
 
+  // a click on a period asks for the chart again at once, not at the next poll
+  if (areas.flowRange) {
+    areas.flowRange.onclick = (e) => {
+      const b = e.target.closest && e.target.closest("button[data-period]");
+      if (!b || b.dataset.period === period) return;
+      period = b.dataset.period;
+      if (timer !== null) clearTimeout(timer);
+      tick();
+    };
+  }
+
   async function tick() {
     timer = null;
     const ticket = seq.next();
@@ -332,16 +368,16 @@ export function start(api, areas, onError) {
       areas.error.textContent = "";
       // The other parts are extra: when one fails the rest of the screen
       // stays, and only a 401 signs the user out.
-      const extra = await Promise.allSettled([api("/api/system"), api("/api/mode"), api("/api/eve?type=alert&limit=" + ALERT_LIMIT), api("/api/metrics?range=1h"), api("/api/eve?type=flow&limit=" + FLOW_LIMIT)]);
+      const extra = await Promise.allSettled([api("/api/system"), api("/api/mode"), api("/api/eve?type=alert&limit=" + ALERT_LIMIT), api("/api/metrics?range=1h"), api("/api/eve?type=flow&limit=" + FLOW_LIMIT), period === "flows" ? Promise.resolve(null) : api("/api/traffic/history?range=" + period)]);
       if (!running || !seq.current(ticket)) return;
       const unauth = extra.find((r) => r.status === "rejected" && r.reason && r.reason.status === 401);
       if (unauth) return onError(unauth.reason);
-      const [system, mode, eve, traffic, flows] = extra.map((r) => (r.status === "fulfilled" ? r.value : null));
+      const [system, mode, eve, traffic, flows, history] = extra.map((r) => (r.status === "fulfilled" ? r.value : null));
       if (system) renderSystem(system, areas);
       else areas.hostBox.hidden = true;
       renderGlance({ status, system, mode, eve }, areas);
       renderTraffic(traffic, areas);
-      renderFlows(flows, alertsOf(eve), areas);
+      renderFlows(flows, alertsOf(eve), areas, history);
     } catch (err) {
       if (!running || !seq.current(ticket)) return;
       if (err.status === 401) return onError(err);

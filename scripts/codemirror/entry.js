@@ -62,10 +62,32 @@ const rules = StreamLanguage.define({
   languageData: { commentTokens: { line: "#" } },
 });
 
+// ntopng.conf: one command-line flag on each line, "-i=eth0", "-w=3000",
+// "--redis=127.0.0.1:6379", comments with #. The flag is the key, the part
+// after = is the value (a number, an address, or text).
+const ntopng = StreamLanguage.define({
+  token(stream) {
+    if (stream.sol() && stream.eatSpace()) return null;
+    if (stream.sol() && stream.peek() === "#") {
+      stream.skipToEnd();
+      return "comment";
+    }
+    if (stream.sol() && stream.match(/^--?[A-Za-z][A-Za-z0-9-]*/)) return "keyword";
+    if (stream.match("=")) return "operator";
+    if (stream.match(/^(\d{1,3}\.){3}\d{1,3}(:\d+)?/)) return "number";
+    if (stream.match(/^\d+\b/)) return "number";
+    if (stream.match(/^[^\s=,]+/)) return "string";
+    stream.next();
+    return null;
+  },
+  languageData: { commentTokens: { line: "#" } },
+});
+
 const LANGUAGES = {
   yaml: () => yaml(),
   rules: () => rules,
   shell: () => StreamLanguage.define(shell),
+  ntopng: () => ntopng,
   properties: () => StreamLanguage.define(properties),
   plain: () => [],
 };

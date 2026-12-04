@@ -62,3 +62,27 @@ export function talkers(conns, n = 6) {
   const top = rows.length ? rows[0].total : 0;
   return rows.map((d) => ({ ip: d.ip, bytes: d.total, flows: d.flows, share: top ? d.total / top : 0 }));
 }
+
+// fromHistory turns the answer of /api/traffic/history into the same shape
+// timeline() gives, plus the share of each application in the whole span. An
+// answer with no traffic at all gives null, and the caller falls back to the
+// newest flows.
+export function fromHistory(res) {
+  if (!res || !Array.isArray(res.apps) || !Array.isArray(res.times) || !res.times.length) return null;
+  const apps = res.apps.filter((a) => a && typeof a.name === "string" && Array.isArray(a.bytes) && a.total > 0);
+  if (!apps.length) return null;
+  const width = (res.step_sec || 300) * 1000;
+  const starts = res.times.map((t) => t * 1000);
+  const all = apps.reduce((n, a) => n + a.total, 0);
+  return {
+    names: apps.map((a) => a.name),
+    values: apps.map((a) => res.times.map((_, i) => (typeof a.bytes[i] === "number" ? a.bytes[i] : 0))),
+    starts,
+    from: starts[0],
+    to: starts[starts.length - 1] + width,
+    width,
+    flows: apps.reduce((n, a) => n + (a.flows || 0), 0),
+    since: res.since ? res.since * 1000 : 0,
+    totals: apps.map((a) => ({ app: a.name, bytes: a.total, share: all > 0 ? a.total / all : 0 })),
+  };
+}

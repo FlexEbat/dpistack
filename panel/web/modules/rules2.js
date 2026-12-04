@@ -15,10 +15,10 @@ function el(tag, className, text) {
   return node;
 }
 
-function table(heads, rows) {
+function table(heads, rows, numeric = []) {
   const t = el("table");
   const head = el("tr");
-  for (const h of heads) head.append(el("th", "", h));
+  heads.forEach((h, i) => head.append(el("th", numeric.includes(i) ? "num" : "", h)));
   t.append(head);
   for (const cells of rows) {
     const tr = el("tr");
@@ -28,7 +28,26 @@ function table(heads, rows) {
   return t;
 }
 
-const num = (n) => (n === null || n === undefined ? "n/a" : String(n));
+const num = (n) => (n === null || n === undefined ? "n/a" : Number(n).toLocaleString("en-US"));
+
+// A cell that holds a number: right aligned, so the digits line up.
+const numCell = (n) => el("td", "num", num(n));
+
+// A rule set: its name, and under it the note when it has one.
+function nameCell(r) {
+  const td = el("td");
+  td.append(el("div", "", r.name));
+  if (r.note) td.append(el("div", "muted", r.note));
+  return td;
+}
+
+// The result of an update as a badge: a failed one is red.
+const resultBadge = (r) => {
+  const td = el("td");
+  td.append(el("span", r.result.startsWith("failed") ? "badge crit" : "badge ok", r.result.startsWith("failed") ? "failed" : "updated"));
+  if (r.result.startsWith("failed")) td.append(el("span", "muted", " the previous rules were restored"));
+  return td;
+};
 
 export function start(api, els, onError) {
   let running = true;
@@ -49,7 +68,8 @@ export function start(api, els, onError) {
     els.stats.replaceChildren(
       table(
         ["Rules", "Total", "Enabled", "Disabled", "Not loaded", "Downloaded"],
-        statsRows(stats).map((r) => [r.note ? `${r.name}. ${r.note}` : r.name, num(r.total), num(r.enabled), num(r.disabled), num(r.missing), r.fetched]),
+        statsRows(stats).map((r) => [nameCell(r), numCell(r.total), numCell(r.enabled), numCell(r.disabled), numCell(r.missing), r.fetched]),
+        [1, 2, 3, 4],
       ),
       el("p", "muted", statsNote(stats)),
     );
@@ -57,7 +77,7 @@ export function start(api, els, onError) {
 
   function renderHistory(h) {
     const rows = historyRows(h).slice(0, 10);
-    els.history.replaceChildren(rows.length ? table(["Time", "Result", "Rules"], rows.map((r) => [r.time, r.result, r.detail])) : el("p", "muted", "No update has been recorded yet. The history starts with the next update."));
+    els.history.replaceChildren(rows.length ? table(["Time", "Result", "Rules"], rows.map((r) => [r.time, resultBadge(r), r.detail])) : el("p", "muted", "No update has been recorded yet. The history starts with the next update."));
   }
 
   function fillSelect(select, first, values) {

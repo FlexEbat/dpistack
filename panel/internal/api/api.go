@@ -7,7 +7,9 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"github.com/FlexEbat/dpistack/panel/internal/apphist"
 	"github.com/FlexEbat/dpistack/panel/internal/audit"
+	"github.com/FlexEbat/dpistack/panel/internal/ifhist"
 	"io/fs"
 	"log"
 	"mime"
@@ -57,10 +59,12 @@ type Config struct {
 	Ctl         *ctl.Runner
 	Eve         *eve.Reader // nil: viewing events is off (EVE_FILE=no)
 	Metrics     *metrics.Collector
-	TestsFile   string           // tests-last.json
-	EventsFile  string           // events.jsonl
-	Export      *export.Exporter // nil: GET /metrics is off (METRICS_EXPORT=no)
-	ExportToken string           // the bearer token of GET /metrics
+	AppHistory  *apphist.Recorder // the history of /api/traffic/history; nil switches it off
+	IfHist      *ifhist.Recorder  // the history of /api/system/interfaces/history; nil switches it off
+	TestsFile   string            // tests-last.json
+	EventsFile  string            // events.jsonl
+	Export      *export.Exporter  // nil: GET /metrics is off (METRICS_EXPORT=no)
+	ExportToken string            // the bearer token of GET /metrics
 	Web         fs.FS
 	Now         func() time.Time // nil means time.Now
 	// Version is the version of dpistack that started this panel ("0.25.2").
@@ -187,6 +191,8 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/backups/{name}/verify", s.need(auth.PermBackupManage, s.backupsVerify))
 	mux.HandleFunc("POST /api/backups/{name}/restore", s.need(auth.PermBackupManage, s.backupsRestore))
 	mux.HandleFunc("GET /api/system", s.need(auth.PermView, s.systemGet))
+	mux.HandleFunc("GET /api/traffic/history", s.need(auth.PermView, s.trafficHistory))
+	mux.HandleFunc("GET /api/system/interfaces/history", s.need(auth.PermView, s.ifaceHistory))
 	mux.HandleFunc("GET /api/status", s.need(auth.PermView, s.status))
 	mux.HandleFunc("GET /api/version", s.need(auth.PermView, s.versionGet))
 	mux.HandleFunc("POST /api/update", s.need(auth.PermUpdateManage, s.updateStart))

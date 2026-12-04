@@ -77,3 +77,36 @@ export function topology({ status, system, mode }) {
 export function others(status) {
   return ((status && status.components) || []).filter((c) => !CHAIN.includes(c.id) && c.state !== "absent").map(part);
 }
+
+// historyByName turns the answer of /api/system/interfaces/history into one
+// entry per interface: its received and sent rates (null where an interval
+// has no rate), the newest known value of each, and how many points there
+// are. An answer that is not a history gives an empty map.
+export function historyByName(res) {
+  const out = {};
+  for (const i of (res && Array.isArray(res.interfaces) ? res.interfaces : [])) {
+    if (!i || typeof i.name !== "string") continue;
+    const rx = Array.isArray(i.rx) ? i.rx : [];
+    const tx = Array.isArray(i.tx) ? i.tx : [];
+    const last = (a) => {
+      for (let k = a.length - 1; k >= 0; k--) if (typeof a[k] === "number") return a[k];
+      return null;
+    };
+    out[i.name] = { rx, tx, rxNow: last(rx), txNow: last(tx), points: Math.max(rx.length, tx.length) };
+  }
+  return out;
+}
+
+// rateText is a rate in bytes per second as a short text: "1.2 MB/s".
+export function rateText(v) {
+  if (typeof v !== "number" || !Number.isFinite(v) || v < 0) return "no data";
+  if (v < 1) return "0 B/s";
+  const units = ["B/s", "KB/s", "MB/s", "GB/s"];
+  let n = v;
+  let u = 0;
+  while (n >= 1000 && u < units.length - 1) {
+    n /= 1000;
+    u++;
+  }
+  return (n >= 100 || u === 0 ? Math.round(n) : n.toFixed(1)) + " " + units[u];
+}

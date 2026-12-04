@@ -7,8 +7,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/FlexEbat/dpistack/panel/internal/apphist"
 	"github.com/FlexEbat/dpistack/panel/internal/ctl"
+	"github.com/FlexEbat/dpistack/panel/internal/ifhist"
 	"github.com/FlexEbat/dpistack/panel/internal/system"
 )
 
@@ -76,5 +79,70 @@ func TestSystemIsOffWithoutAReader(t *testing.T) {
 	})
 	if w := e.as("vi", "GET", "/api/system", ""); w.Code != http.StatusNotFound {
 		t.Errorf("%d", w.Code)
+	}
+}
+
+func TestInterfaceHistoryNeedsASessionAndAnswersWithTheRecorder(t *testing.T) {
+	rec := ifhist.New(ifhist.Config{Read: func() []ifhist.Counters { return nil }})
+	e := setup(t, func(c *Config, dir string) {
+		path := filepath.Join(dir, "users.json")
+		_ = os.WriteFile(path, []byte(usersJSON(false)), 0o640)
+		c.UsersFile = path
+		c.IfHist = rec
+	})
+	if w := e.do(req{method: "GET", path: "/api/system/interfaces/history"}); w.Code != http.StatusUnauthorized {
+		t.Errorf("without a session: %d", w.Code)
+	}
+	w := e.as("vi", "GET", "/api/system/interfaces/history", "")
+	if w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	var got ifhist.Result
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.StepSec != 30 || got.Interfaces == nil || got.Times == nil {
+		t.Errorf("an empty history must be empty lists, not null: %s", w.Body)
+	}
+}
+
+func TestInterfaceHistoryIsOffWithoutARecorder(t *testing.T) {
+	e := setup(t, func(c *Config, dir string) {
+		path := filepath.Join(dir, "users.json")
+		_ = os.WriteFile(path, []byte(usersJSON(false)), 0o640)
+		c.UsersFile = path
+	})
+	if w := e.as("vi", "GET", "/api/system/interfaces/history", ""); w.Code != http.StatusNotFound {
+		t.Errorf("%d", w.Code)
+	}
+}
+
+func TestTrafficHistoryRangesAndOffSwitch(t *testing.T) {
+	rec := apphist.New(apphist.Config{})
+	rec.Add(apphist.Flow{Time: time.Now(), App: "TLS", Received: 4000, Sent: 1000})
+	e := setup(t, func(c *Config, dir string) {
+		path := filepath.Join(dir, "users.json")
+		_ = os.WriteFile(path, []byte(usersJSON(false)), 0o640)
+		c.UsersFile = path
+		c.AppHistory = rec
+	})
+	if w := e.do(req{method: "GET", path: "/api/traffic/history"}); w.Code != http.StatusUnauthorized {
+		t.Errorf("without a session: %d", w.Code)
+	}
+	w := e.as("vi", "GET", "/api/traffic/history?range=1h", "")
+	var got apphist.Result
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || len(got.Apps) != 1 || got.Apps[0].Name != "TLS" || got.Apps[0].Total != 5000 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if w := e.as("vi", "GET", "/api/traffic/history?range=99d", ""); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "7d") {
+		t.Errorf("a range that is not offered must say which are: %d %s", w.Code, w.Body)
+	}
+	off := setup(t, func(c *Config, dir string) {
+		path := filepath.Join(dir, "users.json")
+		_ = os.WriteFile(path, []byte(usersJSON(false)), 0o640)
+		c.UsersFile = path
+	})
+	if w := off.as("vi", "GET", "/api/traffic/history", ""); w.Code != http.StatusNotFound {
+		t.Errorf("without a history: %d", w.Code)
 	}
 }

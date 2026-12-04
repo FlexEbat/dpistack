@@ -146,6 +146,14 @@ textarea, .editor { width: 100%; min-height: 320px; resize: vertical; line-heigh
 .chain li { display: grid; grid-template-columns: 9px auto 1fr; gap: var(--s3); align-items: baseline; position: relative; }
 .chain .dot { background: var(--accent); align-self: center; position: relative; }
 .chain strong { font-weight: 500; }
+.login-preview { margin: 0; display: grid; gap: var(--s2); max-width: 480px; padding: var(--s4); background: var(--card); border: 1px solid var(--edge); border-radius: var(--r-lg); }
+.login-preview figcaption { display: flex; justify-content: space-between; gap: var(--s3); font-size: var(--t-sm); }
+.login-preview svg { width: 100%; height: auto; display: block; }
+.pv1 { --tone: var(--c1); } .pv2 { --tone: var(--c2); } .pv3 { --tone: var(--c3); }
+.pv1d { --tone: var(--c1); } .pv2d { --tone: var(--c2); } .pv3d { --tone: var(--c3); }
+.login-legend { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; font-size: var(--t-xs); color: var(--text-2); }
+.login-legend span { display: inline-flex; align-items: center; gap: var(--s1); }
+.login-legend .muted { margin-left: auto; }
 .login-foot { font-size: var(--t-xs); }
 .login-pane { display: grid; place-items: center; padding: var(--s6); }
 .login-box { width: 100%; max-width: 360px; display: grid; gap: var(--s4); }
@@ -155,13 +163,16 @@ textarea, .editor { width: 100%; min-height: 320px; resize: vertical; line-heigh
 .login-box button { padding: var(--s3); }
 .login-box button[type="button"] { background: transparent; border-color: transparent; color: var(--text-2); }
 .login-box button[type="button"]:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.login-box button.primary[type="button"] { background: var(--accent); border-color: transparent; color: var(--on-accent); font-weight: 600; min-height: 44px; }
+.login-box button.primary[type="button"]:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 86%, white); color: var(--on-accent); }
 .login-box input { min-height: 44px; }
 .login-box button[type="submit"] { min-height: 44px; margin-top: var(--s2); }
+#login-enrol-qr { justify-self: center; background: #fff; padding: var(--s3); border-radius: var(--r-md); }
 #login-recovery, #login-enrol-form { display: grid; gap: var(--s3); }
 @media (max-width: 880px) {
   #login { grid-template-columns: minmax(0, 1fr); }
   .login-aside { padding: var(--s5); gap: var(--s4); border-right: 0; border-bottom: 1px solid var(--edge); }
-  .login-pitch p, .chain, .login-foot { display: none; }
+  .login-pitch p, .chain, .login-foot, .login-preview { display: none; }
   .login-pitch h2 { font-size: var(--t-xl); }
   .login-pane { padding: var(--s5) var(--s4); place-items: start center; }
 }
@@ -268,6 +279,9 @@ nav .bar { display: flex; align-items: center; justify-content: space-between; p
 /* tables */
 table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--t-sm); }
 th { text-align: left; padding: var(--s2) var(--s3); color: var(--muted); font-size: var(--t-xs);  font-weight: 600; border-bottom: 1px solid var(--edge); position: sticky; top: 0; background: var(--card); }
+th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Audit: the short columns stay on one line; the table scrolls in its box */
+.audit-table td:nth-child(-n + 3), .audit-table td:nth-child(6) { white-space: nowrap; overflow-wrap: normal; }
 td { padding: var(--s3); border-bottom: 1px solid rgba(237, 237, 237, 0.04); vertical-align: top; overflow-wrap: anywhere; }
 tr:hover td { background: rgba(237, 237, 237, 0.03); }
 tr.clickable { cursor: pointer; }
@@ -559,3 +573,23 @@ tr.sev-1 .sev-text { --tone: var(--sev-1); } tr.sev-2 .sev-text { --tone: var(--
 .log-line { display: block; }
 .log-err { color: var(--red); }
 .log-warn { color: var(--amber); }
+
+/* the phone: the header scrolls away with the page instead of staying as a
+   sticky block three rows high (its pop-ups hang from the pills, so the pills
+   must not scroll) */
+@media (max-width: 640px) {
+  #overview > header { position: static; }
+  .chip { min-height: 30px; padding: 2px var(--s3); }
+}
+#audit-list { overflow-x: auto; }
+.audit-table td:nth-child(4), .audit-table td:nth-child(7) { min-width: 14rem; }
+.audit-table td:nth-child(5) { min-width: 9rem; }
+
+/* Network: the sparkline of an interface (received and sent, one scale) */
+.spark-cell { white-space: nowrap; }
+.spark { width: 160px; height: 36px; display: block; }
+.spark-line { fill: none; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.spark-line.tone-rx { stroke: var(--c1); }
+.spark-line.tone-tx { stroke: var(--c3); }
+.spark-area.tone-rx { fill: var(--c1); fill-opacity: 0.14; stroke: none; }
+.spark-now { font-size: var(--t-xs); font-variant-numeric: tabular-nums; }

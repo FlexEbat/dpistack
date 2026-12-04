@@ -1,0 +1,5 @@
+{"updates":[
+ {"time":"2026-12-02T03:10:04Z","result":"ok","parsed":true,"total":48213,"enabled":41876,"added":112,"removed":38,"modified":401},
+ {"time":"2026-12-01T03:10:03Z","result":"ok","parsed":true,"total":48139,"enabled":41811,"added":57,"removed":9,"modified":212},
+ {"time":"2026-11-30T03:10:09Z","result":"failed"},
+ {"time":"2026-11-29T03:10:02Z","result":"ok","parsed":false}]}

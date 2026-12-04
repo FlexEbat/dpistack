@@ -56,6 +56,23 @@ await page.goto(url, { waitUntil: "networkidle0" });
 await page.screenshot({ path: `${out}/login-1440.png` });
 await page.setViewport({ width: 390, height: 844 });
 await page.screenshot({ path: `${out}/login-390.png` });
+// the other steps of the sign-in (two factor, recovery code, enrolment, saved
+// codes): login.js shows them after the server asks, so here each one is shown
+// by hand to look at its layout, and the page is reloaded before signing in
+for (const [id, shot] of [["login-totp-form", "login-totp"], ["login-enrol-form", "login-enrol"], ["login-recovery", "login-recovery"]]) {
+  for (const width of [1440, 390]) {
+    await page.setViewport({ width, height: width === 390 ? 844 : 900 });
+    await page.evaluate((show) => {
+      for (const f of ["login-form", "login-totp-form", "login-enrol-form", "login-recovery"]) document.getElementById(f).hidden = f !== show;
+      if (show === "login-enrol-form") document.getElementById("login-enrol-secret").textContent = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+      if (show === "login-recovery") document.getElementById("login-recovery-list").textContent = ["a1b2-c3d4", "e5f6-a7b8", "c9d0-e1f2", "a3b4-c5d6", "e7f8-a9b0", "c1d2-e3f4", "a5b6-c7d8", "e9f0-a1b2"].join("\n");
+    }, id);
+    const box = await page.evaluate(() => { const b = document.querySelector(".login-box").getBoundingClientRect(); return { r: b.right, w: window.innerWidth, sw: document.documentElement.scrollWidth }; });
+    if (box.sw > box.w) problems.push(`sign-in step ${id} is wider than the screen at ${width} px (${box.sw} > ${box.w})`);
+    await page.screenshot({ path: `${out}/${shot}-${width}.png` });
+  }
+}
+await page.evaluate(() => { document.getElementById("login-form").hidden = false; for (const f of ["login-totp-form", "login-enrol-form", "login-recovery"]) document.getElementById(f).hidden = true; });
 await page.setViewport({ width: 1440, height: 900 });
 await page.type("#password", "correct horse");
 await page.click("#login-form button[type=submit]");
@@ -125,6 +142,45 @@ for (const [w, h] of WIDTHS) {
     }));
     if (o.sw > o.cw) problems.push(`${v} at ${w}px scrolls sideways (${o.sw} > ${o.cw})`);
     if (o.note !== 0) problems.push(`${v} at ${w}px: the note is not at the very top (${o.note})`);
+    // the tables of Audit and Rules are read with data: no cell may be squeezed
+    // to a sliver, the audit rows must show, and rule counts line up on the right
+    // Overview: the chart counts the flows from the history the panel stored,
+    // and the period buttons are there (the panel reads the sample at start)
+    if (v === "overview") {
+      await page.waitForFunction(() => document.getElementById("flow-range")?.dataset.source === "history", { timeout: 20000 }).catch(() => problems.push(`overview at ${w}px: the traffic chart does not use the stored history`));
+      const pr = await page.evaluate(() => ({ buttons: document.querySelectorAll("#flow-range button[data-period]").length, pressed: document.querySelectorAll('#flow-range button[aria-pressed="true"]').length, note: document.getElementById("flow-note")?.textContent || "" }));
+      if (pr.buttons !== 5 || pr.pressed !== 1) problems.push(`overview at ${w}px: period buttons ${pr.buttons}, pressed ${pr.pressed}`);
+      if (!/^Counted since /.test(pr.note)) problems.push(`overview at ${w}px: the note does not say since when the history counts: "${pr.note}"`);
+      if (w === 1440) {
+        await page.click('#flow-range button[data-period="flows"]');
+        await page.waitForFunction(() => document.getElementById("flow-range")?.dataset.source === "flows", { timeout: 10000 }).catch(() => problems.push("overview: the Newest flows button does not switch the chart"));
+        await page.click('#flow-range button[data-period="24h"]');
+        await page.waitForFunction(() => document.getElementById("flow-range")?.dataset.source === "history", { timeout: 10000 }).catch(() => problems.push("overview: the 24 hours button does not switch back to the history"));
+      }
+    }
+    // Network: the panel samples the interface counters (every second here), so
+    // after a few seconds at least one interface has a drawn line, not "collecting"
+    if (v === "network") {
+      await page.waitForFunction(() => document.querySelectorAll("#view-network svg.spark path.spark-line").length > 0, { timeout: 20000 }, 0).catch(() => problems.push(`network at ${w}px: no sparkline was drawn for any interface`));
+      const sp = await page.evaluate(() => [...document.querySelectorAll("#view-network svg.spark")].map((s) => ({ w: s.getBoundingClientRect().width, label: s.getAttribute("aria-label") })));
+      if (sp.some((x) => x.w < 40 || !/^Received .* sent .* now$/.test(x.label))) problems.push(`network at ${w}px: a sparkline is too narrow or has no label: ${JSON.stringify(sp.slice(0, 2))}`);
+    }
+    if (v === "audit" || v === "rules") {
+      const t = await page.evaluate((v) => {
+        const root = document.getElementById("view-" + v);
+        const cells = [...root.querySelectorAll("td")].filter((c) => c.offsetParent && c.textContent.trim());
+        return {
+          rows: root.querySelectorAll("tr").length,
+          narrow: cells.filter((c) => c.getBoundingClientRect().width < 44).map((c) => c.textContent.trim().slice(0, 20)),
+          numLeft: v === "rules" ? [...root.querySelectorAll("td.num")].filter((c) => getComputedStyle(c).textAlign !== "right").length : 0,
+          badges: root.querySelectorAll("td .badge").length,
+        };
+      }, v);
+      if (t.rows < 5) problems.push(`${v} at ${w}px: only ${t.rows} table rows, the fixture data is not shown`);
+      if (t.narrow.length) problems.push(`${v} at ${w}px: cells squeezed under 44 px: ${t.narrow.slice(0, 4).join(" | ")}`);
+      if (t.numLeft) problems.push(`rules at ${w}px: ${t.numLeft} number cells are not right aligned`);
+      if (!t.badges) problems.push(`${v} at ${w}px: no result badge`);
+    }
     if (process.env.UI_FULL) await page.evaluate(() => document.querySelectorAll(".js-reveal").forEach((e) => e.classList.add("in")));
     await page.screenshot({ path: `${out}/${v}-${w}.png`, fullPage: !!process.env.UI_FULL });
   }
@@ -135,7 +191,7 @@ for (const [w, h] of WIDTHS) {
   await page.setViewport({ width: 1440, height: 900 });
   await page.evaluate(() => document.querySelector('button[data-view="configs"]')?.click());
   await page.waitForFunction(() => document.querySelector("#cfg-cm:not([hidden])")?.shadowRoot?.querySelector(".cm-editor"), { timeout: 10000 }).catch(() => problems.push("configs: the code editor did not load"));
-  for (const [file, token, shot] of [["suricata.yaml", ".tok-propertyName", "configs-yaml"], ["local.rules", ".tok-keyword", "configs-rules"]]) {
+  for (const [file, token, shot] of [["suricata.yaml", ".tok-propertyName", "configs-yaml"], ["local.rules", ".tok-keyword", "configs-rules"], ["ntopng.conf", ".tok-keyword", "configs-ntopng"]]) {
     await page.select("#cfg-name", file);
     // the editor colours text in time slices: wait for the colour, up to 6 seconds
     await page.waitForFunction((token) => document.querySelector("#cfg-cm")?.shadowRoot?.querySelector(token), { timeout: 6000 }, token).catch(() => {});
@@ -143,6 +199,10 @@ for (const [w, h] of WIDTHS) {
     const o = await page.evaluate((token) => ({ lines: document.querySelector("#cfg-cm").shadowRoot.querySelectorAll(".cm-line").length, tokens: document.querySelector("#cfg-cm").shadowRoot.querySelectorAll(token).length, status: document.querySelector("#cfg-state")?.textContent }), token);
     if (o.lines < 3) problems.push(`configs: ${file} shows ${o.lines} lines`);
     if (!o.tokens) problems.push(`configs: ${file} has no ${token} colouring`);
+    if (file === "ntopng.conf") {
+      // the flag itself is the coloured key (not a KEY=value line of the previous file)
+      await page.waitForFunction(() => [...(document.querySelector("#cfg-cm")?.shadowRoot?.querySelectorAll(".tok-keyword") || [])].some((e) => e.textContent.startsWith("--redis")), { timeout: 6000 }).catch(() => problems.push("configs: ntopng.conf does not colour the flag --redis as a key"));
+    }
     if (o.status !== "Saved") problems.push(`configs: ${file} says "${o.status}" before any edit`);
     await page.mouse.click(700, 450); // a click makes the headless browser paint the new text
     await new Promise((r) => setTimeout(r, 400));

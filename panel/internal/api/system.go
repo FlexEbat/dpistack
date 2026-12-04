@@ -2,6 +2,9 @@ package api
 
 import (
 	"net/http"
+	"strings"
+
+	"github.com/FlexEbat/dpistack/panel/internal/apphist"
 )
 
 // systemGet handles GET /api/system: the state of the host and its
@@ -27,4 +30,37 @@ func (s *server) systemGet(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, info)
+}
+
+// ifaceHistory handles GET /api/system/interfaces/history: the byte rate of
+// each interface over the last hour, for the sparklines of the Network
+// screen. It is kept in memory, so a panel that just started answers with
+// few or no points.
+func (s *server) ifaceHistory(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.IfHist == nil {
+		writeError(w, http.StatusNotFound, "the interface history is switched off")
+		return
+	}
+	writeJSON(w, http.StatusOK, s.cfg.IfHist.Query())
+}
+
+// trafficHistory handles GET /api/traffic/history?range=24h: the bytes of each
+// application over 1h, 6h, 24h or 7d, from the flows the panel has counted.
+func (s *server) trafficHistory(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.AppHistory == nil {
+		writeError(w, http.StatusNotFound, "the traffic history is switched off: there is no eve.json to count flows from")
+		return
+	}
+	rng := r.URL.Query().Get("range")
+	if rng == "" {
+		rng = "24h"
+	}
+	// five applications and the rest as Other: the chart has five colours for
+	// applications and one grey for Other
+	res, ok := s.cfg.AppHistory.Query(rng, 5)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "range: one of "+strings.Join(apphist.Ranges(), ", "))
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }

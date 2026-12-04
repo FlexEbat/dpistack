@@ -447,3 +447,20 @@ export function radar({ axes, caption }) {
   wrap.append(box);
   return wrap;
 }
+
+// sparkline draws a small received and sent rate over time, with no axes: a
+// shape to read at a glance, next to the exact numbers. Both lines share one
+// scale, so the busier direction is the taller. The label is the text a
+// screen reader gets.
+export function sparkline({ rx, tx, label, w = 160, h = 36 }) {
+  const root = svg("svg", { viewBox: `0 0 ${w} ${h}`, class: "spark", role: "img", "aria-label": label });
+  const known = [...rx, ...tx].filter((v) => v !== null && v !== undefined && !Number.isNaN(v));
+  const max = known.length ? Math.max(...known, 1) : 1;
+  const pad = { t: 3, r: 2, b: 3, l: 2 };
+  const a = areaGeometry(rx, { w, h, pad, max });
+  const b = areaGeometry(tx, { w, h, pad, max });
+  for (const d of a.areas) root.append(svg("path", { d, class: "spark-area tone-rx" }));
+  for (const d of a.lines) root.append(svg("path", { d, class: "spark-line tone-rx" }));
+  for (const d of b.lines) root.append(svg("path", { d, class: "spark-line tone-tx" }));
+  return root;
+}

@@ -100,15 +100,38 @@ export function stateCards({ status, system, mode, alerts, now }) {
 // and disk checks are left out: the screen says those from its own data.
 const WATCH_CHECKS = ["rules.age", "suricata.eve_fresh", "redis.eve_stream", "migrate.pending", "watch.status"];
 
+// Where each watchdog warning is dealt with. null is a decision, not a gap:
+// a pending migration is run from the command line, and no screen does it, so
+// a link would point at the wrong place. A test fails for a check that is in
+// WATCH_CHECKS and not here.
+export const WATCH_LINKS = {
+  "rules.age": { href: "#rules", label: "Update rules" },
+  "suricata.eve_fresh": { href: "#logs", label: "Logs" },
+  "redis.eve_stream": { href: "#components", label: "Why?" },
+  "migrate.pending": null,
+  "watch.status": { href: "#components", label: "Components" },
+};
+
 // watchWarnings turns a warn or crit check of the watchdog into a sentence
 // from its own detail line.
 function watchWarnings(health) {
   const out = [];
+  out.ids = [];
   for (const c of (health && health.checks) || []) {
     if (!WATCH_CHECKS.includes(c.id) || (c.status !== "warn" && c.status !== "crit") || !c.detail) continue;
     out.push(c.detail.charAt(0).toUpperCase() + c.detail.slice(1) + ".");
+    out.ids.push(c.id);
   }
   return out;
+}
+
+// warningItems is warnings() with the id of the watchdog check behind a
+// sentence (null for the ones the screen builds from its own data).
+export function warningItems(args) {
+  const text = warnings(args);
+  const ids = watchWarnings(args.health).ids;
+  const first = text.length - ids.length;
+  return text.map((t, i) => ({ text: t, id: i >= first ? ids[i - first] : null }));
 }
 
 // warnings: sentences for what needs a look. Each one is a fact the screen
