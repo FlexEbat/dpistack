@@ -103,7 +103,7 @@ unit_file() {
 	[ -x "$DPISTACK_ROOT/usr/local/bin/dpistack-panel" ]
 	grep -q "^go build .* -o .* ./cmd/panel" "$MOCK_CALLS_LOG"
 	ver=$(sed -n 's/^DPISTACK_VERSION="\(.*\)"/\1/p' "$REPO_DIR/lib/common.sh")
-	grep -qx "ExecStart=$DPISTACK_ROOT/usr/local/bin/dpistack-panel -addr 127.0.0.1:9800 -access localhost -auth-file $DPISTACK_ROOT/etc/dpistack/panel.auth -users-file $DPISTACK_ROOT/etc/dpistack/users.json -health-file $DPISTACK_ROOT/var/lib/dpistack/health.json -ctl $DPISTACK_ROOT/usr/local/sbin/dpistack -metrics-file $DPISTACK_ROOT/var/lib/dpistack/metrics.json -audit-file $DPISTACK_ROOT/var/lib/dpistack/audit/audit.jsonl -backups-dir $DPISTACK_ROOT/var/lib/dpistack/archives -version $ver -tls-cert $DPISTACK_ROOT/etc/dpistack/tls/panel.crt -tls-key $DPISTACK_ROOT/etc/dpistack/tls/panel.key -eve-file $DPISTACK_ROOT/var/log/suricata/eve.json -tests-file $DPISTACK_ROOT/var/lib/dpistack/tests-last.json -events-file $DPISTACK_ROOT/var/lib/dpistack/events.jsonl -metrics-token-file $DPISTACK_ROOT/etc/dpistack/metrics.token -rules-file $DPISTACK_ROOT/var/lib/suricata/rules/suricata.rules -disk-paths $DPISTACK_ROOT/var/log/suricata,$DPISTACK_ROOT/var/lib/evebox" "$(unit_file)"
+	grep -qx "ExecStart=$DPISTACK_ROOT/usr/local/bin/dpistack-panel -addr 127.0.0.1:9800 -access localhost -auth-file $DPISTACK_ROOT/etc/dpistack/panel.auth -users-file $DPISTACK_ROOT/etc/dpistack/users.json -health-file $DPISTACK_ROOT/var/lib/dpistack/health.json -ctl $DPISTACK_ROOT/usr/local/sbin/dpistack -metrics-file $DPISTACK_ROOT/var/lib/dpistack/metrics.json -audit-file $DPISTACK_ROOT/var/lib/dpistack/audit/audit.jsonl -backups-dir $DPISTACK_ROOT/var/lib/dpistack/archives -version $ver -tls-cert $DPISTACK_ROOT/etc/dpistack/tls/panel.crt -tls-key $DPISTACK_ROOT/etc/dpistack/tls/panel.key -eve-file $DPISTACK_ROOT/var/log/suricata/eve.json -traffic-file $DPISTACK_ROOT/var/lib/dpistack/traffic/traffic.json -tests-file $DPISTACK_ROOT/var/lib/dpistack/tests-last.json -events-file $DPISTACK_ROOT/var/lib/dpistack/events.jsonl -metrics-token-file $DPISTACK_ROOT/etc/dpistack/metrics.token -rules-file $DPISTACK_ROOT/var/lib/suricata/rules/suricata.rules -disk-paths $DPISTACK_ROOT/var/log/suricata,$DPISTACK_ROOT/var/lib/evebox" "$(unit_file)"
 	grep -q "^systemctl enable --now dpistack-panel.service" "$MOCK_CALLS_LOG"
 }
 
@@ -436,6 +436,25 @@ release_binary_name() {
 	grep -q "^chown dpistack:dpistack $DPISTACK_ROOT/var/lib/dpistack/audit\$" "$MOCK_CALLS_LOG"
 	[ "$(grep -c 'cli test' "$DPISTACK_ROOT/var/lib/dpistack/audit/audit.jsonl")" -eq 1 ]
 	grep -q -- "-audit-file $DPISTACK_ROOT/var/lib/dpistack/audit/audit.jsonl" "$(unit_file)"
+}
+
+@test "the traffic directory is the panel user's, 0750, an existing history is kept, and the unit names the file" {
+	mkdir -p "$DPISTACK_ROOT/var/lib/dpistack/traffic"
+	echo '{"version":1,"buckets":{}}' >"$DPISTACK_ROOT/var/lib/dpistack/traffic/traffic.json"
+	run install_base
+	[ "$status" -eq 0 ]
+	[ "$(stat -c %a "$DPISTACK_ROOT/var/lib/dpistack/traffic")" = "750" ]
+	grep -q "^chown dpistack:dpistack $DPISTACK_ROOT/var/lib/dpistack/traffic\$" "$MOCK_CALLS_LOG"
+	grep -q '"version":1' "$DPISTACK_ROOT/var/lib/dpistack/traffic/traffic.json"
+	grep -q -- "-traffic-file $DPISTACK_ROOT/var/lib/dpistack/traffic/traffic.json" "$(unit_file)"
+	# the directory, not the state directory: the state directory stays root's
+	if grep -E "^chown .*dpistack:dpistack .*/var/lib/dpistack/?( |$)" "$MOCK_CALLS_LOG"; then false; fi
+}
+
+@test "without eve.json (EVE_FILE=no) the unit has no traffic file, there is nothing to count" {
+	run install_base --set EVE_FILE=no --set EVEBOX_DB=elasticsearch --set EVEBOX_ES_URL=http://127.0.0.1:9200
+	[ "$status" -eq 0 ]
+	! grep -q -- ' -traffic-file ' "$(unit_file)"
 }
 
 @test "LAN_CIDR list: the panel gets every network in -lan-cidr, auto inside the list is resolved" {

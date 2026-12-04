@@ -166,7 +166,8 @@ panel_args() {
 		args+=" -2fa-grace-days ${CONF[PANEL_2FA_GRACE_DAYS]}"
 	fi
 	# Without the flag the panel shows that viewing events is off.
-	[[ "${CONF[EVE_FILE]:-yes}" == "yes" ]] && args+=" -eve-file $(path_suricata_eve_json)"
+	# The traffic history counts flows from eve.json, so it has the same switch.
+	[[ "${CONF[EVE_FILE]:-yes}" == "yes" ]] && args+=" -eve-file $(path_suricata_eve_json) -traffic-file $(path_traffic_json)"
 	# The Tests and Alerts screens read these two files whatever /metrics does.
 	args+=" -tests-file $(path_tests_last_json) -events-file $(path_events_jsonl)"
 	# Without a token file /metrics does not exist (404).
@@ -423,6 +424,15 @@ step_panel_apply() {
 	run mkdir -p "$adir" || return 1
 	run chown "$PANEL_USER:$PANEL_USER" "$adir" || return 1
 	run chmod 0770 "$adir" || return 1
+
+	# The traffic history (traffic.json, 7 days by application) has a directory
+	# of its own for the same reason as the audit log: the panel saves it
+	# through a temporary file and a rename, and that needs a directory it owns.
+	local tdir
+	tdir=$(path_traffic_dir)
+	run mkdir -p "$tdir" || return 1
+	run chown "$PANEL_USER:$PANEL_USER" "$tdir" || return 1
+	run chmod 0750 "$tdir" || return 1
 
 	# The bearer token of /metrics: readable by the panel, nobody else. In a
 	# dry run only the fact is printed, never the value.

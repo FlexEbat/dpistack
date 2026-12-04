@@ -96,59 +96,64 @@ export function stateCards({ status, system, mode, alerts, now }) {
   return cards;
 }
 
-// The watchdog checks that the Overview repeats as a warning. The component
-// and disk checks are left out: the screen says those from its own data.
-const WATCH_CHECKS = ["rules.age", "suricata.eve_fresh", "redis.eve_stream", "migrate.pending", "watch.status"];
-
-// Where each watchdog warning is dealt with. null is a decision, not a gap:
-// a pending migration is run from the command line, and no screen does it, so
-// a link would point at the wrong place. A test fails for a check that is in
-// WATCH_CHECKS and not here.
-export const WATCH_LINKS = {
-  "rules.age": { href: "#rules", label: "Update rules" },
-  "suricata.eve_fresh": { href: "#logs", label: "Logs" },
-  "redis.eve_stream": { href: "#components", label: "Why?" },
-  "migrate.pending": null,
-  "watch.status": { href: "#components", label: "Components" },
+// Every kind of warning the Overview can show, with how it reads and where it
+// is dealt with. A warning is made only through item(), and item() refuses a
+// kind that is not here, so a new kind cannot appear without its tone and its
+// link (null is a decision: the way out is not on any screen). A test reads
+// this file for the kinds it uses and fails for one that has no entry.
+export const WARNING_KINDS = {
+  "component.failed": { tone: "crit", link: { href: "#components", label: "Why?" } },
+  "component.stopped": { tone: "warn", link: { href: "#components", label: "Why?" } },
+  "capture.none": { tone: "warn", link: { href: "#components", label: "Set up capture" } },
+  "capture.dropped": { tone: "warn", link: { href: "#network", label: "Interfaces" } },
+  "disk.full": { tone: "warn", link: { href: "#settings", label: "Log settings" } },
+  // the checks of the watchdog the screen repeats (the component and disk
+  // checks are left out: the screen says those from its own data). A pending
+  // migration is run from the command line, and no screen does it.
+  "watch.rules.age": { tone: "warn", link: { href: "#rules", label: "Update rules" } },
+  "watch.suricata.eve_fresh": { tone: "warn", link: { href: "#logs", label: "Logs" } },
+  "watch.redis.eve_stream": { tone: "warn", link: { href: "#components", label: "Why?" } },
+  "watch.migrate.pending": { tone: "warn", link: null },
+  "watch.watch.status": { tone: "warn", link: { href: "#components", label: "Components" } },
 };
 
-// watchWarnings turns a warn or crit check of the watchdog into a sentence
-// from its own detail line.
-function watchWarnings(health) {
-  const out = [];
-  out.ids = [];
-  for (const c of (health && health.checks) || []) {
-    if (!WATCH_CHECKS.includes(c.id) || (c.status !== "warn" && c.status !== "crit") || !c.detail) continue;
-    out.push(c.detail.charAt(0).toUpperCase() + c.detail.slice(1) + ".");
-    out.ids.push(c.id);
-  }
-  return out;
+function item(kind, text, tone) {
+  const k = WARNING_KINDS[kind];
+  if (!k) throw new Error("warning kind " + kind + " has no entry in WARNING_KINDS");
+  return { kind, text, tone: tone || k.tone, link: k.link };
 }
 
-// warningItems is warnings() with the id of the watchdog check behind a
-// sentence (null for the ones the screen builds from its own data).
-export function warningItems(args) {
-  const text = warnings(args);
-  const ids = watchWarnings(args.health).ids;
-  const first = text.length - ids.length;
-  return text.map((t, i) => ({ text: t, id: i >= first ? ids[i - first] : null }));
+// watchWarnings turns a warn or crit check of the watchdog into a warning from
+// its own detail line; a crit check reads red.
+function watchWarnings(health) {
+  const out = [];
+  for (const c of (health && health.checks) || []) {
+    if (!c.detail || (c.status !== "warn" && c.status !== "crit")) continue;
+    const kind = "watch." + c.id;
+    if (!(kind in WARNING_KINDS)) continue; // a check the screen does not repeat
+    out.push(item(kind, c.detail.charAt(0).toUpperCase() + c.detail.slice(1) + ".", c.status === "crit" ? "crit" : "warn"));
+  }
+  return out;
 }
 
 // warnings: sentences for what needs a look. Each one is a fact the screen
 // has; the order is the order of importance.
-export function warnings({ status, system, health }) {
+export function warningItems({ status, system, health }) {
   const out = [];
   for (const c of installed(status || {})) {
-    if (c.state === "failed") out.push(c.id + " has failed.");
-    else if (c.state === "inactive" && c.enabled) out.push(c.id + " is stopped but set to start on boot.");
+    if (c.state === "failed") out.push(item("component.failed", c.id + " has failed."));
+    else if (c.state === "inactive" && c.enabled) out.push(item("component.stopped", c.id + " is stopped but set to start on boot."));
   }
   const loss = captureLoss(system);
   const suricata = ((status && status.components) || []).find((c) => c.id === "suricata");
-  if (loss && !loss.interfaces && suricata && suricata.state === "active") out.push("Suricata is running but no interface is set to be captured.");
-  if (loss && loss.dropped > 0) out.push(loss.dropped + " packets were dropped on the capture interfaces since boot.");
+  if (loss && !loss.interfaces && suricata && suricata.state === "active") out.push(item("capture.none", "Suricata is running but no interface is set to be captured."));
+  if (loss && loss.dropped > 0) out.push(item("capture.dropped", loss.dropped + " packets were dropped on the capture interfaces since boot."));
   for (const d of (system && system.disks) || []) {
-    if (d.total_bytes > 0 && (d.total_bytes - d.free_bytes) / d.total_bytes >= 0.9) out.push("The disk " + d.path + " is more than 90 % full.");
+    if (d.total_bytes > 0 && (d.total_bytes - d.free_bytes) / d.total_bytes >= 0.9) out.push(item("disk.full", "The disk " + d.path + " is more than 90 % full."));
   }
   out.push(...watchWarnings(health));
   return out;
 }
+
+// warnings: the sentences of warningItems.
+export const warnings = (args) => warningItems(args).map((w) => w.text);

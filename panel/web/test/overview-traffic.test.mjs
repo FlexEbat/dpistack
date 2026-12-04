@@ -55,39 +55,12 @@ test("stackLayers stacks: each layer sits on the one below and an empty layer dr
   assert.equal(g.y(4), 0);
 });
 
-import { warningLink } from "../modules/overview.js";
-
-test("every kind of warning has a way out, an unknown one has none", () => {
-  assert.equal(warningLink("rules has failed.").href, "#components");
-  assert.equal(warningLink("watch is stopped but set to start on boot.").label, "Why?");
-  assert.equal(warningLink("Suricata is running but no interface is set to be captured.").label, "Set up capture");
-  assert.equal(warningLink("12 packets were dropped on the capture interfaces since boot.").href, "#network");
-  assert.equal(warningLink("The disk / is more than 90 % full.").href, "#settings");
-  assert.equal(warningLink("something new"), null);
-});
-
 import { whenText } from "../modules/ips.js";
 
 test("whenText reads the time of a Suricata log and leaves other text alone", () => {
   assert.match(whenText("2026-12-02T08:41:12+0000"), /^02\/12\/2026/);
   assert.equal(whenText("not a time"), "not a time");
   assert.equal(whenText(undefined), "");
-});
-
-import { WATCH_LINKS, warningItems } from "../modules/overview-model.js";
-
-test("every watchdog check the Overview repeats has an entry in WATCH_LINKS", () => {
-  for (const id of ["rules.age", "suricata.eve_fresh", "redis.eve_stream", "migrate.pending", "watch.status"]) {
-    assert.ok(id in WATCH_LINKS, id + " has no entry (a link, or null on purpose)");
-  }
-});
-
-test("a warning from the watchdog carries its check id, the others carry none", () => {
-  const health = { checks: [{ id: "rules.age", status: "warn", detail: "rules are 9.00 days old" }, { id: "migrate.pending", status: "warn", detail: "a migration is pending" }] };
-  const items = warningItems({ status: { components: [{ id: "rules", state: "failed", enabled: true }] }, health });
-  assert.deepEqual(items.map((i) => i.id), [null, "rules.age", "migrate.pending"]);
-  assert.equal(WATCH_LINKS["rules.age"].href, "#rules");
-  assert.equal(WATCH_LINKS["migrate.pending"], null);
 });
 
 import { fromHistory } from "../modules/overview-traffic.js";
@@ -113,4 +86,37 @@ test("fromHistory: nothing stored, or an answer that is not a history, gives nul
   assert.equal(fromHistory({ times: [1], apps: [] }), null);
   assert.equal(fromHistory({ times: [], apps: [{ name: "x", bytes: [], total: 5 }] }), null);
   assert.equal(fromHistory({ times: [1, 2], apps: "no" }), null);
+});
+
+import { readFileSync } from "node:fs";
+import { WARNING_KINDS, warningItems, warnings } from "../modules/overview-model.js";
+
+test("every kind of warning that the model builds has an entry, and every entry is used", () => {
+  const src = readFileSync(new URL("../modules/overview-model.js", import.meta.url), "utf8");
+  const used = new Set([...src.matchAll(/item\("([a-z._]+)"/g)].map((m) => m[1]));
+  for (const k of used) assert.ok(k in WARNING_KINDS, k + " is used and has no entry in WARNING_KINDS");
+  for (const k of Object.keys(WARNING_KINDS)) {
+    if (!k.startsWith("watch.")) assert.ok(used.has(k), k + " has an entry and nothing builds it");
+  }
+  // the watchdog kinds are built from the id of the check, so each is named in the table
+  for (const id of ["rules.age", "suricata.eve_fresh", "redis.eve_stream", "migrate.pending", "watch.status"]) {
+    assert.ok("watch." + id in WARNING_KINDS, id + " has no entry (a link, or null on purpose)");
+  }
+});
+
+test("a warning of a kind of the table gets its tone and link; a check the screen does not repeat is left out", () => {
+  const status = { components: [{ id: "rules", state: "failed", enabled: true }, { id: "watch", state: "inactive", enabled: true }, { id: "suricata", state: "active", enabled: true }] };
+  const system = { interfaces: [], disks: [{ path: "/", total_bytes: 100, free_bytes: 5 }] };
+  const health = { checks: [{ id: "rules.age", status: "warn", detail: "rules are 9.00 days old" }, { id: "migrate.pending", status: "crit", detail: "a migration is pending" }, { id: "disk.root", status: "warn", detail: "not repeated" }] };
+  const items = warningItems({ status, system, health });
+  const byKind = Object.fromEntries(items.map((i) => [i.kind, i]));
+  assert.equal(byKind["component.failed"].tone, "crit");
+  assert.equal(byKind["component.failed"].link.href, "#components");
+  assert.equal(byKind["component.stopped"].link.label, "Why?");
+  assert.equal(byKind["disk.full"].link.href, "#settings");
+  assert.equal(byKind["watch.rules.age"].link.href, "#rules");
+  assert.equal(byKind["watch.migrate.pending"].link, null);
+  assert.equal(byKind["watch.migrate.pending"].tone, "crit");
+  assert.ok(!("watch.disk.root" in byKind));
+  assert.deepEqual(warnings({ status, system, health }), items.map((i) => i.text));
 });

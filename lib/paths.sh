@@ -22,6 +22,8 @@ path_state_file() { echo "$(path_state_dir)/state"; }
 path_health_json() { echo "$(path_state_dir)/health.json"; }
 path_audit_dir() { echo "$(path_state_dir)/audit"; }
 path_audit_jsonl() { echo "$(path_audit_dir)/audit.jsonl"; }
+path_traffic_dir() { echo "$(path_state_dir)/traffic"; }
+path_traffic_json() { echo "$(path_traffic_dir)/traffic.json"; }
 path_events_jsonl() { echo "$(path_state_dir)/events.jsonl"; }
 path_alerts_state() { echo "$(path_state_dir)/alerts-state.json"; }
 path_alerts_index() { echo "$(path_state_dir)/alerts-index.json"; }
