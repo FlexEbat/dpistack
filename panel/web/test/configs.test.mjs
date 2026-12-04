@@ -77,3 +77,21 @@ test("marksFrom: finds the lines a checker names, once each, and nothing else", 
   assert.deepEqual(marksFrom("all good"), []);
   assert.equal(marksFrom(Array.from({ length: 50 }, (_, i) => "line " + (i + 1) + " bad").join("\n")).length, 20);
 });
+
+// The messages below are the formats in the source of Suricata
+// (conf-yaml-loader.c and detect-engine-loader.c, main branch, 2026-12-03).
+test("marksFrom: a YAML parse error counts from 0 in Suricata, from 1 in the editor", () => {
+  const out = "Error: conf-yaml-loader: Failed to parse configuration file at line 41: did not find expected key\n";
+  const m = marksFrom(out);
+  assert.equal(m.length, 1);
+  assert.equal(m[0].line, 42);
+  assert.equal(m[0].severity, "error");
+  assert.equal(marksFrom("<Error> - [ERRCODE: SC_ERR_CONF_YAML_ERROR(242)] - Include fields cannot be a mapping: line 7")[0].line, 8);
+});
+
+test("marksFrom: rule files and the deprecated key warning are already counted from 1", () => {
+  const rules = 'Error: detect: error parsing signature "alert http any any -> any any (msg:\"x\"; sid:1;" from file /etc/suricata/rules/local.rules at line 3';
+  assert.equal(marksFrom(rules)[0].line, 3);
+  const warn = "Warning: conf: eve-log is deprecated. Please use eve.log on line 118.";
+  assert.deepEqual(marksFrom(warn).map((x) => [x.line, x.severity]), [[118, "warning"]]);
+});

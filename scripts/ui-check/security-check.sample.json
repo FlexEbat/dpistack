@@ -1,0 +1,6 @@
+{"counts":{"ok":9,"warn":2,"crit":1,"na":1},"checks":[
+ {"id":"tls","level":"ok","title":"The panel is served over HTTPS","detail":"A self-signed certificate that expires in 341 days."},
+ {"id":"two-factor","level":"crit","title":"Accounts without a second factor","detail":"The accounts admin and ops can change the system and sign in with a password alone.","fix":"dpistack users totp-set admin, or set PANEL_2FA_REQUIRED=privileged"},
+ {"id":"tokens","level":"warn","title":"An API token never expires","detail":"The token grafana has no end date.","fix":"dpistack tokens revoke grafana and make a new one with --days 90"},
+ {"id":"updates","level":"warn","title":"The rule set is 9 days old","detail":"The last update that worked was on 2026-11-24.","fix":"dpistack rules update"},
+ {"id":"ntopng","level":"na","title":"ntopng login","detail":"ntopng is not running, so its login could not be checked."}]}

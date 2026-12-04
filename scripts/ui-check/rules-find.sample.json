@@ -1,0 +1,5 @@
+{"source_known":true,"truncated":false,"results":[
+ {"sid":2027865,"msg":"ET POLICY BitTorrent DHT ping request","class":"policy-violation","enabled":true},
+ {"sid":2008581,"msg":"ET P2P BitTorrent peer sync","class":"policy-violation","enabled":true},
+ {"sid":2024897,"msg":"ET TROJAN Observed Malicious SSL/TLS Certificate (self-signed, long subject)","class":"trojan-activity","enabled":false},
+ {"sid":2100498,"msg":"GPL ATTACK_RESPONSE id check returned root","class":"bad-unknown","enabled":true}]}

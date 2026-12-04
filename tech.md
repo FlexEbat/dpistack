@@ -3181,3 +3181,36 @@ Not in this task: Rules, IPS, History, Audit and Security still draw their empty
 | D279 | **A time is shown in the form of the reader, a text that is not a time is shown as it is.** The log keeps its own form for scripts; the screen is for a person |
 
 Not in this task: Rules, Audit and Security still draw their empty states in the fixture, Network sparklines, a stored traffic history.
+
+### 18.96 Task 80: Rules, Audit and Security with data, the sign-in steps, interface history and a stored traffic history (v0.76.0)
+
+**The gap.** Rules, Audit and Security were still drawn empty in the browser fixture; the sign-in page had a clean left half with nothing to look at and its two factor, recovery and enrolment steps had never been looked at in the layout; the Network table had no history; the Overview chart covered only the newest 500 flows; the config editor's line marks were tested on sample text and not on the messages Suricata prints; ntopng.conf got the generic shell colouring; a warning from the watchdog got no link on the Overview.
+
+**What it does.**
+
+*With data.* The fixture has rule statistics and an update history, a rule search and its categories, a security check with every level, and an audit log, so the three screens are read with content. This showed: rule counts were left aligned without separators, the note "not downloaded yet" was glued to the name of a source, a failed update looked like a good one; the audit table was squeezed to a few characters a column on a phone; the sticky header took about 250 px of a phone screen. Counts are right aligned with thousands separators, the note sits under the name, a failed update is a red badge, the audit table keeps its short columns on one line and scrolls in its box, the result of an audit entry is a badge, and the header scrolls away with the page at 640 px and below. The browser check asserts the audit and rules tables (rows shown, no cell squeezed under 44 px, numbers right aligned, a result badge).
+
+*Sign-in.* The left half has a small chart "Traffic by application", marked "Example only": the page is shown before sign in, so it holds no real data. The check shows the two factor, enrolment and recovery steps at 1440 and 390 px and fails when one is wider than the screen. The heading names the step (Sign in, Two factor sign in, Set up two factor, Save your recovery codes), the confirm button of the recovery codes is the accent button, the QR code sits on a centred white frame.
+
+*Overview links.* Warnings that come from the watchdog now carry the id of their check, and `WATCH_LINKS` says where each is dealt with (`null` is a decision: a pending migration is run from the command line and no screen does it). A test fails for a check in the watchdog list that has no entry.
+
+*Config editor.* The source of Suricata (`conf-yaml-loader.c`, `detect-engine-loader.c`) was read for the messages. The two YAML messages, "Failed to parse configuration file at line N" and "Include fields cannot be a mapping: line N", print the line libyaml counts from 0, so the mark is on line N+1; rule file errors and "... on line N" are counted from 1 and stay as they are. ntopng.conf has its own mode (flag as key, `=`, number, address, comment); the check asserts that `--redis` is coloured as a key.
+
+*Interface history.* `internal/ifhist` samples the byte counters of every interface (30 s, 120 points, in memory) and `GET /api/system/interfaces/history` gives the rates. The Network table has a "Recent rate" column with a sparkline of received and sent on one scale and the rate now. The history starts when the panel starts; an interface with fewer than two points says "collecting".
+
+*Traffic history.* `internal/apphist` adds the bytes of each flow event to a bucket of 5 minutes under the application nDPI named (else the application layer protocol, else Other), keeps 7 days, and saves to `traffic.json` next to `metrics.json` every 5 minutes and on stop. `GET /api/traffic/history?range=1h|6h|24h|7d` gives the five biggest applications and the rest as Other (7d in steps of one hour, the others in steps of 5 minutes). The Overview chart reads it, has a period choice (1 hour, 6 hours, 24 hours, 7 days, Newest flows), says since when it has counted, and the ranking next to it is taken from the same history. With no stored traffic in the period the chart shows the newest flows as before.
+
+**Tested.** `ifhist` (rates, a counter that went down, capacity, an interface seen the first time), `apphist` (choice of application, grouping, old and future flows, the bound on applications, each event once, save and load, a file that is not a history), both routes (session needed, ranges, off switch), `marksFrom` with the messages of Suricata, `historyByName`, `rateText`, `fromHistory`, `WATCH_LINKS`, the browser check at three widths with the new assertions (tables, sparkline drawn for an interface, history used by the Overview, the period buttons switching, ntopng colouring, the sign-in steps).
+
+| id | decision |
+| --- | --- |
+| D280 | **The sign-in preview is a fixed example and says so.** The page is open to anyone, so it never shows data of the host |
+| D281 | **The heading of the sign-in page follows the step that shows**, watched through the `hidden` attribute, because the steps are shown and hidden in several places |
+| D282 | **A watchdog warning is linked by the id of its check, not by its words.** A sentence can change; the id cannot, and a test names the checks with no link |
+| D283 | **A Suricata YAML error line is moved by one.** The loader prints libyaml's zero based line; the editor counts from one |
+| D284 | **The interface history is in memory, one hour.** A sparkline is a glance, not a record; the long record is the metrics history |
+| D285 | **A flow is counted in the bucket of the time it ended.** Suricata writes the event at the end of a flow; spreading its bytes over its life would invent a shape the data does not have. Totals are right, one long flow shows as a step |
+| D286 | **The traffic history file is next to `metrics.json`, found from it,** so the installer and the unit need no new option; `-traffic-file` sets it by hand |
+| D287 | **The server gives five applications and Other**, the number of colours the chart has for applications; a sixth would repeat a colour |
+
+Not in this task: a history of the interface counters that survives a restart of the panel (D284), and a share of traffic by device in the stored history (the history keeps the application only).

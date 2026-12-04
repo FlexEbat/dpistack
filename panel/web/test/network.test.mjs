@@ -120,3 +120,27 @@ test("the page has the screen, its menu entry in Monitoring and the route", () =
   assert.match(monitoring, /data-view="network"/);
   assert.match(here("app.js"), /"overview", "network"/);
 });
+
+import { historyByName, rateText } from "../modules/network-model.js";
+
+test("historyByName: the newest known rate, gaps kept, a bad answer gives nothing", () => {
+  const h = historyByName({ step_sec: 30, times: [1, 2, 3], interfaces: [{ name: "eth0", rx: [10, 20, null], tx: [1, null, null] }, { name: 5 }, null] });
+  assert.deepEqual(Object.keys(h), ["eth0"]);
+  assert.equal(h.eth0.rxNow, 20);
+  assert.equal(h.eth0.txNow, 1);
+  assert.equal(h.eth0.points, 3);
+  assert.deepEqual(historyByName(null), {});
+  assert.deepEqual(historyByName({ interfaces: "nope" }), {});
+});
+
+test("rateText: units step at 1000, small and odd values stay readable", () => {
+  assert.equal(rateText(0), "0 B/s");
+  assert.equal(rateText(0.4), "0 B/s");
+  assert.equal(rateText(950), "950 B/s");
+  assert.equal(rateText(1500), "1.5 KB/s");
+  assert.equal(rateText(250000), "250 KB/s");
+  assert.equal(rateText(12_500_000), "12.5 MB/s");
+  assert.equal(rateText(null), "no data");
+  assert.equal(rateText(-3), "no data");
+  assert.equal(rateText(NaN), "no data");
+});

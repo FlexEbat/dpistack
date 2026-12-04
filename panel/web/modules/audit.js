@@ -39,6 +39,17 @@ export function describe(action, target) {
   return action ?? "";
 }
 
+// The result as a badge: ok green, denied amber, error red; the word is always
+// there, so colour is never the only sign.
+function resultCell(result) {
+  const td = document.createElement("td");
+  const b = document.createElement("span");
+  b.className = "badge " + (result === "ok" ? "ok" : result === "denied" ? "warn" : result === "error" ? "crit" : "na");
+  b.textContent = result ?? "";
+  td.append(b);
+  return td;
+}
+
 function cell(text, className) {
   const td = document.createElement("td");
   if (className) td.className = className;
@@ -83,6 +94,7 @@ export function start(api, els, onError) {
       return;
     }
     const t = document.createElement("table");
+    t.className = "audit-table";
     const head = document.createElement("tr");
     for (const h of ["Time", "User", "Address", "Action", "Target", "Result", "Detail"]) {
       const th = document.createElement("th");
@@ -98,7 +110,7 @@ export function start(api, els, onError) {
         cell(e.ip),
         cell(describe(e.action, e.target)),
         cell(e.target, "muted"),
-        cell(e.result, "result-" + e.result),
+        resultCell(e.result),
         cell(e.detail),
       );
       t.append(tr);

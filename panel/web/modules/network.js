@@ -3,7 +3,8 @@
 // interface stays on Components, where it is confirmed and applied. Every
 // source is extra; one that fails is left out and only a 401 signs the user out.
 
-import { topology, others } from "./network-model.js";
+import { topology, others, historyByName, rateText } from "./network-model.js";
+import { sparkline } from "./charts.js";
 import { ifaceRows } from "./system.js";
 
 const POLL_MS = 10000;
@@ -69,7 +70,21 @@ function bytesCell(text, value, max) {
   return td;
 }
 
-function renderIfaces(system, area) {
+// historyCell: the shape of the last hour and the rate now. An interface with
+// fewer than two points has no shape yet (the history starts when the panel
+// does), and says so instead of drawing an empty box.
+function historyCell(h) {
+  const td = el("td", "spark-cell");
+  if (!h || h.points < 2) {
+    td.append(el("span", "muted", "collecting"));
+    return td;
+  }
+  const label = `Received ${rateText(h.rxNow)}, sent ${rateText(h.txNow)} now`;
+  td.append(sparkline({ rx: h.rx, tx: h.tx, label }), el("span", "muted spark-now", `↓ ${rateText(h.rxNow)} ↑ ${rateText(h.txNow)}`));
+  return td;
+}
+
+function renderIfaces(system, area, history) {
   const rows = system ? ifaceRows(system) : [];
   if (!rows.length) {
     area.replaceChildren(el("p", "muted empty", "No interfaces reported."));
@@ -77,7 +92,7 @@ function renderIfaces(system, area) {
   }
   const t = el("table");
   const head = el("tr");
-  for (const h of ["Interface", "State", "Speed", "Received", "Sent", "Dropped", "Errors", ""]) head.append(el("th", "", h));
+  for (const h of ["Interface", "State", "Speed", "Received", "Sent", "Dropped", "Errors", "Recent rate", ""]) head.append(el("th", "", h));
   t.append(head);
   const maxRx = Math.max(0, ...rows.map((r) => r.rxBytes));
   const maxTx = Math.max(0, ...rows.map((r) => r.txBytes));
@@ -86,16 +101,16 @@ function renderIfaces(system, area) {
     const state = el("td");
     state.append(el("i", "dot tone-" + (r.state === "up" ? "ok" : r.state === "down" ? "na" : "warn")), " ", r.state);
     const count = (n) => el("td", n > 0 ? "state-text tone-crit" : "", String(n));
-    tr.append(el("td", "", r.name + (r.virtual ? " (virtual)" : "")), state, el("td", "", r.speed || "not reported"), bytesCell(r.rx, r.rxBytes, maxRx), bytesCell(r.tx, r.txBytes, maxTx), count(r.lost), count(r.errors), el("td", "", r.capture));
+    tr.append(el("td", "", r.name + (r.virtual ? " (virtual)" : "")), state, el("td", "", r.speed || "not reported"), bytesCell(r.rx, r.rxBytes, maxRx), bytesCell(r.tx, r.txBytes, maxTx), count(r.lost), count(r.errors), historyCell(history[r.name]), el("td", "", r.capture));
     t.append(tr);
   }
   area.replaceChildren(t);
 }
 
-export function render({ status, system, mode }, areas) {
+export function render({ status, system, mode, history = {} }, areas) {
   renderTopology(topology({ status, system, mode }), areas.topology);
   renderOthers(others(status), areas.others);
-  renderIfaces(system, areas.ifaces);
+  renderIfaces(system, areas.ifaces, history);
 }
 
 export function start(api, areas, onError) {
@@ -106,15 +121,15 @@ export function start(api, areas, onError) {
   async function once() {
     if (busy) return;
     busy = true;
-    const [status, system, mode] = await Promise.allSettled([api("/api/status"), api("/api/system"), api("/api/mode")]);
+    const [status, system, mode, history] = await Promise.allSettled([api("/api/status"), api("/api/system"), api("/api/mode"), api("/api/system/interfaces/history")]);
     busy = false;
     if (!running) return;
-    for (const r of [status, system, mode]) {
+    for (const r of [status, system, mode, history]) {
       if (r.status === "rejected" && r.reason && r.reason.status === 401) return onError(r.reason);
     }
     const ok = (r) => (r.status === "fulfilled" ? r.value : null);
     areas.error.textContent = status.status === "rejected" && system.status === "rejected" ? "The panel could not read the host state." : "";
-    render({ status: ok(status), system: ok(system), mode: ok(mode) }, areas);
+    render({ status: ok(status), system: ok(system), mode: ok(mode), history: historyByName(ok(history)) }, areas);
   }
 
   once();

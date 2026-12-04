@@ -28,11 +28,20 @@
         <li><i class="dot tone-a"></i><strong>EveBox and ntopng</strong><span class="muted">events and per host history</span></li>
       </ol>
     </div>
+      <figure class="login-preview" aria-label="Example of the traffic chart">
+        <figcaption><strong>Traffic by application</strong><span class="muted">Example only</span></figcaption>
+        <svg viewBox="0 0 480 110" role="img" aria-label="Stacked chart of three applications over time, an example">
+          <path class="layer pv3" d="M0 110 L0 78 L60 74 L120 80 L180 62 L240 58 L300 66 L360 48 L420 52 L480 44 L480 110 Z"/>
+          <path class="layer pv2" d="M0 78 L0 58 L60 52 L120 60 L180 40 L240 38 L300 46 L360 30 L420 34 L480 26 L480 44 L420 52 L360 48 L300 66 L240 58 L180 62 L120 80 L60 74 Z"/>
+          <path class="layer pv1" d="M0 58 L0 40 L60 30 L120 38 L180 18 L240 16 L300 24 L360 8 L420 12 L480 4 L480 26 L420 34 L360 30 L300 46 L240 38 L180 40 L120 60 L60 52 Z"/>
+        </svg>
+        <p class="login-legend"><span><i class="dot pv1d"></i>TLS</span><span><i class="dot pv2d"></i>QUIC</span><span><i class="dot pv3d"></i>DNS</span><span class="muted">the real chart is on the Overview</span></p>
+      </figure>
     <p class="muted login-foot">Free software under the GNU General Public License v3.0</p>
   </aside>
   <div class="login-pane">
     <div class="login-box">
-      <h1>Sign in</h1>
+      <h1 id="login-title">Sign in</h1>
       <p class="devnote" role="note">Under development: dpistack is still being developed. Settings, commands and screens can change between releases.</p>
     <form id="login-form">
       <label for="username">User name</label>
@@ -65,7 +74,7 @@
       <p class="muted">Two factor sign in is on. Save these recovery codes now: each works once, and they are not shown again.</p>
       <pre id="login-recovery-list"></pre>
       <button id="login-recovery-copy" type="button">Copy</button>
-      <button id="login-recovery-done" type="button">I have saved them</button>
+      <button id="login-recovery-done" class="primary" type="button">I have saved them</button>
     </section>
     </div>
   </div>
@@ -147,6 +156,7 @@
     <div class="grid split">
       <section id="flow-box" class="card panel" hidden>
         <div class="section-head"><h2>Traffic by application</h2><span id="flow-note" class="muted"></span></div>
+        <div id="flow-range" class="toolbar" role="group" aria-label="Period of the traffic chart"></div>
         <ul id="flow-legend" class="legend-row"></ul>
         <div id="flow-chart"></div>
       </section>

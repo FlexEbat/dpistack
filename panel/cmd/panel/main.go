@@ -20,10 +20,12 @@ import (
 	"time"
 
 	"github.com/FlexEbat/dpistack/panel/internal/api"
+	"github.com/FlexEbat/dpistack/panel/internal/apphist"
 	"github.com/FlexEbat/dpistack/panel/internal/auth"
 	"github.com/FlexEbat/dpistack/panel/internal/ctl"
 	"github.com/FlexEbat/dpistack/panel/internal/eve"
 	"github.com/FlexEbat/dpistack/panel/internal/export"
+	"github.com/FlexEbat/dpistack/panel/internal/ifhist"
 	"github.com/FlexEbat/dpistack/panel/internal/metrics"
 	"github.com/FlexEbat/dpistack/panel/internal/system"
 	"github.com/FlexEbat/dpistack/panel/internal/tlsutil"
@@ -59,6 +61,8 @@ func run(args []string) error {
 	version := fs.String("version", "", "the dpistack version shown in the corner of the panel")
 	updateURL := fs.String("update-url", "", "the latest-release document to check for an update (default: the project's GitHub release); \"off\" switches the check off")
 	eveFile := fs.String("eve-file", "", "eve.json to show on the Events screen; empty turns the viewer off (EVE_FILE=no)")
+	ifaceStep := fs.Duration("iface-step", ifhist.Step, "time between two readings of the interface counters for the Network sparklines")
+	trafficFile := fs.String("traffic-file", "", "traffic.json: the traffic by application over 7 days; empty means next to metrics.json, or in memory when there is no metrics file")
 	metricsFile := fs.String("metrics-file", "", "metrics.json: the graph history is restored from it and saved to it; empty keeps it in memory only")
 	tokenFile := fs.String("metrics-token-file", "", "file with the bearer token of GET /metrics; empty switches /metrics off (METRICS_EXPORT=no)")
 	testsFile := fs.String("tests-file", "", "tests-last.json: the Tests screen and the test metrics")
@@ -113,7 +117,25 @@ func run(args []string) error {
 		inputs.EveSize = metrics.FileSize(*eveFile)
 		inputs.DiskFree = metrics.DiskFree(*eveFile)
 	}
+	sysReader := system.NewReader([]string{"/", "/var/lib/dpistack", "/var/log"})
+	ifRecorder := ifhist.New(ifhist.Config{Step: *ifaceStep, Read: func() []ifhist.Counters {
+		var out []ifhist.Counters
+		for _, i := range sysReader.Interfaces() {
+			out = append(out, ifhist.Counters{Name: i.Name, Rx: i.RxBytes, Tx: i.TxBytes})
+		}
+		return out
+	}})
 	collector := metrics.New(metrics.Config{Inputs: inputs, File: *metricsFile, Logf: log.Printf})
+
+	// The history by application: next to metrics.json unless a path is given,
+	// so the installer and the unit need no new option for it.
+	if *trafficFile == "" && *metricsFile != "" {
+		*trafficFile = filepath.Join(filepath.Dir(*metricsFile), "traffic.json")
+	}
+	var appHistory *apphist.Recorder
+	if events != nil {
+		appHistory = apphist.New(apphist.Config{File: *trafficFile, Logf: log.Printf})
+	}
 
 	// The token comes from a file, never from a flag: flags show in ps and in
 	// the unit. A file that was asked for and cannot be used stops the panel,
@@ -156,7 +178,9 @@ func run(args []string) error {
 		UsersFile:    *usersFile,
 		TokensFile:   filepath.Join(filepath.Dir(*usersFile), "api-tokens.json"),
 		BackupsDir:   *backupsDir,
-		System:       system.NewReader([]string{"/", "/var/lib/dpistack", "/var/log"}),
+		System:       sysReader,
+		IfHist:       ifRecorder,
+		AppHistory:   appHistory,
 		Audit:        auditLog(*auditFile),
 		HealthFile:   *healthFile,
 		Ctl:          &ctl.Runner{Path: *ctlPath, Sudo: *useSudo, Prefix: splitPrefix(*ctlPrefix)},
@@ -197,6 +221,10 @@ func run(args []string) error {
 		collector.Run(ctx)
 		close(sampled)
 	}()
+	go ifRecorder.Run(ctx)
+	if appHistory != nil {
+		go trackTraffic(ctx, events, appHistory)
+	}
 	done := make(chan error, 1)
 	go func() {
 		if reloader != nil {
@@ -260,4 +288,36 @@ func (p *policyFlag) Set(v string) error {
 		return fmt.Errorf("want yes, privileged or no, not %q", v)
 	}
 	return nil
+}
+
+// trackTraffic adds the flows that ended since its last look to the history by
+// application every 30 seconds, and saves the history every 5 minutes and when
+// the panel stops.
+func trackTraffic(ctx context.Context, events *eve.Reader, h *apphist.Recorder) {
+	look := time.NewTicker(30 * time.Second)
+	save := time.NewTicker(5 * time.Minute)
+	defer look.Stop()
+	defer save.Stop()
+	once := func() {
+		if err := events.Poll(); err != nil {
+			return
+		}
+		h.Ingest(events.After(h.LastID(), "flow"))
+	}
+	once()
+	for {
+		select {
+		case <-ctx.Done():
+			if err := h.Save(); err != nil {
+				log.Printf("traffic history: not saved: %v", err)
+			}
+			return
+		case <-look.C:
+			once()
+		case <-save.C:
+			if err := h.Save(); err != nil {
+				log.Printf("traffic history: not saved: %v", err)
+			}
+		}
+	}
 }

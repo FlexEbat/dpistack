@@ -73,3 +73,44 @@ test("whenText reads the time of a Suricata log and leaves other text alone", ()
   assert.equal(whenText("not a time"), "not a time");
   assert.equal(whenText(undefined), "");
 });
+
+import { WATCH_LINKS, warningItems } from "../modules/overview-model.js";
+
+test("every watchdog check the Overview repeats has an entry in WATCH_LINKS", () => {
+  for (const id of ["rules.age", "suricata.eve_fresh", "redis.eve_stream", "migrate.pending", "watch.status"]) {
+    assert.ok(id in WATCH_LINKS, id + " has no entry (a link, or null on purpose)");
+  }
+});
+
+test("a warning from the watchdog carries its check id, the others carry none", () => {
+  const health = { checks: [{ id: "rules.age", status: "warn", detail: "rules are 9.00 days old" }, { id: "migrate.pending", status: "warn", detail: "a migration is pending" }] };
+  const items = warningItems({ status: { components: [{ id: "rules", state: "failed", enabled: true }] }, health });
+  assert.deepEqual(items.map((i) => i.id), [null, "rules.age", "migrate.pending"]);
+  assert.equal(WATCH_LINKS["rules.age"].href, "#rules");
+  assert.equal(WATCH_LINKS["migrate.pending"], null);
+});
+
+import { fromHistory } from "../modules/overview-traffic.js";
+
+test("fromHistory: the stored answer gets the shape of timeline, with the share of each application", () => {
+  const res = { range: "1h", step_sec: 300, since: 1000, times: [1000, 1300, 1600], apps: [
+    { name: "TLS", bytes: [100, 0, 300], total: 400, flows: 5 },
+    { name: "DNS", bytes: [0, 50, 50], total: 100, flows: 20 },
+    { name: "Idle", bytes: [0, 0, 0], total: 0, flows: 0 },
+  ] };
+  const line = fromHistory(res);
+  assert.deepEqual(line.names, ["TLS", "DNS"]);
+  assert.deepEqual(line.values[0], [100, 0, 300]);
+  assert.equal(line.width, 300000);
+  assert.equal(line.from, 1000 * 1000);
+  assert.equal(line.to, 1600 * 1000 + 300000);
+  assert.equal(line.flows, 25);
+  assert.deepEqual(line.totals.map((t) => [t.app, Math.round(t.share * 100)]), [["TLS", 80], ["DNS", 20]]);
+});
+
+test("fromHistory: nothing stored, or an answer that is not a history, gives null", () => {
+  assert.equal(fromHistory(null), null);
+  assert.equal(fromHistory({ times: [1], apps: [] }), null);
+  assert.equal(fromHistory({ times: [], apps: [{ name: "x", bytes: [], total: 5 }] }), null);
+  assert.equal(fromHistory({ times: [1, 2], apps: "no" }), null);
+});

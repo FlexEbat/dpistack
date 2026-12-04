@@ -55,6 +55,29 @@ async function api(path, options = {}) {
   return body;
 }
 
+
+// The heading of the sign-in page names the step that is showing: the form,
+// the second factor, its set up, or the recovery codes. The steps are shown
+// and hidden in several places, so the heading follows the `hidden` attribute.
+const LOGIN_STEPS = [
+  ["login-form", "Sign in"],
+  ["login-totp-form", "Two factor sign in"],
+  ["login-enrol-form", "Set up two factor"],
+  ["login-recovery", "Save your recovery codes"],
+];
+function followLoginSteps() {
+  const title = $("login-title");
+  if (!title) return;
+  const update = () => {
+    const shown = LOGIN_STEPS.find(([id]) => !$(id).hidden);
+    if (shown) title.textContent = shown[1];
+  };
+  const watch = new MutationObserver(update);
+  for (const [id] of LOGIN_STEPS) watch.observe($(id), { attributes: true, attributeFilter: ["hidden"] });
+  update();
+}
+followLoginSteps();
+
 function show(id) {
   $("login").hidden = id !== "login";
   $("overview").hidden = id !== "overview";
@@ -70,7 +93,7 @@ const SCREENS = {
   overview: () =>
     startOverview(
       api,
-      { overall: $("overall"), components: $("components"), checks: $("checks"), error: $("overview-error"), hostBox: $("host-box"), host: $("host"), ifaces: $("host-ifaces"), glanceBox: $("glance-box"), cards: $("glance-cards"), warnings: $("glance-warnings"), alertsBox: $("alerts-box"), severity: $("alerts-severity"), recent: $("alerts-recent"), trafficBox: $("traffic-box"), traffic: $("traffic"), flowBox: $("flow-box"), flowNote: $("flow-note"), flowLegend: $("flow-legend"), flowChart: $("flow-chart"), appsBox: $("apps-box"), apps: $("apps-list"), talkersBox: $("talkers-box"), talkers: $("talkers-list"), systemToggle: $("system-toggle"), systemBox: $("system-box") },
+      { overall: $("overall"), components: $("components"), checks: $("checks"), error: $("overview-error"), hostBox: $("host-box"), host: $("host"), ifaces: $("host-ifaces"), glanceBox: $("glance-box"), cards: $("glance-cards"), warnings: $("glance-warnings"), alertsBox: $("alerts-box"), severity: $("alerts-severity"), recent: $("alerts-recent"), trafficBox: $("traffic-box"), traffic: $("traffic"), flowBox: $("flow-box"), flowNote: $("flow-note"), flowRange: $("flow-range"), flowLegend: $("flow-legend"), flowChart: $("flow-chart"), appsBox: $("apps-box"), apps: $("apps-list"), talkersBox: $("talkers-box"), talkers: $("talkers-list"), systemToggle: $("system-toggle"), systemBox: $("system-box") },
       showLogin,
     ),
   components: () => {

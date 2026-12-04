@@ -98,7 +98,7 @@ const FILES = {
   "modify.conf": ["shell", "Rules to rewrite before they are loaded"],
   "drop.conf": ["shell", "Rules that block traffic in IPS mode"],
   "threshold.config": ["shell", "Limits on how often a rule may alert"],
-  "ntopng.conf": ["shell", "Options of ntopng"],
+  "ntopng.conf": ["ntopng", "Options of ntopng"],
   "evebox.yaml": ["yaml", "Settings of EveBox"],
 };
 
@@ -111,13 +111,19 @@ export function fileInfo(name) {
 // marksFrom finds the lines a checker complained about. Checkers name a line
 // as "line 12", "file:12:" or "at line 12"; anything else gives no mark, and
 // the whole output is still shown. At most 20 marks, one for each line.
+// Two YAML messages of Suricata print the line libyaml counts from 0 (its
+// source, conf-yaml-loader.c, prints parser->problem_mark.line as it is), so
+// the editor, which counts from 1, adds one to them. The other messages are
+// already counted from 1: the rule files (detect-engine-loader.c counts
+// lineno++ before it reports) and "... on line N" about a deprecated key.
+const ZERO_BASED = /Failed to parse configuration file at line|Include fields cannot be a mapping/;
 export function marksFrom(output) {
   const marks = [];
   const seen = new Set();
   for (const raw of String(output || "").split("\n")) {
     const m = raw.match(/\bline[ :]+(\d{1,6})\b/i) || raw.match(/^[^\s:]+:(\d{1,6})(?::\d+)?:/) || raw.match(/\bat line (\d{1,6})\b/i);
     if (!m) continue;
-    const line = Number(m[1]);
+    const line = Number(m[1]) + (ZERO_BASED.test(raw) ? 1 : 0);
     if (!line || seen.has(line)) continue;
     seen.add(line);
     const message = raw.replace(/^\s*<[A-Za-z]+>\s*-\s*/, "").replace(/\[ERRCODE:[^\]]*\]\s*-?\s*/, "").trim();
