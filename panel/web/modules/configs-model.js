@@ -117,10 +117,19 @@ export function fileInfo(name) {
 // already counted from 1: the rule files (detect-engine-loader.c counts
 // lineno++ before it reports) and "... on line N" about a deprecated key.
 const ZERO_BASED = /Failed to parse configuration file at line|Include fields cannot be a mapping/;
-export function marksFrom(output) {
+// A message that names a file ("from file /etc/suricata/rules/local.rules at
+// line 3", "suricata.yaml:12:") is about that file. With the name of the file
+// in the editor, a message about another file gives no mark, so a rule error
+// is not drawn on the same line number of suricata.yaml. A message that names
+// no file is about the file being checked.
+const FILE_IN_MESSAGE = /\bfrom file (\S+) at line\b|^([^\s:]+\.[A-Za-z]+):\d{1,6}(?::\d+)?:/;
+const baseName = (p) => String(p).split("/").pop();
+export function marksFrom(output, name) {
   const marks = [];
   const seen = new Set();
   for (const raw of String(output || "").split("\n")) {
+    const f = raw.match(FILE_IN_MESSAGE);
+    if (name && f && baseName(f[1] || f[2]) !== baseName(name)) continue;
     const m = raw.match(/\bline[ :]+(\d{1,6})\b/i) || raw.match(/^[^\s:]+:(\d{1,6})(?::\d+)?:/) || raw.match(/\bat line (\d{1,6})\b/i);
     if (!m) continue;
     const line = Number(m[1]) + (ZERO_BASED.test(raw) ? 1 : 0);

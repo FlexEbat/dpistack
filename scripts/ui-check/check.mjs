@@ -151,6 +151,14 @@ for (const [w, h] of WIDTHS) {
       const pr = await page.evaluate(() => ({ buttons: document.querySelectorAll("#flow-range button[data-period]").length, pressed: document.querySelectorAll('#flow-range button[aria-pressed="true"]').length, note: document.getElementById("flow-note")?.textContent || "" }));
       if (pr.buttons !== 5 || pr.pressed !== 1) problems.push(`overview at ${w}px: period buttons ${pr.buttons}, pressed ${pr.pressed}`);
       if (!/^Counted since /.test(pr.note)) problems.push(`overview at ${w}px: the note does not say since when the history counts: "${pr.note}"`);
+      // every warning of the fixture has a way out: its row has a link
+      const wr = await page.evaluate(() => {
+        const box = [...document.querySelectorAll("#view-overview section, #view-overview div")].find((n) => n.querySelector(":scope > .section-head h2")?.textContent === "Needs attention");
+        const rows = box ? [...box.querySelectorAll("li")] : [];
+        return { rows: rows.length, unlinked: rows.filter((r) => !r.querySelector("a.link")).map((r) => r.textContent.trim().slice(0, 40)) };
+      });
+      if (wr.rows < 3) problems.push(`overview at ${w}px: only ${wr.rows} warnings, the fixture has more`);
+      if (wr.unlinked.length) problems.push(`overview at ${w}px: warnings with no link: ${wr.unlinked.join(" | ")}`);
       if (w === 1440) {
         await page.click('#flow-range button[data-period="flows"]');
         await page.waitForFunction(() => document.getElementById("flow-range")?.dataset.source === "flows", { timeout: 10000 }).catch(() => problems.push("overview: the Newest flows button does not switch the chart"));

@@ -67,7 +67,7 @@ export function start(api, els, onError) {
   function report(ok, text, output) {
     els.result.className = ok ? "result" : "result error";
     els.result.textContent = [text, output].filter(Boolean).join("\n");
-    showMarks(ok ? [] : marksFrom(output));
+    showMarks(ok ? [] : marksFrom(output, els.name.value));
   }
 
   function setBusy(on) {

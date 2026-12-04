@@ -7,7 +7,7 @@ import { ringGauge, stackedChart } from "./charts.js";
 import { connections } from "./traffic-model.js";
 import { timeline, bucketOf, ranking, talkers, fromHistory } from "./overview-traffic.js";
 import { humanBytes } from "./system.js";
-import { alertsOf, since, severityCounts, stateCards, warningItems, WATCH_LINKS } from "./overview-model.js";
+import { alertsOf, since, severityCounts, stateCards, warningItems } from "./overview-model.js";
 
 const ALERT_LIMIT = 200;
 const FLOW_LIMIT = 500;
@@ -222,18 +222,6 @@ export function renderTraffic(res, areas) {
   if (ok) areas.traffic.replaceChildren(...defs.map((d) => seriesCard(d, res.series[d.name], res)));
 }
 
-// warningLink says where a warning is dealt with, so the way out is one click.
-export function warningLink(text) {
-  if (/has failed|is stopped but set to start/.test(text)) return { href: "#components", label: "Why?" };
-  if (/no interface is set/.test(text)) return { href: "#components", label: "Set up capture" };
-  if (/dropped/.test(text)) return { href: "#network", label: "Interfaces" };
-  if (/disk/i.test(text)) return { href: "#settings", label: "Log settings" };
-  return null;
-}
-
-// warningTone: a fault reads red, anything else amber.
-const warningTone = (text) => (/has failed/.test(text) ? "crit" : "warn");
-
 // renderGlance fills the number cards, the "needs attention" list, the
 // severity split and the latest alerts. A source that did not answer is null
 // and its part is left out; the whole block hides when nothing is left.
@@ -255,11 +243,10 @@ export function renderGlance({ status, system, mode, eve }, areas, now = Date.no
   const head = el("div", "section-head");
   head.append(el("h2", "", "Needs attention"), el("span", "muted", warn.length + (warn.length === 1 ? " item" : " items")));
   const list = el("ul", "inventory");
-  for (const { text: w, id } of warn) {
-    const to = id ? WATCH_LINKS[id] : warningLink(w);
+  for (const { text: w, tone, link: to } of warn) {
     const link = to ? el("a", "link", to.label) : null;
     if (link) link.href = to.href;
-    list.append(row(warningTone(w), w, "", link));
+    list.append(row(tone, w, "", link));
   }
   areas.warnings.replaceChildren(head, list);
   areas.warnings.hidden = !warn.length;

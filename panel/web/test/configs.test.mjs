@@ -95,3 +95,28 @@ test("marksFrom: rule files and the deprecated key warning are already counted f
   const warn = "Warning: conf: eve-log is deprecated. Please use eve.log on line 118.";
   assert.deepEqual(marksFrom(warn).map((x) => [x.line, x.severity]), [[118, "warning"]]);
 });
+
+// Captured from Suricata 7.0.3 (Ubuntu 24.04) on 2026-12-04 with
+// `suricata -T -c <file> -S <rules>`, not written by hand: a broken line 40 in
+// the YAML file, and a signature without a sid on line 3 of local.rules.
+const REAL_YAML_FAILURE = "Error: conf-yaml-loader: Failed to parse configuration file at line 39: did not find expected key\n\n";
+const REAL_RULES_FAILURE = [
+  "i: suricata: This is Suricata version 7.0.3 RELEASE running in SYSTEM mode",
+  'E: detect-parse: Signature missing required value "sid".',
+  'E: detect: error parsing signature "alert tcp any any -> any any (msg:\\"broken\\" sid:1000002;)" from file /tmp/sur/local.rules at line 3',
+  "E: suricata: Loading signatures failed.",
+].join("\n");
+
+test("marksFrom: the real failure of a YAML file marks the line that was broken", () => {
+  assert.deepEqual(marksFrom(REAL_YAML_FAILURE, "suricata.yaml").map((m) => m.line), [40]);
+});
+
+test("marksFrom: the real failure of a rule is marked in local.rules and not in suricata.yaml", () => {
+  assert.deepEqual(marksFrom(REAL_RULES_FAILURE, "local.rules").map((m) => m.line), [3]);
+  assert.deepEqual(marksFrom(REAL_RULES_FAILURE, "suricata.yaml"), [], "a message about another file is not drawn here");
+  assert.deepEqual(marksFrom(REAL_RULES_FAILURE).map((m) => m.line), [3], "without a file name the message is taken as it is");
+});
+
+test("marksFrom: a message that names no file is about the file being checked", () => {
+  assert.deepEqual(marksFrom(REAL_YAML_FAILURE, "local.rules").map((m) => m.line), [40]);
+});
