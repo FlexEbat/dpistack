@@ -44,8 +44,10 @@ func (s *server) ifaceHistory(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.cfg.IfHist.Query())
 }
 
-// trafficHistory handles GET /api/traffic/history?range=24h: the bytes of each
-// application over 1h, 6h, 24h or 7d, from the flows the panel has counted.
+// trafficHistory handles GET /api/traffic/history?range=24h[&by=device|&device=ADDR]:
+// the bytes of each application (or of each device with by=device, or of the
+// applications of one device with device=ADDR) over 1h, 6h, 24h or 7d, from
+// the flows the panel has counted.
 func (s *server) trafficHistory(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.AppHistory == nil {
 		writeError(w, http.StatusNotFound, "the traffic history is switched off: there is no eve.json to count flows from")
@@ -57,7 +59,23 @@ func (s *server) trafficHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	// five applications and the rest as Other: the chart has five colours for
 	// applications and one grey for Other
-	res, ok := s.cfg.AppHistory.Query(rng, 5)
+	by := r.URL.Query().Get("by")
+	if by == "" {
+		by = "app"
+	}
+	device := r.URL.Query().Get("device")
+	switch {
+	case by != "app" && by != "device":
+		writeError(w, http.StatusBadRequest, "by: app or device")
+		return
+	case device != "" && by != "app":
+		writeError(w, http.StatusBadRequest, "device: only with by=app, it names the device whose applications are wanted")
+		return
+	case device != "" && !apphist.IsLocal(device):
+		writeError(w, http.StatusBadRequest, "device: a private, link local or loopback address")
+		return
+	}
+	res, ok := s.cfg.AppHistory.QueryBy(rng, 5, by, device)
 	if !ok {
 		writeError(w, http.StatusBadRequest, "range: one of "+strings.Join(apphist.Ranges(), ", "))
 		return

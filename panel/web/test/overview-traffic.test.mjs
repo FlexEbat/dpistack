@@ -120,3 +120,13 @@ test("a warning of a kind of the table gets its tone and link; a check the scree
   assert.ok(!("watch.disk.root" in byKind));
   assert.deepEqual(warnings({ status, system, health }), items.map((i) => i.text));
 });
+
+test("fromHistory keeps what the series are: devices, or the applications of one device", () => {
+  const base = { step_sec: 900, since: 1000, times: [1000, 1900], apps: [{ name: "192.168.1.20", bytes: [5, 5], total: 10, flows: 2 }] };
+  assert.equal(fromHistory(base).by, "app", "an answer without by is the applications");
+  assert.equal(fromHistory({ ...base, by: "device" }).by, "device");
+  const one = fromHistory({ ...base, by: "app", device: "192.168.1.20" });
+  assert.equal(one.device, "192.168.1.20");
+  assert.equal(one.width, 900000);
+  assert.equal(fromHistory({ ...base, by: "nonsense" }).by, "app");
+});

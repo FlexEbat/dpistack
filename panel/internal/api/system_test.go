@@ -146,3 +146,33 @@ func TestTrafficHistoryRangesAndOffSwitch(t *testing.T) {
 		t.Errorf("without a history: %d", w.Code)
 	}
 }
+
+func TestTrafficHistoryByDeviceAndOfOneDevice(t *testing.T) {
+	rec := apphist.New(apphist.Config{})
+	rec.Add(apphist.Flow{Time: time.Now(), App: "DNS", Sent: 10, Received: 90, Src: "192.168.1.20", Dst: "8.8.8.8"})
+	e := setup(t, func(c *Config, dir string) {
+		path := filepath.Join(dir, "users.json")
+		_ = os.WriteFile(path, []byte(usersJSON(false)), 0o640)
+		c.UsersFile = path
+		c.AppHistory = rec
+	})
+	get := func(q string) (int, apphist.Result, string) {
+		w := e.as("vi", "GET", "/api/traffic/history?"+q, "")
+		var res apphist.Result
+		_ = json.Unmarshal(w.Body.Bytes(), &res)
+		return w.Code, res, w.Body.String()
+	}
+	code, res, body := get("range=6h&by=device")
+	if code != 200 || res.By != "device" || len(res.Apps) != 1 || res.Apps[0].Name != "192.168.1.20" || res.Apps[0].Total != 100 {
+		t.Fatalf("by device: %d %s", code, body)
+	}
+	code, res, body = get("range=6h&device=192.168.1.20")
+	if code != 200 || res.Device != "192.168.1.20" || len(res.Apps) != 1 || res.Apps[0].Name != "DNS" {
+		t.Fatalf("applications of one device: %d %s", code, body)
+	}
+	for _, q := range []string{"by=colour", "by=device&device=192.168.1.20", "device=8.8.8.8", "device=not-an-address"} {
+		if code, _, body := get("range=1h&" + q); code != http.StatusBadRequest {
+			t.Errorf("%s must be refused: %d %s", q, code, body)
+		}
+	}
+}

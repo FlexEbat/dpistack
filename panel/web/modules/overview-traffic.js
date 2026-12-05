@@ -75,6 +75,8 @@ export function fromHistory(res) {
   const starts = res.times.map((t) => t * 1000);
   const all = apps.reduce((n, a) => n + a.total, 0);
   return {
+    by: res.by === "device" ? "device" : "app",
+    device: typeof res.device === "string" ? res.device : "",
     names: apps.map((a) => a.name),
     values: apps.map((a) => res.times.map((_, i) => (typeof a.bytes[i] === "number" ? a.bytes[i] : 0))),
     starts,

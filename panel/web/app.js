@@ -93,7 +93,7 @@ const SCREENS = {
   overview: () =>
     startOverview(
       api,
-      { overall: $("overall"), components: $("components"), checks: $("checks"), error: $("overview-error"), hostBox: $("host-box"), host: $("host"), ifaces: $("host-ifaces"), glanceBox: $("glance-box"), cards: $("glance-cards"), warnings: $("glance-warnings"), alertsBox: $("alerts-box"), severity: $("alerts-severity"), recent: $("alerts-recent"), trafficBox: $("traffic-box"), traffic: $("traffic"), flowBox: $("flow-box"), flowNote: $("flow-note"), flowRange: $("flow-range"), flowLegend: $("flow-legend"), flowChart: $("flow-chart"), appsBox: $("apps-box"), apps: $("apps-list"), talkersBox: $("talkers-box"), talkers: $("talkers-list"), systemToggle: $("system-toggle"), systemBox: $("system-box") },
+      { overall: $("overall"), components: $("components"), checks: $("checks"), error: $("overview-error"), hostBox: $("host-box"), host: $("host"), ifaces: $("host-ifaces"), glanceBox: $("glance-box"), cards: $("glance-cards"), warnings: $("glance-warnings"), alertsBox: $("alerts-box"), severity: $("alerts-severity"), recent: $("alerts-recent"), trafficBox: $("traffic-box"), traffic: $("traffic"), flowBox: $("flow-box"), flowNote: $("flow-note"), flowRange: $("flow-range"), flowGroup: $("flow-group"), flowTitle: $("flow-title"), appsTitle: $("apps-title"), flowLegend: $("flow-legend"), flowChart: $("flow-chart"), appsBox: $("apps-box"), apps: $("apps-list"), talkersBox: $("talkers-box"), talkers: $("talkers-list"), systemToggle: $("system-toggle"), systemBox: $("system-box") },
       showLogin,
     ),
   components: () => {
