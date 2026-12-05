@@ -16,6 +16,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -62,7 +63,7 @@ func run(args []string) error {
 	updateURL := fs.String("update-url", "", "the latest-release document to check for an update (default: the project's GitHub release); \"off\" switches the check off")
 	eveFile := fs.String("eve-file", "", "eve.json to show on the Events screen; empty turns the viewer off (EVE_FILE=no)")
 	ifaceStep := fs.Duration("iface-step", ifhist.Step, "time between two readings of the interface counters for the Network sparklines")
-	trafficFile := fs.String("traffic-file", "", "traffic.json: the traffic by application over 7 days; its directory must belong to the panel user (the panel saves through a temporary file and a rename); empty keeps the history in memory only")
+	trafficFile := fs.String("traffic-file", "", "traffic.json: the traffic by application and device over 7 days; interfaces.json, the history of the interface counters, is saved next to it. The directory must belong to the panel user (the panel saves through a temporary file and a rename); empty keeps both in memory only")
 	metricsFile := fs.String("metrics-file", "", "metrics.json: the graph history is restored from it and saved to it; empty keeps it in memory only")
 	tokenFile := fs.String("metrics-token-file", "", "file with the bearer token of GET /metrics; empty switches /metrics off (METRICS_EXPORT=no)")
 	testsFile := fs.String("tests-file", "", "tests-last.json: the Tests screen and the test metrics")
@@ -118,7 +119,13 @@ func run(args []string) error {
 		inputs.DiskFree = metrics.DiskFree(*eveFile)
 	}
 	sysReader := system.NewReader([]string{"/", "/var/lib/dpistack", "/var/log"})
-	ifRecorder := ifhist.New(ifhist.Config{Step: *ifaceStep, Read: func() []ifhist.Counters {
+	// The interface history is saved in the directory of the traffic history,
+	// which belongs to the panel user; without a traffic file it stays in memory.
+	ifaceFile := ""
+	if *trafficFile != "" {
+		ifaceFile = filepath.Join(filepath.Dir(*trafficFile), "interfaces.json")
+	}
+	ifRecorder := ifhist.New(ifhist.Config{Step: *ifaceStep, File: ifaceFile, Logf: log.Printf, Read: func() []ifhist.Counters {
 		var out []ifhist.Counters
 		for _, i := range sysReader.Interfaces() {
 			out = append(out, ifhist.Counters{Name: i.Name, Rx: i.RxBytes, Tx: i.TxBytes})
@@ -213,15 +220,21 @@ func run(args []string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	// The collector saves metrics.json when ctx ends; shutdown waits for it.
-	sampled := make(chan struct{})
-	go func() {
-		collector.Run(ctx)
-		close(sampled)
-	}()
-	go ifRecorder.Run(ctx)
+	// The collector saves metrics.json, the traffic history and the interface
+	// history when ctx ends; shutdown waits for every one of them, so a stop
+	// or a restart loses nothing since the last periodic save.
+	var workers sync.WaitGroup
+	spawn := func(f func()) {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			f()
+		}()
+	}
+	spawn(func() { collector.Run(ctx) })
+	spawn(func() { ifRecorder.Run(ctx) })
 	if appHistory != nil {
-		go trackTraffic(ctx, events, appHistory)
+		spawn(func() { trackTraffic(ctx, events, appHistory) })
 	}
 	done := make(chan error, 1)
 	go func() {
@@ -236,13 +249,13 @@ func run(args []string) error {
 	select {
 	case err := <-done:
 		stop()
-		<-sampled
+		workers.Wait()
 		return err
 	case <-ctx.Done():
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		err := srv.Shutdown(shutdown)
-		<-sampled
+		workers.Wait()
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			return err
 		}
