@@ -25,6 +25,7 @@ Program changelog. Only the last five entries are kept; older ones are deleted (
 - v0.65.0: 18.82. `PANEL_2FA_REQUIRED=privileged` asks for a second factor only the accounts that may change the system; `-require-2fa` takes yes, privileged or no (bare means yes).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v131: tasks 84 to 88 planned (18.100 to 18.104, decisions D302 to D312); rule 13 and section 13 changed by the owner's decision of 2026-12-05.
 - v130: v0.79.0. Task 83 done, 18.99 written (decisions D298 to D301); D284 is replaced by D298.
 - v129: v0.78.0. Task 82 done, 18.98 written (decisions D292 to D297).
 - v128: v0.77.0. Task 81 done, 18.97 written (decisions D288 to D291); D286 is replaced by D288.
@@ -79,7 +80,7 @@ Changelog of this document. Only the last five entries are kept; older ones are 
 10. **A personal panel:** light on resources, a modern look. Features: the status of components, start/stop/restart, a config editor with validation (`suricata -T`), rule management, running tests, viewing logs and EVE events, metrics charts.
 11. **This is a finished and full project, not an MVP.** Every declared feature is brought to a working state on every supported platform and checked on a stand; there are no "we will do it after the MVP" items in the plan. The required platforms: Ubuntu LTS from 22.04, Debian from 12, Rocky Linux and AlmaLinux from 8 (section 11, the platform matrix). Only stable versions: development builds (`master`, `nightly`, `latest`, `dev`) are not used anywhere by default. Release 1.0 is possible when all stages 0-5 are closed and every platform has passed acceptance. The order of the stages sets the order of work, not its volume; task 26 (the RHEL family) is done out of turn because the platform is required.
 12. **The project says it is under development.** One sentence says so in the README (both languages), in the CLI (the usage text and the install menu) and in the dashboard (the login page and the menu): "Under development: dpistack is still being developed. Settings, commands and screens can change between releases." (the Russian README has its own wording). A test compares the sentence in every place, so the wording cannot drift. Rule 11 stays: the features that are declared work; the notice is about change between releases, not about missing parts.
-13. **Out of scope:** a multi-user panel, an own SSO, Grafana dashboards of our own (Grafana itself is an optional component since v0.24.0), ntopng Enterprise, podman, LXD, i18n, capturing the traffic of a whole network without a suitable topology.
+13. **Out of scope:** an own SSO, Grafana dashboards of our own (Grafana itself is an optional component since v0.24.0), ntopng Enterprise, podman, LXD, and capturing a network by changing what other hosts send (ARP or NDP spoofing, D306). The owner took four items out of this list on 2026-12-05: a multi-user panel (it exists since task 34, task 86 closes the gaps), i18n (task 84, Russian in the panel), GeoIP (task 87) and capturing a whole network without a suitable topology (task 88, capture modes).
 
 ---
 
@@ -1203,6 +1204,8 @@ Task 0 (the prototype) and task 25 (the README) do not touch the gate, except th
 
 **Language (v0.23.0).** The program is English only: messages, the menu, errors, the panel text, comments, commits, log records and the names in the API and the metrics. The README and the guides in `docs/` are written in English first and kept in Russian next to them (`X.md` and `X.ru.md`, each linking to its twin); both are changed together, and `tests/docs.bats` checks it. This file, `AGENTS.md`, `CONTRIBUTING.md` and `SECURITY.md` are English only. The generated references (`docs/configuration.md` and `docs/configuration.ru.md`) come from `scripts/gen-config-doc.sh` (the English hints live in `panel/web/modules/settings-model.js`, the Russian ones in `scripts/config-hints.ru`). There is no i18n layer in the program. (Before v0.23.0 everything a human sees was in Russian; the old Russian texts of the log below are translated.)
 
+**Language of the panel (task 84).** From task 84 the panel interface is in English and Russian, switched by the globe button; the dictionaries are `panel/web/i18n/en.json` and `ru.json`. The rest stays English only: the CLI, the installer, logs, the API, the metrics and this file.
+
 Commits, Conventional Commits, a fixed format:
 
 ```
@@ -1391,6 +1394,11 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 81 | The traffic history in a directory of the panel, warnings by kind, config marks checked against real Suricata output | **done** (v0.77.0) (18.97) | v0.77.0 | 18.97 |
 | 82 | The stored traffic history by device | **done** (v0.78.0) (18.98) | v0.78.0 | 18.98 |
 | 83 | The interface history across restarts, a stop that waits for every save | **done** (v0.79.0) (18.99) | v0.79.0 | 18.99 |
+| 84 | A Russian interface with a language switch | **planned** (18.100) | | 18.100 |
+| 85 | A new design: Material Design 3 and liquid glass | **planned** (18.101) | | 18.101 |
+| 86 | Multi-user panel: the gaps of task 34 | **planned** (18.102) | | 18.102 |
+| 87 | GeoIP | **planned** (18.103) | | 18.103 |
+| 88 | Capture of a whole network: capture modes | **planned** (18.104) | | 18.104 |
 
 **Rules for the tasks not yet done.** Decided on the request of 2026-10-31 (`todo.md`), "choose yourself". General rules for all of them: (1) Nothing is shown that the program cannot really do: the IPS page does not say "dry run" unless a drop is really tested (task 42 calls what it does a "rule test"). (2) Every change of the system goes through a verb of section 4.5; the panel never writes outside `/var/lib/dpistack`. (3) Every action that changes something is written to the audit log (task 35) with the user, the time, the address and the result. (4) The permission of the user is checked in the panel for every route (task 34), the verbs trust the panel. (5) There are no resource budgets for the panel. (6) New screens follow the design of 9.1 and work in both themes.
 
@@ -3297,3 +3305,109 @@ Not in this task: an interface history that survives a restart of the panel (D28
 | D301 | **`-traffic-file` is always in the unit.** The interface history is saved in its directory whether or not there is an event file |
 
 Not in this task: a name or label for a device (the history has the address only), and checking `suricata -T` of the version the installer builds (8.0.8).
+
+### 18.100 Task 84: a Russian interface with a language switch (planned)
+
+**The gap.** The panel is English only, and i18n was on the out-of-scope list (section 1, rule 13). The owner asked for the whole interface in Russian, with a globe icon in the panel that switches the language.
+
+**Acceptance criteria.**
+
+1. A globe button sits in the top bar and on the sign-in page; a click switches between English and Russian without a reload of the data. The choice is kept in `localStorage` (`dpistack.lang`); the first visit takes the language of the browser (`ru*` gives Russian, anything else English). `<html lang>` follows the choice, and the right language is on screen from the first paint.
+2. Every text a person reads is in both dictionaries: `index.html`, every module, the sign-in, two-factor, recovery and enrolment steps, the HTTPS notice, dialogs, tooltips, `aria-label`s, empty states and the messages of the API that reach the screen. A message the panel does not know is shown as the server sent it.
+3. Plurals use `Intl.PluralRules` (Russian has one, few and many); dates, times and numbers use `Intl` with the chosen language.
+4. `scripts/i18n-check.sh` is a stage of the gate: it fails when a key is in one dictionary and not in the other, when a placeholder differs between the two, and when a module shows a string literal that does not go through `t()`. A negative test shows that it fails.
+5. Not translated: the CLI, the installer, logs, the names in the API and the metrics, the `msg` of a Suricata rule, file names and config keys.
+6. The `ui-check` screenshot job also takes every screen in Russian; no text is cut off or overflows its box in either language.
+
+**Decisions taken now ("choose yourself").**
+
+| id | decision |
+| --- | --- |
+| D302 | **An own `t()` over two JSON dictionaries, plurals and formats from `Intl`.** `Intl` is the ready-made part, in every browser; a library such as i18next would add a vendored file and a build step for a switch between two languages. A third language is a new file |
+| D303 | **The language is kept in the browser, not on the server.** The sign-in page needs it before anyone is known. Task 86 may add a per-user copy that follows the account |
+| D304 | **This replaces "English only" for the panel interface and for nothing else.** Section 13 says so |
+
+### 18.101 Task 85: a new design, Material Design 3 and liquid glass (planned)
+
+**The gap.** The owner asked for a more modern look: animations, blur, a liquid glass style and Material Design 3. Earlier decisions removed the drifting background (D266) and the pill and gradient style (D35) because they cost attention and CPU for nothing; the new rule below keeps their reason.
+
+**Acceptance criteria.**
+
+1. Material Design 3 tokens: colour roles (`--md-sys-color-*`) from a tonal palette, light and dark, the shape scale, the type scale, elevation levels and state layers (hover, focus, pressed). The palette is generated from one seed colour by a script (`scripts/` and the generated CSS is committed), so no colour library runs in the browser.
+2. Liquid glass on the surfaces that sit above content only: the top bar, the side navigation, dialogs, menus and the build-info popover. It is a translucent fill, `backdrop-filter: blur() saturate()` and a light edge. A card in a long list is not glass. There is a fallback fill where `backdrop-filter` is missing and under `prefers-reduced-transparency`.
+3. Motion follows the MD3 easing and duration tokens: a change of screen, a dialog opening, a state layer, a number that changes. It uses the View Transitions API where the browser has it. Nothing moves without a cause (a click, a change of state): no ambient or looping animation. `prefers-reduced-motion` turns every transition off, and a test checks it.
+4. Light, dark and system themes with a switch in the top bar; `scripts/` checks the contrast of every text and surface pair of the tokens (4.5:1 for text, 3:1 for controls) and the gate fails below it.
+5. Every screen is moved to the new look; behaviour, API and keyboard use do not change. The `ui-check` screenshots are retaken in both themes and both languages.
+
+**Decisions taken now.**
+
+| id | decision |
+| --- | --- |
+| D305 | **MD3 as tokens and our own CSS, not `@material/web`.** The official components are Lit modules, large, and in maintenance mode; the panel has a content security policy and no build step. The palette is generated with `@material/material-color-utilities` (Apache-2.0) at development time |
+| D307 | **D266 stays in force for ambient motion.** The new animation is a reaction to what the person does; the drifting field does not come back |
+
+### 18.102 Task 86: multi-user panel, the gaps of task 34 (planned)
+
+**The gap.** The out-of-scope line said "a multi-user panel", but the panel already has accounts: `users.json`, the roles viewer, analyst, operator and admin, per-permission checks, API tokens with scopes, a second factor (tasks 34, 65, 68, 69) and the Users screen. What a team still lacks is listed below as candidates. The first step of the task is an audit that confirms for each one whether it exists; only a missing one is built.
+
+**Candidates.**
+
+1. A list of sessions per account, with the device and the last use, and a button to end one or all of them; an admin can end the sessions of another user.
+2. Who did it: the user shown on the acknowledge, snooze and assign of an alert, on a rule or exception change and on a backup, in the Alert Center and the Audit screen.
+3. Assigning an alert to a user in the Alert Center, and a filter "mine".
+4. A person changes their own password in the panel (the old password asked) and sees their own role and permissions.
+5. A lockout after repeated wrong passwords, per account and per address, shown on the Users screen and in the audit.
+6. Per-user preferences kept on the server (language, theme, first screen), which follow the account to another browser.
+7. Safe concurrent edits: two admins editing the same file or setting get a clear conflict, not a silent overwrite.
+
+**Acceptance criteria.** Every built candidate has a test of the success path and of the refusal path, a command in `dpistack users` where it is an account matter (the CLI and the panel keep the same settings), an entry in the audit, and text in both languages.
+
+**Decision taken now.**
+
+| id | decision |
+| --- | --- |
+| D308 | **No external identity provider in this task.** An own SSO stays out of scope; for company sign-in the panel is put behind `nginx` or `caddy` with an authenticating proxy, which section 5 already allows |
+
+### 18.103 Task 87: GeoIP (planned)
+
+**The gap.** D197 left GeoIP out because it could not be shown working without a real sensor. The owner now asks for it. The reason stays true for one part: the lookup in the panel can be proved with a test database; the keyword `geoip` in Suricata rules depends on how Suricata was built and is reported, not assumed.
+
+**Acceptance criteria.**
+
+1. `GEOIP=off|on` (default `on`), `GEOIP_PROVIDER=dbip|maxmind` (default `dbip`), `GEOIP_MAXMIND_KEY` (a secret, only for `maxmind`) and `GEOIP_DIR`. Every key is in the menu, the panel Settings and the generated docs, and the CLI and the panel behave the same.
+2. `dpistack geoip status|update`: downloads the country, city and ASN databases in the `.mmdb` format into `GEOIP_DIR`, checks them, and replaces the old ones in one rename. A systemd timer renews them monthly, with a randomized delay. A failed download keeps the old database and is said in the watchdog.
+3. The panel looks addresses up locally (`github.com/oschwald/maxminddb-golang`, a ready-made reader) and shows country, city and the autonomous system next to an address in Events, the Alert Center, Traffic, Network and History, plus a "top countries" list in History. Private and reserved addresses show as local. No address leaves the host: the database is downloaded, no address is sent anywhere.
+4. ntopng gets the same files under the names it looks for (`GeoLite2-City.mmdb`, `GeoLite2-ASN.mmdb`), and Suricata gets `geoip-database` where `suricata --build-info` reports GeoIP support. The source build adds `libmaxminddb`; `dpistack status` says whether the installed Suricata supports the `geoip` keyword.
+5. DB-IP Lite is licensed CC BY 4.0, so the attribution "IP Geolocation by DB-IP" with a link is in the panel and in the docs.
+6. The tests use a small database written by the ready-made `mmdbwriter` library; a missing, old or corrupt database must not break a screen (the columns stay empty and the Settings screen says why).
+
+**Decisions taken now.**
+
+| id | decision |
+| --- | --- |
+| D309 | **DB-IP Lite is the default, MaxMind GeoLite2 is the option.** DB-IP needs no account and no key, which keeps the install unattended; GeoLite2 needs a licence key and is for owners who already have one. Both files use the same format, so one reader serves both |
+| D310 | **Replaces D197 for GeoIP.** The blocklists part of D197 stands: IP and domain lists are `suricata-update` sources |
+
+### 18.104 Task 88: capture of a whole network, capture modes (planned)
+
+**The gap.** A sensor sees the packets that reach its interface and no others. On a switched network that is the sensor's own traffic, plus broadcast, unless the network sends it a copy. The out-of-scope line said "capturing the traffic of a whole network without a suitable topology". Taken literally, the only way that needs no help from the network is ARP or NDP spoofing, which turns the sensor into a man in the middle and disturbs every host; it is not built (D306). What can be built is a set of ways to get the traffic to the sensor from topologies where a mirror port is not available, and a check that tells the owner which case they are in.
+
+**Acceptance criteria.**
+
+1. `CAPTURE_TOPOLOGY=local|gateway|bridge|tunnel` (default `local`, the present behaviour), in the menu, the panel and the docs.
+2. `gateway`: the host forwards for the LAN (`net.ipv4.ip_forward`, `net.ipv6.conf.all.forwarding`, the forwarding rules in `nft` or `iptables`, as the IPS backend already chooses) and captures on the LAN side. The rules are applied with the rollback timer of the IPS mode, because the change can cut an SSH session.
+3. `bridge`: two interfaces joined by a kernel bridge, the traffic passes through the host and is captured on the bridge; with IPS the queue rules apply to the bridged traffic.
+4. `tunnel`: the host terminates a mirror sent by a switch, router or another Linux host: ERSPAN, GRE, GRETAP or VXLAN, as kernel tunnel devices (`ip link add ... type gretap|erspan|vxlan`), so the decapsulated frames appear on an interface that the capture reads. Keys: the local and remote address, the tunnel key or VNI, the type.
+5. `dpistack capture remote-script` prints a script for a Linux host or router (for example OpenWrt) that mirrors its traffic to the sensor with `tc ... action mirred` into a tunnel, so a remote host is a source without a mirror port on any switch.
+6. `dpistack test capture` and a card on the Network screen count the distinct hosts seen in a window. When only the host's own addresses and broadcast are seen, it says so and names the modes above; the same check is a watchdog warning.
+7. Tests: the generated `ip`, `nft` and `tc` command lines for each mode and the refusal paths (a missing interface, a clash with the management interface, a missing key) with stubs, as the firewall tests do; and, where the environment gives a root shell with network namespaces, a run on `veth` pairs that checks the check itself.
+
+**Decisions taken now.**
+
+| id | decision |
+| --- | --- |
+| D306 | **ARP and NDP spoofing is not built.** It is an attack technique: it breaks the network for every host when the sensor is slow or stops, it defeats the guarantees of the switch, and it cannot be told apart from an attacker by anyone looking at the network. The modes above reach the same goal with the cooperation of the network |
+| D311 | **Flow collectors (NetFlow, IPFIX, sFlow) are not added.** nDPI and Suricata need packets, and the ready-made collector for ntopng (nProbe) is commercial |
+| D312 | **Tunnels are kernel devices, not a userspace decapsulator.** `iproute2` and the kernel are ready-made, and Suricata also decodes GRE, ERSPAN and VXLAN inside a capture |
+
+Not in tasks 84 to 88: a third interface language, an external identity provider, a flow collector.
