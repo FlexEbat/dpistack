@@ -160,8 +160,33 @@ for (const [w, h] of WIDTHS) {
       if (wr.rows < 3) problems.push(`overview at ${w}px: only ${wr.rows} warnings, the fixture has more`);
       if (wr.unlinked.length) problems.push(`overview at ${w}px: warnings with no link: ${wr.unlinked.join(" | ")}`);
       if (w === 1440) {
+        // the history by device: the chart is by address, a device opens its
+        // applications, "All devices" goes back and "Applications" returns
+        const title = () => page.evaluate(() => document.getElementById("flow-title")?.textContent || "");
+        const legend = () => page.evaluate(() => [...document.querySelectorAll("#flow-legend li")].map((l) => l.textContent.trim()));
+        await page.click('#flow-group button[data-group="device"]');
+        await page.waitForFunction(() => document.getElementById("flow-title")?.textContent === "Traffic by device", { timeout: 10000 }).catch(() => problems.push("overview: the Devices button does not group the chart by device"));
+        await page.screenshot({ path: `${out}/overview-devices-1440.png` });
+        const names = await legend();
+        if (!names.length || !names.filter((n) => n !== "Other devices").every((n) => /^[0-9a-f.:]+$/i.test(n))) problems.push(`overview: the legend of the device chart is not addresses: ${names.join(", ")}`);
+        const first = await page.$("#apps-list button[data-device]");
+        if (!first) problems.push("overview: the list of devices has no device to open");
+        else {
+          const ip = await page.evaluate((b) => b.dataset.device, first);
+          await first.click();
+          await page.waitForFunction((ip) => document.getElementById("flow-title")?.textContent === "Traffic of " + ip + " by application", { timeout: 10000 }, ip).catch(() => problems.push(`overview: a device in the list does not open its applications (${ip})`));
+          await page.screenshot({ path: `${out}/overview-device-apps-1440.png` });
+          const apps = await legend();
+          if (!apps.length || apps.some((n) => /^\d+\.\d+\.\d+\.\d+$/.test(n))) problems.push(`overview: the applications of a device are not application names: ${apps.join(", ")}`);
+          if ((await page.$('#flow-group button[data-group="clear"]')) === null) problems.push("overview: no way back to all devices from one device");
+          await page.click('#flow-group button[data-group="clear"]');
+          await page.waitForFunction(() => document.getElementById("flow-title")?.textContent === "Traffic by device", { timeout: 10000 }).catch(() => problems.push("overview: All devices does not go back to the devices"));
+        }
+        await page.click('#flow-group button[data-group="app"]');
+        await page.waitForFunction(() => document.getElementById("flow-title")?.textContent === "Traffic by application", { timeout: 10000 }).catch(() => problems.push("overview: Applications does not go back to the applications"));
         await page.click('#flow-range button[data-period="flows"]');
         await page.waitForFunction(() => document.getElementById("flow-range")?.dataset.source === "flows", { timeout: 10000 }).catch(() => problems.push("overview: the Newest flows button does not switch the chart"));
+        if (await page.evaluate(() => !document.getElementById("flow-group").hidden)) problems.push("overview: the group buttons stay with Newest flows, which has no devices stored");
         await page.click('#flow-range button[data-period="24h"]');
         await page.waitForFunction(() => document.getElementById("flow-range")?.dataset.source === "history", { timeout: 10000 }).catch(() => problems.push("overview: the 24 hours button does not switch back to the history"));
       }

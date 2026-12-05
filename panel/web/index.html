@@ -155,13 +155,14 @@
     <section id="glance-warnings" class="card panel" role="status" hidden></section>
     <div class="grid split">
       <section id="flow-box" class="card panel" hidden>
-        <div class="section-head"><h2>Traffic by application</h2><span id="flow-note" class="muted"></span></div>
+        <div class="section-head"><h2 id="flow-title">Traffic by application</h2><span id="flow-note" class="muted"></span></div>
         <div id="flow-range" class="toolbar" role="group" aria-label="Period of the traffic chart"></div>
+        <div id="flow-group" class="toolbar" role="group" aria-label="What the traffic chart is grouped by"></div>
         <ul id="flow-legend" class="legend-row"></ul>
         <div id="flow-chart"></div>
       </section>
       <section id="apps-box" class="card panel" hidden>
-        <div class="section-head"><h2>Top applications</h2><a href="#traffic" class="link">Traffic</a></div>
+        <div class="section-head"><h2 id="apps-title">Top applications</h2><a href="#traffic" class="link">Traffic</a></div>
         <div id="apps-list"></div>
       </section>
     </div>

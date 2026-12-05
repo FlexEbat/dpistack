@@ -16,6 +16,16 @@ const FLOW_LIMIT = 500;
 // for the newest flows the panel keeps in memory.
 const PERIODS = [["1h", "1 hour"], ["6h", "6 hours"], ["24h", "24 hours"], ["7d", "7 days"], ["flows", "Newest flows"]];
 let period = "24h";
+
+// What the stored chart is grouped by: "app" (the applications of all traffic,
+// or of one device when deviceFilter is an address) or "device" (the local
+// addresses). Newest flows has no stored devices, so it ignores both.
+let groupBy = "app";
+let deviceFilter = "";
+let refresh = () => {};
+
+const historyUrl = () =>
+  "/api/traffic/history?range=" + period + (groupBy === "device" ? "&by=device" : deviceFilter ? "&device=" + encodeURIComponent(deviceFilter) : "");
 const SYSTEM_KEY = "dpistack.overview.system";
 const DAY_MS = 24 * 3600 * 1000;
 
@@ -160,16 +170,20 @@ export function renderFlows(flowRes, alerts, areas, history = null) {
   const line = stored || timeline(conns);
   const have = !!line && line.values.some((v) => v.some((x) => x > 0));
   if (areas.flowRange) drawPeriods(areas.flowRange, !!stored);
+  if (areas.flowGroup) drawGroup(areas.flowGroup, !!stored);
+  const mode = stored ? (stored.by === "device" ? "device" : stored.device ? "one" : "app") : "app";
+  if (areas.flowTitle) areas.flowTitle.textContent = mode === "device" ? "Traffic by device" : mode === "one" ? "Traffic of " + stored.device + " by application" : "Traffic by application";
+  if (areas.appsTitle) areas.appsTitle.textContent = mode === "device" ? "Top devices" : mode === "one" ? "Top applications of the device" : "Top applications";
   areas.flowBox.hidden = !have;
   areas.appsBox.hidden = !have;
   areas.talkersBox.hidden = !have;
   if (!have) return;
 
-  const tones = line.names.map((n, i) => (n === "Other" ? "c6" : SERIES_TONES[i % 5]));
+  const tones = line.names.map((n, i) => (n === "Other" || n === "Other devices" ? "c6" : SERIES_TONES[i % 5]));
   const fmt = (d) => new Date(d).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   const markers = (alerts || []).map((a) => ({ index: bucketOf(line, Date.parse(a.time)), severity: a.severity })).filter((m) => m.index >= 0);
   areas.flowNote.textContent = stored
-    ? "Counted since " + new Date(stored.since).toLocaleString([], { dateStyle: "short", timeStyle: "short" }) + ", " + stored.flows.toLocaleString("en-US") + " flows, steps of " + Math.round(stored.width / 60000) + " min"
+    ? "Counted since " + new Date(stored.since).toLocaleString([], { dateStyle: "short", timeStyle: "short" }) + ", " + stored.flows.toLocaleString("en-US") + (mode === "app" ? " flows" : " flow ends (a flow between two devices counts for both)") + ", steps of " + Math.round(stored.width / 60000) + " min"
     : "Newest " + line.flows + " flows, " + fmt(line.from) + " to " + fmt(line.to) + (line.flows >= FLOW_LIMIT ? " (the most the panel keeps)" : "");
   areas.flowLegend.replaceChildren(
     ...line.names.map((n, i) => {
@@ -189,7 +203,19 @@ export function renderFlows(flowRes, alerts, areas, history = null) {
 
   const apps = stored ? stored.totals : ranking(conns);
   const appList = el("ul", "shares");
-  apps.forEach((a, i) => appList.append(shareRow(a.app, humanBytes(a.bytes) + " · " + Math.round(a.share * 100) + " %", a.share, i === 0 ? "lead" : "")));
+  apps.forEach((a, i) => {
+    const row = shareRow(a.app, humanBytes(a.bytes) + " · " + Math.round(a.share * 100) + " %", a.share, i === 0 ? "lead" : "");
+    // in the list of devices a name opens the applications of that device
+    if (mode === "device" && a.app !== "Other devices") {
+      const name = row.querySelector("strong");
+      const b = el("button", "link-button", a.app);
+      b.type = "button";
+      b.dataset.device = a.app;
+      b.title = "Applications of " + a.app;
+      name.replaceChildren(b);
+    }
+    appList.append(row);
+  });
   areas.apps.replaceChildren(appList);
 
   const who = talkers(conns);
@@ -198,8 +224,6 @@ export function renderFlows(flowRes, alerts, areas, history = null) {
   areas.talkers.replaceChildren(who.length ? whoList : el("p", "muted empty", "No private addresses in the newest flows."));
 }
 
-// renderTraffic draws the packet rate and the drop rate of the last hour,
-// the same cards as the Metrics screen. Without metrics the block hides.
 // drawPeriods keeps the period buttons in step with the choice; a stored
 // period with no traffic yet shows the newest flows, and says so in the note.
 function drawPeriods(box, usingHistory) {
@@ -215,6 +239,28 @@ function drawPeriods(box, usingHistory) {
   box.dataset.source = usingHistory ? "history" : "flows";
 }
 
+// drawGroup keeps the group buttons in step with the choice: applications or
+// devices, and "All devices" to leave the applications of one device. It hides
+// with Newest flows, which has no stored devices.
+function drawGroup(box, usingHistory) {
+  // with nothing stored for the choice made the buttons stay, to get back from it
+  box.hidden = period === "flows" || (!usingHistory && !deviceFilter && groupBy === "app");
+  if (box.hidden) return;
+  const want = [["app", "Applications"], ["device", "Devices"]];
+  if (deviceFilter) want.push(["clear", "All devices"]);
+  box.replaceChildren(
+    ...want.map(([value, text]) => {
+      const b = el("button", "", text);
+      b.type = "button";
+      b.dataset.group = value;
+      if (value !== "clear") b.setAttribute("aria-pressed", value === groupBy && !(value === "app" && deviceFilter) ? "true" : "false");
+      return b;
+    }),
+  );
+}
+
+// renderTraffic draws the packet rate and the drop rate of the last hour,
+// the same cards as the Metrics screen. Without metrics the block hides.
 export function renderTraffic(res, areas) {
   const defs = SERIES.filter((d) => d.name === "pps" || d.name === "drops");
   const ok = res && res.series && defs.every((d) => res.series[d.name]);
@@ -333,6 +379,35 @@ export function start(api, areas, onError) {
     /* no storage */
   }
 
+  refresh = () => {
+    if (timer !== null) clearTimeout(timer);
+    tick();
+  };
+  // the group buttons, and a device in the list of devices
+  if (areas.flowGroup) {
+    areas.flowGroup.onclick = (e) => {
+      const b = e.target.closest && e.target.closest("button[data-group]");
+      if (!b) return;
+      const g = b.dataset.group;
+      if (g === "clear") {
+        deviceFilter = "";
+        groupBy = "device";
+      } else if (g !== groupBy || deviceFilter) {
+        groupBy = g;
+        deviceFilter = "";
+      } else return;
+      refresh();
+    };
+  }
+  if (areas.apps) {
+    areas.apps.onclick = (e) => {
+      const b = e.target.closest && e.target.closest("button[data-device]");
+      if (!b) return;
+      deviceFilter = b.dataset.device;
+      groupBy = "app";
+      refresh();
+    };
+  }
   // a click on a period asks for the chart again at once, not at the next poll
   if (areas.flowRange) {
     areas.flowRange.onclick = (e) => {
@@ -355,7 +430,7 @@ export function start(api, areas, onError) {
       areas.error.textContent = "";
       // The other parts are extra: when one fails the rest of the screen
       // stays, and only a 401 signs the user out.
-      const extra = await Promise.allSettled([api("/api/system"), api("/api/mode"), api("/api/eve?type=alert&limit=" + ALERT_LIMIT), api("/api/metrics?range=1h"), api("/api/eve?type=flow&limit=" + FLOW_LIMIT), period === "flows" ? Promise.resolve(null) : api("/api/traffic/history?range=" + period)]);
+      const extra = await Promise.allSettled([api("/api/system"), api("/api/mode"), api("/api/eve?type=alert&limit=" + ALERT_LIMIT), api("/api/metrics?range=1h"), api("/api/eve?type=flow&limit=" + FLOW_LIMIT), period === "flows" ? Promise.resolve(null) : api(historyUrl())]);
       if (!running || !seq.current(ticket)) return;
       const unauth = extra.find((r) => r.status === "rejected" && r.reason && r.reason.status === 401);
       if (unauth) return onError(unauth.reason);

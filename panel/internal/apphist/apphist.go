@@ -7,12 +7,18 @@
 // A flow is counted in the bucket of the time it ended, not spread over its
 // life: a download that ran for an hour shows as one step at its end. The
 // totals are right; the shape of one long flow is not.
+//
+// The same flows are also kept per device, in buckets of 15 minutes: a device
+// is a local address (private, link local or loopback), as on the Traffic
+// screen, and both ends of a flow that are local are counted, each with the
+// bytes it sent and received. The device history is bounded (MaxPairs).
 package apphist
 
 import (
 	"bytes"
 	"encoding/json"
 	"math"
+	"net"
 	"os"
 	"path/filepath"
 	"sort"
@@ -29,6 +35,15 @@ const (
 	// added under Other, so a flood of invented names cannot grow the file.
 	MaxApps = 64
 	Other   = "Other"
+
+	// DeviceBucket is the step of the history per device; it is coarser than
+	// Bucket because a device has many more series than an application list.
+	DeviceBucket = 15 * time.Minute
+	// MaxPairs bounds the (device, application) pairs kept in one device
+	// bucket. A new pair beyond it is added under OtherDevices, so a scan of
+	// the whole network cannot make the file grow without a limit.
+	MaxPairs     = 256
+	OtherDevices = "Other devices"
 )
 
 // Flow is what the history takes from one flow event.
@@ -37,6 +52,8 @@ type Flow struct {
 	App      string
 	Received uint64 // bytes to the client
 	Sent     uint64 // bytes to the server
+	Src      string // the address that started the flow; empty when the event has none
+	Dst      string
 }
 
 // DecodeFlow reads a flow event. The application is the one nDPI named, else
@@ -47,6 +64,8 @@ func DecodeFlow(ev eve.Event) (Flow, bool) {
 		return Flow{}, false
 	}
 	var e struct {
+		SrcIP    string `json:"src_ip"`
+		DestIP   string `json:"dest_ip"`
 		AppProto string `json:"app_proto"`
 		Flow     struct {
 			ToServer uint64 `json:"bytes_toserver"`
@@ -69,7 +88,18 @@ func DecodeFlow(ev eve.Event) (Flow, bool) {
 	if app == "" || app == "failed" {
 		app = Other
 	}
-	return Flow{Time: ev.Time, App: app, Received: e.Flow.ToClient, Sent: e.Flow.ToServer}, true
+	return Flow{Time: ev.Time, App: app, Received: e.Flow.ToClient, Sent: e.Flow.ToServer, Src: e.SrcIP, Dst: e.DestIP}, true
+}
+
+// IsLocal says whether an address is a device: private, link local or
+// loopback. The panel does not read HOME_NET, so this is the same rule as
+// isLocal in the Traffic screen.
+func IsLocal(ip string) bool {
+	a := net.ParseIP(ip)
+	if a == nil {
+		return false
+	}
+	return a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast()
 }
 
 func equalFold(a, b string) bool { return string(bytes.ToLower([]byte(a))) == b }
@@ -91,7 +121,8 @@ type Config struct {
 type Recorder struct {
 	cfg     Config
 	mu      sync.Mutex
-	buckets map[int64]map[string]*cell // bucket start (unix seconds) -> application
+	buckets map[int64]map[string]*cell            // bucket start (unix seconds) -> application
+	devices map[int64]map[string]map[string]*cell // device bucket start -> address -> application
 	lastID  uint64
 	dirty   bool
 }
@@ -104,7 +135,7 @@ func New(cfg Config) *Recorder {
 	if cfg.Logf == nil {
 		cfg.Logf = func(string, ...any) {}
 	}
-	r := &Recorder{cfg: cfg, buckets: map[int64]map[string]*cell{}}
+	r := &Recorder{cfg: cfg, buckets: map[int64]map[string]*cell{}, devices: map[int64]map[string]map[string]*cell{}}
 	if cfg.File != "" {
 		r.load()
 	}
@@ -113,6 +144,11 @@ func New(cfg Config) *Recorder {
 
 func bucketOf(t time.Time) int64 {
 	b := int64(Bucket / time.Second)
+	return t.Unix() / b * b
+}
+
+func deviceBucketOf(t time.Time) int64 {
+	b := int64(DeviceBucket / time.Second)
 	return t.Unix() / b * b
 }
 
@@ -145,7 +181,48 @@ func (r *Recorder) Add(f Flow) {
 	c.Rx += f.Received
 	c.Tx += f.Sent
 	c.Flows++
+	// the source sent what went to the server and received what came back;
+	// the other end has the opposite
+	if f.Src != "" && IsLocal(f.Src) {
+		r.addDevice(f.Time, f.Src, f.App, f.Received, f.Sent)
+	}
+	if f.Dst != "" && IsLocal(f.Dst) {
+		r.addDevice(f.Time, f.Dst, f.App, f.Sent, f.Received)
+	}
 	r.dirty = true
+}
+
+// addDevice counts one end of a flow for a device; r.mu is held.
+func (r *Recorder) addDevice(t time.Time, ip, app string, rx, tx uint64) {
+	b := deviceBucketOf(t)
+	m := r.devices[b]
+	if m == nil {
+		m = map[string]map[string]*cell{}
+		r.devices[b] = m
+	}
+	pairs := 0
+	for _, apps := range m {
+		pairs += len(apps)
+	}
+	apps := m[ip]
+	if apps == nil || apps[app] == nil {
+		if pairs >= MaxPairs {
+			ip, app = OtherDevices, Other
+			apps = m[ip]
+		}
+	}
+	if apps == nil {
+		apps = map[string]*cell{}
+		m[ip] = apps
+	}
+	c := apps[app]
+	if c == nil {
+		c = &cell{}
+		apps[app] = c
+	}
+	c.Rx += rx
+	c.Tx += tx
+	c.Flows++
 }
 
 // Ingest counts the flow events newer than the last one it saw and returns
@@ -179,10 +256,17 @@ func (r *Recorder) prune() {
 			r.dirty = true
 		}
 	}
+	for b := range r.devices {
+		if b < cut {
+			delete(r.devices, b)
+			r.dirty = true
+		}
+	}
 }
 
-// App is one application over the asked span: bytes (received and sent) in
-// each interval of Result.Times, and the total.
+// App is one series over the asked span: an application, or a device when the
+// history is grouped by device. Bytes (received and sent) in each interval of
+// Result.Times, and the total.
 type App struct {
 	Name  string    `json:"name"`
 	Bytes []float64 `json:"bytes"`
@@ -193,6 +277,8 @@ type App struct {
 // Result is the answer of Query.
 type Result struct {
 	Range   string  `json:"range"`
+	By      string  `json:"by"`               // "app" or "device": what the series in Apps are
+	Device  string  `json:"device,omitempty"` // the device the applications belong to, when one was asked for
 	StepSec int     `json:"step_sec"`
 	Since   int64   `json:"since"` // the oldest bucket held, unix seconds; 0 when there is none
 	Times   []int64 `json:"times"`
@@ -213,49 +299,93 @@ func Ranges() []string { return []string{"1h", "6h", "24h", "7d"} }
 // Query returns the top applications of the span, one series each, and the
 // rest added together as Other. An interval with no traffic is 0.
 func (r *Recorder) Query(rng string, top int) (Result, bool) {
+	return r.QueryBy(rng, top, "app", "")
+}
+
+// QueryBy is Query with a choice of what the series are: by "app" (every flow
+// once, in steps of 5 minutes) or by "device" (the local addresses, both ends
+// of a flow counted, in steps of 15 minutes). With a device address and by
+// "app" the series are the applications of that device. The device history is
+// coarser, so its points are never finer than DeviceBucket.
+func (r *Recorder) QueryBy(rng string, top int, by, device string) (Result, bool) {
 	sp, ok := spans[rng]
-	if !ok {
+	if !ok || (by != "app" && by != "device") || (device != "" && by != "app") {
 		return Result{}, false
 	}
 	if top < 1 {
 		top = 6
 	}
 	span, step := sp[0], sp[1]
+	perDevice := by == "device" || device != ""
+	if perDevice && step < DeviceBucket {
+		step = DeviceBucket
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	now := r.cfg.Now()
 	stepSec := int64(step / time.Second)
 	end := now.Unix() / stepSec * stepSec
 	n := int(span / step)
-	res := Result{Range: rng, StepSec: int(stepSec), Times: make([]int64, n), Apps: []App{}}
+	res := Result{Range: rng, By: by, Device: device, StepSec: int(stepSec), Times: make([]int64, n), Apps: []App{}}
 	for i := range res.Times {
 		res.Times[i] = end - int64(n-1-i)*stepSec
 	}
 	start := res.Times[0]
 	totals := map[string]*App{}
-	for b, m := range r.buckets {
+	add := func(b int64, name string, c *cell) {
 		if res.Since == 0 || b < res.Since {
 			res.Since = b
 		}
 		if b < start || b >= end+stepSec {
-			continue
+			return
 		}
 		i := int((b - start) / stepSec)
 		if i < 0 || i >= n {
-			continue
+			return
 		}
-		for name, c := range m {
-			a := totals[name]
-			if a == nil {
-				a = &App{Name: name, Bytes: make([]float64, n)}
-				totals[name] = a
+		a := totals[name]
+		if a == nil {
+			a = &App{Name: name, Bytes: make([]float64, n)}
+			totals[name] = a
+		}
+		v := float64(c.Rx + c.Tx)
+		a.Bytes[i] += v
+		a.Total += v
+		a.Flows += c.Flows
+	}
+	if !perDevice {
+		for b, m := range r.buckets {
+			for name, c := range m {
+				add(b, name, c)
 			}
-			v := float64(c.Rx + c.Tx)
-			a.Bytes[i] += v
-			a.Total += v
-			a.Flows += c.Flows
+		}
+	} else {
+		for b, m := range r.devices {
+			for ip, apps := range m {
+				if device != "" && ip != device {
+					continue
+				}
+				for app, c := range apps {
+					if by == "device" {
+						add(b, ip, c)
+					} else {
+						add(b, app, c)
+					}
+				}
+			}
 		}
 	}
+	rest := Other
+	if by == "device" {
+		rest = OtherDevices
+	}
+	res.Apps = rank(totals, top, rest, n)
+	return res, true
+}
+
+// rank returns the top series by total and everything else added together
+// under the name rest (which is also where a series already named rest goes).
+func rank(totals map[string]*App, top int, rest string, n int) []App {
 	all := make([]*App, 0, len(totals))
 	for _, a := range totals {
 		all = append(all, a)
@@ -266,27 +396,31 @@ func (r *Recorder) Query(rng string, top int) (Result, bool) {
 		}
 		return all[i].Name < all[j].Name
 	})
-	rest := &App{Name: Other, Bytes: make([]float64, n)}
+	out := []App{}
+	other := &App{Name: rest, Bytes: make([]float64, n)}
 	for i, a := range all {
-		if i < top && a.Name != Other {
-			res.Apps = append(res.Apps, *a)
+		if i < top && a.Name != rest {
+			out = append(out, *a)
 			continue
 		}
 		for k, v := range a.Bytes {
-			rest.Bytes[k] += v
+			other.Bytes[k] += v
 		}
-		rest.Total += a.Total
-		rest.Flows += a.Flows
+		other.Total += a.Total
+		other.Flows += a.Flows
 	}
-	if rest.Total > 0 {
-		res.Apps = append(res.Apps, *rest)
+	if other.Total > 0 {
+		out = append(out, *other)
 	}
-	return res, true
+	return out
 }
 
+// The file: version 1 held the applications only; version 2 adds the devices.
+// A version 1 file is read as it is (its devices start empty).
 type file struct {
-	Version int                        `json:"version"`
-	Buckets map[int64]map[string]*cell `json:"buckets"`
+	Version int                                   `json:"version"`
+	Buckets map[int64]map[string]*cell            `json:"buckets"`
+	Devices map[int64]map[string]map[string]*cell `json:"devices,omitempty"`
 }
 
 // Save writes the buckets to the file, through a temporary file so a crash
@@ -302,7 +436,7 @@ func (r *Recorder) Save() error {
 		r.mu.Unlock()
 		return nil
 	}
-	data, err := json.Marshal(file{Version: 1, Buckets: r.buckets})
+	data, err := json.Marshal(file{Version: 2, Buckets: r.buckets, Devices: r.devices})
 	r.dirty = false
 	r.mu.Unlock()
 	if err != nil {
@@ -327,7 +461,7 @@ func (r *Recorder) load() {
 		return
 	}
 	var f file
-	if err := json.Unmarshal(data, &f); err != nil || f.Version != 1 {
+	if err := json.Unmarshal(data, &f); err != nil || (f.Version != 1 && f.Version != 2) {
 		r.cfg.Logf("traffic history: %s is not a history this version reads; starting empty", r.cfg.File)
 		return
 	}
@@ -344,6 +478,29 @@ func (r *Recorder) load() {
 		}
 		if len(clean) > 0 {
 			r.buckets[b] = clean
+		}
+	}
+	for b, m := range f.Devices {
+		if b < cut || m == nil {
+			continue
+		}
+		clean := map[string]map[string]*cell{}
+		for ip, apps := range m {
+			if ip == "" {
+				continue
+			}
+			okApps := map[string]*cell{}
+			for app, c := range apps {
+				if c != nil && app != "" {
+					okApps[app] = c
+				}
+			}
+			if len(okApps) > 0 {
+				clean[ip] = okApps
+			}
+		}
+		if len(clean) > 0 {
+			r.devices[b] = clean
 		}
 	}
 }
