@@ -2736,7 +2736,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.78.0"
+DPISTACK_VERSION="0.79.0"
 
 : "${DRY_RUN:=0}"
 
@@ -15481,8 +15481,11 @@ panel_args() {
 		args+=" -2fa-grace-days ${CONF[PANEL_2FA_GRACE_DAYS]}"
 	fi
 	# Without the flag the panel shows that viewing events is off.
-	# The traffic history counts flows from eve.json, so it has the same switch.
-	[[ "${CONF[EVE_FILE]:-yes}" == "yes" ]] && args+=" -eve-file $(path_suricata_eve_json) -traffic-file $(path_traffic_json)"
+	[[ "${CONF[EVE_FILE]:-yes}" == "yes" ]] && args+=" -eve-file $(path_suricata_eve_json)"
+	# The traffic history counts flows from eve.json (the panel does that only
+	# when there is an event file), but the interface history is saved in the
+	# same directory and needs no eve.json, so the option is always there.
+	args+=" -traffic-file $(path_traffic_json)"
 	# The Tests and Alerts screens read these two files whatever /metrics does.
 	args+=" -tests-file $(path_tests_last_json) -events-file $(path_events_jsonl)"
 	# Without a token file /metrics does not exist (404).
@@ -15740,9 +15743,10 @@ step_panel_apply() {
 	run chown "$PANEL_USER:$PANEL_USER" "$adir" || return 1
 	run chmod 0770 "$adir" || return 1
 
-	# The traffic history (traffic.json, 7 days by application) has a directory
-	# of its own for the same reason as the audit log: the panel saves it
-	# through a temporary file and a rename, and that needs a directory it owns.
+	# The traffic history (traffic.json, 7 days by application and device) and the
+	# interface history (interfaces.json, one hour) have a directory of their
+	# own for the same reason as the audit log: the panel saves them through a
+	# temporary file and a rename, and that needs a directory it owns.
 	local tdir
 	tdir=$(path_traffic_dir)
 	run mkdir -p "$tdir" || return 1

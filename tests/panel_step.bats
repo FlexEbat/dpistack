@@ -451,10 +451,11 @@ release_binary_name() {
 	if grep -E "^chown .*dpistack:dpistack .*/var/lib/dpistack/?( |$)" "$MOCK_CALLS_LOG"; then false; fi
 }
 
-@test "without eve.json (EVE_FILE=no) the unit has no traffic file, there is nothing to count" {
+@test "without eve.json (EVE_FILE=no) the unit has no eve file but still names the traffic file, the interface history is saved there" {
 	run install_base --set EVE_FILE=no --set EVEBOX_DB=elasticsearch --set EVEBOX_ES_URL=http://127.0.0.1:9200
 	[ "$status" -eq 0 ]
-	! grep -q -- ' -traffic-file ' "$(unit_file)"
+	if grep -q -- ' -eve-file ' "$(unit_file)"; then false; fi
+	grep -q -- "-traffic-file $DPISTACK_ROOT/var/lib/dpistack/traffic/traffic.json" "$(unit_file)"
 }
 
 @test "LAN_CIDR list: the panel gets every network in -lan-cidr, auto inside the list is resolved" {
