@@ -209,8 +209,10 @@ function paintText(node) {
   const known = textOrig.get(node);
   // The page wrote this text itself when it is not what we left there.
   if (known && node.data === known.out) {
-    if (current === "en") node.data = known.en;
-    else {
+    // Writing the same text is still a change for the observer and would call this again.
+    if (current === "en") {
+      if (node.data !== known.en) node.data = known.en;
+    } else {
       const out = translate(known.en);
       if (out !== null && out !== node.data) {
         node.data = out;
@@ -229,8 +231,13 @@ function paintText(node) {
   if (out !== null && out !== en) node.data = out;
 }
 
+// The attributes of the code editor (its labels) are translated, its text is not.
+function attrsSkipped(el) {
+  return Boolean(el.closest && el.closest("[data-no-i18n]"));
+}
+
 function paintAttrs(el) {
-  if (skipped(el)) return;
+  if (attrsSkipped(el)) return;
   let rec = attrOrig.get(el);
   for (const attr of ATTRS) {
     if (!el.hasAttribute || !el.hasAttribute(attr)) continue;
@@ -253,8 +260,12 @@ function walk(root) {
   if (!root) return;
   if (root.nodeType === 3) return paintText(root);
   if (root.nodeType !== 1) return;
-  if (skipped(root)) return;
   paintAttrs(root);
+  if (skipped(root)) {
+    // not its text, but the attributes of what is inside
+    for (const el of root.querySelectorAll ? root.querySelectorAll("*") : []) paintAttrs(el);
+    return;
+  }
   for (let n = root.firstChild; n; n = n.nextSibling) walk(n);
 }
 
@@ -348,7 +359,7 @@ export function toggle(win = globalThis.window) {
 function paintSwitches(doc) {
   for (const b of doc.querySelectorAll("[data-lang-switch]")) {
     const code = b.querySelector(".lang-code");
-    if (code) code.textContent = current.toUpperCase();
+    if (code && code.textContent !== current.toUpperCase()) code.textContent = current.toUpperCase();
     const label = current === "en" ? "Switch to Russian" : "Switch to English";
     b.setAttribute("aria-label", label);
     b.setAttribute("title", label);

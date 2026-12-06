@@ -297,7 +297,7 @@ export function renderGlance({ status, system, mode, eve }, areas, now = Date.no
   );
   const warn = status ? warningItems({ status, system, health: status.health }) : [];
   const head = el("div", "section-head");
-  head.append(el("h2", "", "Needs attention"), el("span", "muted", warn.length + (warn.length === 1 ? " item" : " items")));
+  head.append(el("h2", "", "Needs attention"), el("span", "muted", warn.length === 1 ? "1 item" : `${warn.length} items`));
   const list = el("ul", "inventory");
   for (const { text: w, tone, link: to } of warn) {
     const link = to ? el("a", "link", to.label) : null;

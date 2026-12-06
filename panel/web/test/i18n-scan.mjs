@@ -110,6 +110,8 @@ export function looksLikeText(s) {
   const t = s.trim();
   if (t.length < 2 || !/[A-Za-z]{2}/.test(t)) return false;
   if (/^[.#/\-@]/.test(t) || /:\/\/|=>|^[a-z]+:\S/.test(t)) return false;
+  // A lowercase phrase is text when it has a word that code does not have (no, is, of, the...).
+  if (/^[a-z][a-z ,']+$/.test(t) && /\b(is|are|no|not|of|the|to|for|in|on|with|and|or|from|it|has|was|be|can|by|at|an|a)\b/.test(t) && t.split(/\s+/).length >= 2) return true;
   if (/^[a-z0-9_.:/\-[\]="'*>+~, ]+$/.test(t) && !/\s[A-Za-z]{3,}\s+[A-Za-z]{3,}/.test(t)) return false;
   const words = t.split(/\s+/).filter((w) => /[A-Za-z]{2}/.test(w));
   if (words.length >= 2) return true;

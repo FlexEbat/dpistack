@@ -173,11 +173,19 @@ test("every error that the API sends has a Russian text", () => {
 
 // ---- the page, with a small stand in for the DOM ----
 
+let writes = 0; // every write to a text node counts: the real observer fires for each one, equal text too
 class Text {
   constructor(data, parent) {
     this.nodeType = 3;
-    this.data = data;
+    this._data = data;
     this.parentElement = parent;
+  }
+  get data() {
+    return this._data;
+  }
+  set data(v) {
+    writes++;
+    this._data = v;
   }
 }
 class El {
@@ -196,6 +204,9 @@ class El {
   }
   get firstChild() {
     return this.children[0] || null;
+  }
+  get textContent() {
+    return this.children[0].data;
   }
   set textContent(v) {
     this.children[0].data = v;
@@ -289,6 +300,19 @@ test("the page starts in the saved language and the switch flips it and back", a
   await toggle(p.win);
   assert.equal(p.hText.data, "Войти");
   assert.equal(p.store.get("dpistack.lang"), "ru");
+});
+
+test("repainting a page that is already right writes nothing, so the observer cannot loop", async () => {
+  const p = page("en");
+  await init(p.win);
+  const settled = writes;
+  // what the observer does for each mutation record: paint the node again
+  for (let i = 0; i < 3; i++) await setLang("en", p.win);
+  assert.equal(writes, settled, "a text node was written with the text it already had");
+  await setLang("ru", p.win);
+  const inRu = writes;
+  await setLang("ru", p.win);
+  assert.equal(writes, inRu, "a text node was written again in Russian");
 });
 
 test("a dictionary that cannot be loaded leaves the page in English", async () => {

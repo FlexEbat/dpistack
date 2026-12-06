@@ -306,7 +306,7 @@ for (const [w, h] of WIDTHS) {
         return [...root.querySelectorAll("h1, h2, h3, th, button, label")]
           .filter((e) => e.offsetParent)
           .map((e) => e.textContent.trim())
-          .filter((t) => /^[A-Za-z][A-Za-z ,.'-]{3,}$/.test(t));
+          .filter((t) => /^[A-Z][a-z]{2,}[A-Za-z ,.'-]*$/.test(t)); // a capitalised word or phrase; ids and keys (suricata, IFACES) are names
       }, v);
       const left = english.filter((t) => !brands.has(t));
       if (left.length) problems.push(`ru ${v} at ${w}px: English left in ${[...new Set(left)].slice(0, 6).join(" | ")}`);

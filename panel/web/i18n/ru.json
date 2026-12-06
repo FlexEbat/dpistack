@@ -5,6 +5,7 @@
   ". A read token may only read. A token with a role never holds more than you may do, and it expires. Tokens and sessions can be managed only from here, never with a token.": ". Токен для чтения только читает. Токен с ролью никогда не даёт больше, чем разрешено вам, и имеет срок действия. Токенами и сеансами можно управлять только здесь, но не с помощью токена.",
   "1 high": "1, высокая",
   "1 hour": "1 час",
+  "1 item": "1 элемент",
   "1 more match among the advanced settings. Turn on Show advanced settings to see it.": "Ещё 1 совпадение среди расширенных настроек. Включите «Показать расширенные настройки», чтобы увидеть его.",
   "1 other session ended.": "Завершён 1 другой сеанс.",
   "1 to 100 values are required": "Нужно от 1 до 100 значений",
@@ -16,6 +17,7 @@
   "3 low": "3, низкая",
   "6 digit code": "6-значный код",
   "6 hours": "6 часов",
+  "7 days": "7 дней",
   "A JA3 hash is a short fingerprint of how a program opens a TLS connection, so it names the program (a malware family, a scanner) even when the site name changes. Put the hash from a report into content, in lower case. A rule that uses ja3.hash makes Suricata turn JA3 on by itself. A common browser shares its fingerprint with many other programs and a new version of a program changes it, so treat a hit as a lead to check and not as proof.": "Хеш JA3 — короткий отпечаток того, как программа открывает TLS-соединение, поэтому он называет программу (семейство вредоносного ПО, сканер), даже когда имя сайта меняется. Поместите хеш из отчёта в content строчными буквами. Правило с ja3.hash заставляет Suricata включить JA3 самостоятельно. Обычный браузер делит отпечаток со многими другими программами, а новая версия программы его меняет, поэтому считайте срабатывание поводом проверить, а не доказательством.",
   "A blocked host is dropped by a Suricata rule; an allowed host is never blocked, even by a rule for its whole network. A drop rule only alerts while the mode is IDS.": "Трафик заблокированного узла отбрасывается правилом Suricata; разрешённый узел не блокируется никогда, даже правилом для всей его сети. Пока включён режим IDS, правило отбрасывания только создаёт оповещение.",
   "A change is": "Изменение",
@@ -545,6 +547,7 @@
   "Restart": "Перезапуск",
   "Restart a failed component automatically (at most three times an hour).": "Перезапускать упавший компонент автоматически (не чаще трёх раз в час).",
   "Restore cancelled, nothing was changed.": "Восстановление отменено, ничего не изменено.",
+  "Restore…": "Восстановить…",
   "Result": "Результат",
   "Review": "Проверить",
   "Revoke": "Отозвать",
@@ -836,6 +839,7 @@
   "Your sessions": "Ваши сеансы",
   "a capture is already being analyzed": "Запись уже анализируется",
   "a category is letters, digits and hyphens": "Категория — это буквы, цифры и дефисы",
+  "a number is required": "Нужно число",
   "a profile name is 1 to 32 lowercase letters, digits, - and _": "Имя профиля — от 1 до 32 строчных букв, цифр, - и _",
   "a restore replaces the configuration files: show the difference first (dry_run) or confirm it (acknowledged)": "Восстановление заменяет файлы конфигурации: сначала покажите различия (dry_run) или подтвердите (acknowledged)",
   "a rule number is a whole number": "Номер правила — целое число",
@@ -857,6 +861,7 @@
   "all loaded": "все загруженные",
   "allow": "разрешённых",
   "an address or a sid from the list is needed": "Нужен адрес или sid из списка",
+  "an integer is required": "Нужно целое число",
   "another backup operation is running": "Уже выполняется другая операция с резервными копиями",
   "any": "любое",
   "any category": "любая категория",
@@ -873,6 +878,7 @@
   "bad request": "Неверный запрос",
   "bad user name": "Неверное имя пользователя",
   "block": "блокировки",
+  "blocking": "блокирует",
   "by: app or device": "by: app или device",
   "category": "категории",
   "check: a check id, for example disk.free": "check: идентификатор проверки, например disk.free",
@@ -905,6 +911,7 @@
   "did not match the sample": "не совпало с образцом",
   "disabled": "отключено",
   "domain": "домен",
+  "down": "не работает",
   "downloading archives is not set up on this panel": "Скачивание архивов на этой панели не настроено",
   "dpistack control panel": "Панель управления dpistack",
   "dpistack test returned no results": "dpistack test не вернул результатов",
@@ -918,9 +925,11 @@
   "every address": "каждого адреса",
   "everyone's": "всех пользователей",
   "expired on {a}": "истекло {a}",
+  "failed": "сбой",
   "failed, the previous rules were restored": "не удалось, прежние правила восстановлены",
   "for is only for snooze": "for только для snooze",
   "format is csv or json": "format — csv или json",
+  "from an event": "из события",
   "high": "высокая",
   "ids only watches, ips can block. Switching is best done on the Components screen.": "ids только наблюдает, ips может блокировать. Переключение лучше делать на экране «Компоненты».",
   "info": "сведения",
@@ -928,6 +937,7 @@
   "invalid key name": "Недопустимое имя ключа",
   "invalid source name": "Недопустимое имя источника",
   "iptables chains that send packets to the queue.": "Цепочки iptables, из которых пакеты уходят в очередь.",
+  "is disabled": "отключено",
   "key is watch:<check> or sid:<number>": "key — watch:<проверка> или sid:<номер>",
   "kind is daily or weekly": "kind — daily или weekly",
   "last 15 minutes": "последние 15 минут",
@@ -946,8 +956,12 @@
   "needs the nDPI plugin, which is not installed": "нужен модуль nDPI, который не установлен",
   "never": "никогда",
   "new": "новое",
+  "new password": "новый пароль",
   "new password (8 or more characters)": "новый пароль (8 символов или больше)",
+  "no changes": "нет изменений",
+  "no data": "нет данных",
   "no grouping": "без группировки",
+  "no interface is captured": "ни один интерфейс не захватывается",
   "no line breaks": "без переносов строк",
   "no such action": "Нет такого действия",
   "no such archive": "Нет такого архива",
@@ -960,23 +974,34 @@
   "no such session": "Нет такого сеанса",
   "no such test": "Нет такого теста",
   "no such token": "Нет такого токена",
+  "no values": "нет значений",
   "node_exporter port.": "Порт node_exporter.",
+  "none": "нет",
   "none of high severity": "высокой важности нет",
   "not a version id; take it from the history": "Это не идентификатор версии; возьмите его из истории",
   "not an archive name": "Это не имя архива",
   "not an exception id; take it from the list": "Это не идентификатор исключения; возьмите его из списка",
   "not found": "Не найдено",
+  "not installed": "не установлен",
+  "not known": "не известно",
+  "not managed": "не управляется",
+  "not reported": "не сообщено",
+  "not set": "не задано",
   "not since the panel started": "не с момента запуска панели",
   "nothing to change": "Менять нечего",
   "nothing: it always applies": "ни от чего: действует всегда",
   "ntopng interfaces. Empty: the same as Suricata's.": "Интерфейсы ntopng. Пусто: те же, что у Suricata.",
+  "ntopng login": "вход в ntopng",
   "ntopng port.": "Порт ntopng.",
   "number of days": "число дней",
   "numbers cannot be negative": "Числа не могут быть отрицательными",
+  "off": "выкл.",
   "ok": "успешно",
+  "on": "вкл.",
   "one address": "одного адреса",
   "part of the event text": "часть текста события",
   "password (8 or more characters)": "пароль (8 символов или больше)",
+  "password ok, second factor needed": "пароль верен, нужен второй фактор",
   "profile name": "имя профиля",
   "protocol": "протокол",
   "range: a whole number of hours from 1 to 24, for example 12h": "range: целое число часов от 1 до 24, например 12h",
@@ -987,17 +1012,20 @@
   "rule": "правилу",
   "rule number or part of the description": "номер правила или часть описания",
   "rules, alerts and flows": "правила, оповещения и потоки",
+  "running": "работает",
   "send the capture as it is, Content-Type: application/octet-stream": "Отправьте запись как есть, Content-Type: application/octet-stream",
   "set; enter a new value to replace it": "задано; введите новое значение, чтобы заменить",
   "settings are already being applied": "Настройки уже применяются",
   "sid or part of the text": "sid или часть текста",
   "sids is a list of rule numbers separated by commas": "sids — список номеров правил через запятую",
   "sign-in required": "Требуется вход",
+  "signed in": "вход выполнен",
   "snooze for 1h, 4h, 24h or 7d": "Отложить на 1h, 4h, 24h или 7d",
   "snoozed": "отложено",
   "source": "источник",
   "source address": "адресу источника",
   "start again: the secret was not asked for or it is too old": "Начните заново: секрет не запрашивался или устарел",
+  "stopped": "остановлен",
   "switching to IPS must be confirmed: without a confirmation in the given time the mode goes back to ids": "Переход на IPS нужно подтвердить: без подтверждения за указанное время режим вернётся в ids",
   "tests are already running": "Тесты уже выполняются",
   "text, checked when you press Check": "текст, проверяется при нажатии «Проверить»",
@@ -1051,6 +1079,7 @@
   "the value is too long or has a line break": "Значение слишком длинное или содержит перенос строки",
   "there is no newer release": "Нового выпуска нет",
   "this needs a signed-in session, not an API token": "Для этого нужен сеанс с входом, а не токен API",
+  "this one": "этот",
   "this token is read only": "Этот токен только для чтения",
   "today, or 2026-11-20": "сегодня или 2026-11-20",
   "too many attempts, try again later": "Слишком много попыток, повторите позже",
@@ -1063,10 +1092,14 @@
   "two factor sign in is already on: turn it off first": "Двухфакторный вход уже включён: сначала выключите его",
   "two factor sign in is not on": "Двухфакторный вход не включён",
   "type: lowercase Latin letters, digits and _ (up to 32 characters)": "type: строчные латинские буквы, цифры и _ (до 32 символов)",
+  "unknown": "неизвестно",
+  "up": "работает",
+  "updated": "обновлено",
   "user": "пользователь",
   "value is not in the list": "значения нет в списке",
   "value is too long": "значение слишком длинное",
   "waiting for confirmation": "ожидает подтверждения",
+  "warn": "предупреждение",
   "warning": "предупреждение",
   "was not found": "не найдено",
   "watchdog": "сторожевой процесс",
@@ -1074,12 +1107,85 @@
   "wrong CSRF token": "Неверный токен CSRF",
   "wrong code": "Неверный код",
   "wrong code: check the clock of the phone and try the next code": "Неверный код: проверьте часы телефона и попробуйте следующий код",
+  "wrong password": "неверный пароль",
   "wrong user name or password": "Неверное имя пользователя или пароль",
   "you cannot disable your own account": "Нельзя отключить собственную учётную запись",
   "you cannot remove your own account": "Нельзя удалить собственную учётную запись",
   "your password": "ваш пароль"
  },
  "patterns": [
+  {
+   "en": "{n} items",
+   "plural": "n",
+   "ru": {
+    "one": "{n} элемент",
+    "few": "{n} элемента",
+    "many": "{n} элементов",
+    "other": "{n} элементов"
+   }
+  },
+  {
+   "en": "{n} days",
+   "plural": "n",
+   "ru": {
+    "one": "{n} день",
+    "few": "{n} дня",
+    "many": "{n} дней",
+    "other": "{n} дней"
+   }
+  },
+  {
+   "en": "Block destination {a}",
+   "ru": "Заблокировать адрес назначения {a}"
+  },
+  {
+   "en": "Block source {a}",
+   "ru": "Заблокировать адрес источника {a}"
+  },
+  {
+   "en": "Mode: {a} (method {b})",
+   "ru": "Режим: {a} (метод {b})"
+  },
+  {
+   "en": "average {a}",
+   "ru": "среднее {a}"
+  },
+  {
+   "en": "high {a}",
+   "ru": "макс. {a}"
+  },
+  {
+   "en": "low {a}",
+   "ru": "мин. {a}"
+  },
+  {
+   "en": "Version {a}",
+   "ru": "Версия {a}"
+  },
+  {
+   "en": "{a} (virtual)",
+   "ru": "{a} (виртуальный)"
+  },
+  {
+   "en": "Unknown {n}",
+   "ru": "Неизвестная {n}"
+  },
+  {
+   "en": "CPU: {a}",
+   "ru": "Процессор: {a}"
+  },
+  {
+   "en": "Memory: {a}",
+   "ru": "Память: {a}"
+  },
+  {
+   "en": "Disk: {a}",
+   "ru": "Диск: {a}"
+  },
+  {
+   "en": "needs {a}",
+   "ru": "нужно разрешение {a}"
+  },
   {
    "en": "Your account may not do this (it needs the permission {a}).",
    "ru": "Ваша учётная запись не может этого делать (нужно разрешение {a})."
@@ -1471,12 +1577,12 @@
    "ru": "Трафик {a} по приложениям"
   },
   {
-   "en": "Counted since {a}, {b} flows, steps of {n} min",
-   "ru": "Считается с {a}, потоков — {b}, шаг — {n} мин"
+   "en": "Counted since {a}, {b_n} flows, steps of {n} min",
+   "ru": "Считается с {a}, потоков — {b_n}, шаг — {n} мин"
   },
   {
-   "en": "Counted since {a}, {b} flow ends (a flow between two devices counts for both), steps of {n} min",
-   "ru": "Считается с {a}, окончаний потоков — {b} (поток между двумя устройствами считается для обоих), шаг — {n} мин"
+   "en": "Counted since {a}, {b_n} flow ends (a flow between two devices counts for both), steps of {n} min",
+   "ru": "Считается с {a}, окончаний потоков — {b_n} (поток между двумя устройствами считается для обоих), шаг — {n} мин"
   },
   {
    "en": "{n} flows, {a} to {b}",
