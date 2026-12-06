@@ -9,6 +9,12 @@ The interface is responsive: on a wide screen the navigation is on the left, on 
 ## Look
 
 The panel is one dark console. A sidebar in groups (it collapses to icons), a top bar with the live state, and cards on a navy canvas. The Overview shows the health banner, four state cards, ring gauges for CPU, memory and disks, the interfaces, traffic charts, alerts by severity and the components. Charts show the values under the pointer, you can drag over a stretch to zoom and double click to reset. A quiet background of drifting points stops when the tab is hidden, and everything that moves stops under `prefers-reduced-motion`.
+## Language
+
+The panel speaks English and Russian. The globe button in the top bar, and on the sign-in page, switches between them; the code beside the globe shows the language that is on. The choice is kept in the browser. On the first visit the language of the browser is used: a Russian browser gets Russian, anything else gets English. Dates and numbers follow the language too.
+
+Everything the panel itself writes is translated: screens, buttons, messages, questions and the errors of the API. Text that comes from a program is shown as that program wrote it: log lines, the output of the checks and of `dpistack` commands, the descriptions of Suricata rules, and the details that the watchdog reports. The command line, the installer and the logs stay in English.
+
 ## The HTTPS notice
 
 When the dashboard is opened over plain HTTP (the address starts with `http://`), a pop-up over the page recommends HTTPS: the password and the session would travel unencrypted. The page behind it is slightly blurred. Its button, "I understand", counts three seconds down and works only after that; Escape and a click outside do not close it. It comes back each time the page is loaded again, so a reload shows it again, and it is not shown at all when the page was opened over HTTPS. The panel itself serves HTTPS only, so the notice appears when something in front of it answers over HTTP, such as a proxy; turn TLS on there.

@@ -1,11 +1,12 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v130** (2026-12-05)
-**Program version: v0.79.0** (task 83: the interface history survives a restart, and a stop of the panel waits for every history to be saved (18.99); task 82: the stored traffic history by device, with the applications of one device (18.98); task 81: the traffic history gets a directory the panel owns, a warning on the Overview is made only for a kind that has its link and tone, the marks of the config editor are checked against the real output of Suricata and drawn only for the file in the editor (18.97); task 80: Rules, Audit and Security with data, the sign-in steps, a history of the interface counters and a stored traffic history by application (18.96); task 79: IPS counters as cards, readable times and severity words on IPS and History, fixtures for IPS and History (18.95); task 78: Logs coloured by level, a tidy Settings list, one accent action on a screen, fixtures for more screens (18.94); task 77: a way out from each warning, bars and state on Network (18.93); task 76: the Alert Center reads by severity, the traffic chart fits a phone (18.92); task 75: severity on the Events rows, bars and chips on Traffic, the panel's own charts folded on Metrics (18.91); task 74: a graphite design for the whole panel, a new Overview with traffic by application, a new sign-in page and a code editor for Configs (18.90); task 73: "Why?" for a part that does not run (18.89); a screen-by-screen review of the panel (18.88); task 72: a grace period for the second factor policy (18.87); a review pass: one writer of users.json at a time (18.86); tasks 0-56 are done (18.58), 57 to 68 are all done (18.73, 18.81); two-factor sign-in can be required for all or for the privileged accounts (18.81, 18.82) and the security check names who has none (18.83); two-factor sign-in (18.80); Caddy as the other reverse proxy (18.79); a certificate is mandatory (18.78); the panel serves HTTPS itself (18.77); scheduled, retained and encrypted backups (18.76); settings that an update brings are asked for (18.75); the index of tasks, with what is done and what remains, is 18.0; the assumptions are in section 17)
+**Document version: v132** (2026-12-05)
+**Program version: v0.80.0** (task 84: the panel speaks Russian, a globe button switches the language (18.100); task 83: the interface history survives a restart, and a stop of the panel waits for every history to be saved (18.99); task 82: the stored traffic history by device, with the applications of one device (18.98); task 81: the traffic history gets a directory the panel owns, a warning on the Overview is made only for a kind that has its link and tone, the marks of the config editor are checked against the real output of Suricata and drawn only for the file in the editor (18.97); task 80: Rules, Audit and Security with data, the sign-in steps, a history of the interface counters and a stored traffic history by application (18.96); task 79: IPS counters as cards, readable times and severity words on IPS and History, fixtures for IPS and History (18.95); task 78: Logs coloured by level, a tidy Settings list, one accent action on a screen, fixtures for more screens (18.94); task 77: a way out from each warning, bars and state on Network (18.93); task 76: the Alert Center reads by severity, the traffic chart fits a phone (18.92); task 75: severity on the Events rows, bars and chips on Traffic, the panel's own charts folded on Metrics (18.91); task 74: a graphite design for the whole panel, a new Overview with traffic by application, a new sign-in page and a code editor for Configs (18.90); task 73: "Why?" for a part that does not run (18.89); a screen-by-screen review of the panel (18.88); task 72: a grace period for the second factor policy (18.87); a review pass: one writer of users.json at a time (18.86); tasks 0-56 are done (18.58), 57 to 68 are all done (18.73, 18.81); two-factor sign-in can be required for all or for the privileged accounts (18.81, 18.82) and the security check names who has none (18.83); two-factor sign-in (18.80); Caddy as the other reverse proxy (18.79); a certificate is mandatory (18.78); the panel serves HTTPS itself (18.77); scheduled, retained and encrypted backups (18.76); settings that an update brings are asked for (18.75); the index of tasks, with what is done and what remains, is 18.0; the assumptions are in section 17)
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
+- v0.80.0: task 84 (18.100). The panel interface is in English and Russian: the globe button in the top bar and on the sign-in page switches the language and the choice is kept; the texts are translated where they meet the page, dates and numbers follow the language, and a test fails for a text with no Russian one.
 - v0.79.0: task 83 (18.99). The history of the interface counters is saved and read again after a restart, the downtime shows as a gap, and the panel waits for the traffic and interface histories to be saved when it stops.
 - v0.78.0: task 82 (18.98). The traffic history is kept per device as well, the Overview chart can be grouped by device and a device opens its applications, and the browser check no longer depends on the hour it runs.
 - v0.77.0: task 81 (18.97). The traffic history is saved in a directory of its own that the panel user owns (in v0.76.0 it was saved next to metrics.json, where the panel cannot create a file), every warning of the Overview is made through a table of kinds, and the config editor marks the line of a Suricata error only in the file the error is about.
@@ -25,6 +26,7 @@ Program changelog. Only the last five entries are kept; older ones are deleted (
 - v0.65.0: 18.82. `PANEL_2FA_REQUIRED=privileged` asks for a second factor only the accounts that may change the system; `-require-2fa` takes yes, privileged or no (bare means yes).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v132: v0.80.0. Task 84 done, 18.100 rewritten as done (decisions D302 to D304 revised, D313 to D316 new); rule 13 and section 13 name the dictionary; AGENTS.md rule 8 and CONTRIBUTING.md changed.
 - v131: tasks 84 to 88 planned (18.100 to 18.104, decisions D302 to D312); rule 13 and section 13 changed by the owner's decision of 2026-12-05.
 - v130: v0.79.0. Task 83 done, 18.99 written (decisions D298 to D301); D284 is replaced by D298.
 - v129: v0.78.0. Task 82 done, 18.98 written (decisions D292 to D297).
@@ -1204,7 +1206,7 @@ Task 0 (the prototype) and task 25 (the README) do not touch the gate, except th
 
 **Language (v0.23.0).** The program is English only: messages, the menu, errors, the panel text, comments, commits, log records and the names in the API and the metrics. The README and the guides in `docs/` are written in English first and kept in Russian next to them (`X.md` and `X.ru.md`, each linking to its twin); both are changed together, and `tests/docs.bats` checks it. This file, `AGENTS.md`, `CONTRIBUTING.md` and `SECURITY.md` are English only. The generated references (`docs/configuration.md` and `docs/configuration.ru.md`) come from `scripts/gen-config-doc.sh` (the English hints live in `panel/web/modules/settings-model.js`, the Russian ones in `scripts/config-hints.ru`). There is no i18n layer in the program. (Before v0.23.0 everything a human sees was in Russian; the old Russian texts of the log below are translated.)
 
-**Language of the panel (task 84).** From task 84 the panel interface is in English and Russian, switched by the globe button; the dictionaries are `panel/web/i18n/en.json` and `ru.json`. The rest stays English only: the CLI, the installer, logs, the API, the metrics and this file.
+**Language of the panel (task 84).** From task 84 the panel interface is in English and Russian, switched by the globe button; the dictionary is `panel/web/i18n/ru.json`, and the English text is its key. The rest stays English only: the CLI, the installer, logs, the API, the metrics and this file.
 
 Commits, Conventional Commits, a fixed format:
 
@@ -1394,7 +1396,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 81 | The traffic history in a directory of the panel, warnings by kind, config marks checked against real Suricata output | **done** (v0.77.0) (18.97) | v0.77.0 | 18.97 |
 | 82 | The stored traffic history by device | **done** (v0.78.0) (18.98) | v0.78.0 | 18.98 |
 | 83 | The interface history across restarts, a stop that waits for every save | **done** (v0.79.0) (18.99) | v0.79.0 | 18.99 |
-| 84 | A Russian interface with a language switch | **planned** (18.100) | | 18.100 |
+| 84 | A Russian interface with a language switch | **done** (v0.80.0) (18.100) | v0.80.0 | 18.100 |
 | 85 | A new design: Material Design 3 and liquid glass | **planned** (18.101) | | 18.101 |
 | 86 | Multi-user panel: the gaps of task 34 | **planned** (18.102) | | 18.102 |
 | 87 | GeoIP | **planned** (18.103) | | 18.103 |
@@ -3306,26 +3308,37 @@ Not in this task: an interface history that survives a restart of the panel (D28
 
 Not in this task: a name or label for a device (the history has the address only), and checking `suricata -T` of the version the installer builds (8.0.8).
 
-### 18.100 Task 84: a Russian interface with a language switch (planned)
+### 18.100 Task 84: a Russian interface with a language switch (done, v0.80.0)
 
-**The gap.** The panel is English only, and i18n was on the out-of-scope list (section 1, rule 13). The owner asked for the whole interface in Russian, with a globe icon in the panel that switches the language.
+**The gap.** The panel was English only, and i18n was on the out-of-scope list (section 1, rule 13). The owner asked for the whole interface in Russian, with the globe icon of the panel switching the language.
 
-**Acceptance criteria.**
+**What was built.**
 
-1. A globe button sits in the top bar and on the sign-in page; a click switches between English and Russian without a reload of the data. The choice is kept in `localStorage` (`dpistack.lang`); the first visit takes the language of the browser (`ru*` gives Russian, anything else English). `<html lang>` follows the choice, and the right language is on screen from the first paint.
-2. Every text a person reads is in both dictionaries: `index.html`, every module, the sign-in, two-factor, recovery and enrolment steps, the HTTPS notice, dialogs, tooltips, `aria-label`s, empty states and the messages of the API that reach the screen. A message the panel does not know is shown as the server sent it.
-3. Plurals use `Intl.PluralRules` (Russian has one, few and many); dates, times and numbers use `Intl` with the chosen language.
-4. `scripts/i18n-check.sh` is a stage of the gate: it fails when a key is in one dictionary and not in the other, when a placeholder differs between the two, and when a module shows a string literal that does not go through `t()`. A negative test shows that it fails.
-5. Not translated: the CLI, the installer, logs, the names in the API and the metrics, the `msg` of a Suricata rule, file names and config keys.
-6. The `ui-check` screenshot job also takes every screen in Russian; no text is cut off or overflows its box in either language.
+1. `panel/web/modules/i18n.js` and `panel/web/i18n/ru.json`. The globe button of the top bar (`#translate-btn`, which used to say that translation was not available) and a second one on the sign-in page switch between English and Russian; the code of the language that is on (EN or RU) sits beside the globe. The choice is kept in `localStorage` (`dpistack.lang`); a first visit takes the language of the browser (`ru*` gives Russian, anything else English). `<html lang>` and the title of the page follow the choice, and the page is painted before the first screen is shown.
+2. The translation happens where a text meets the page: text nodes, the attributes `aria-label`, `title`, `placeholder` and `alt`, the title of the page, and the messages of `confirm()` and `alert()`. A `MutationObserver` translates what the screens draw later, and switching back restores the English text exactly. A text with no entry is shown as it is. Not translated by design: the content of `<code>`, `<pre>`, `<textarea>`, the code editor and anything marked `data-no-i18n`.
+3. The dictionary has `strings` (the English text as the key) and `patterns` (a text with holes such as `{n}`, with the forms one, few, many and other for Russian numbers, picked by `Intl.PluralRules`). A hole that holds words is translated on its own, so `Add interface "eth1"? Suricata will be restarted.` needs one pattern. A text in several lines is translated line by line; a line joined with ` · ` is translated part by part, and one joined with `, ` only when every part has an entry.
+4. About 1,080 texts and 185 patterns: `index.html`, every module, the sign-in steps, dialogs, tooltips, the explanations of every setting (taken from `scripts/config-hints.ru`, which the CLI already used), and the errors that the API sends (`writeError` in `panel/internal/api`).
+5. Dates and numbers: `dateLocale()` and `numberLocale()` give `ru-RU` in Russian and `en-GB` and `en-US` in English; every `toLocale...("en-GB")` of the modules was changed to them.
+6. Texts that were made with `+` out of pieces were rewritten as one template literal each, because a piece cannot be translated; an English plural (`flow` and `flows`) became two whole texts or a pattern. The English text, and the 329 tests of the pure logic, did not change.
+7. The check is the test `panel/web/test/i18n.test.mjs` in the stage that runs `node --test`: the engine (language, plural forms, holes, lines, joins), the rules of the dictionary (no empty text, the same holes in both languages, all four plural forms), **every text found in `index.html` and in the scripts has a Russian text** (`test/i18n-scan.mjs` reads them, `i18n/ignore.json` lists the names and values that are not text), no text is made with `+`, every `writeError` text of the API has a Russian one, and a stand in for the page (the switch and back, `<code>`, `data-no-i18n`, the title, `confirm`). A negative case: a text with no entry fails the test and is named in its message.
+8. `scripts/ui-check/check.mjs` presses the globe after the English pass and visits every screen in Russian at every width: no sideways scroll, no heading or button left in English, the choice kept, and a screenshot of each (`ru-<screen>-<width>.png`).
+9. Docs: `docs/dashboard.md` and `.ru.md` (Language), the README in both languages, AGENTS.md rule 8 and CONTRIBUTING.md (a new text goes into `ru.json` in the same change).
 
-**Decisions taken now ("choose yourself").**
+**Shown as the program wrote them.** The Russian text covers what the panel writes. These come from programs and stay as they are: log lines, the output of the checks and of `dpistack` commands (the apply log, the update plan), the details that the watchdog reports in the checks list, the descriptions of Suricata rules and the text of an alert, and an error that a program returns inside an answer. The command line, the installer and the logs stay English (section 13).
+
+**Decisions.**
 
 | id | decision |
 | --- | --- |
-| D302 | **An own `t()` over two JSON dictionaries, plurals and formats from `Intl`.** `Intl` is the ready-made part, in every browser; a library such as i18next would add a vendored file and a build step for a switch between two languages. A third language is a new file |
-| D303 | **The language is kept in the browser, not on the server.** The sign-in page needs it before anyone is known. Task 86 may add a per-user copy that follows the account |
-| D304 | **This replaces "English only" for the panel interface and for nothing else.** Section 13 says so |
+| D302 | **Revised.** An own translation over one dictionary, plurals and formats from `Intl`; `Intl` is the ready-made part. **The English text is the key and the translation is done at the page**, not by `t("id")` calls in the modules: the modules and their 329 tests return English text, and rewriting about 10,000 lines and every test to ids would have changed what is already checked and tested. A library such as i18next would add a vendored file and a build step for two languages. The cost is that a text must be one whole piece (D314) |
+| D303 | The language is kept in the browser, not on the server: the sign-in page needs it before anyone is known. Task 86 may add a per-user copy |
+| D304 | "English only" is replaced for the panel interface and for nothing else (section 13) |
+| D313 | **The check is a test in the `node --test` stage, not a new script.** It needs no browser and runs with the other tests of the interface; the browser pass of `ui-check` covers the layout in Russian |
+| D314 | **A text of the panel is never made with `+`.** A template literal is one text that can have an entry; a plural is two whole texts or a pattern. The test fails for a piece |
+| D315 | **Server and program text is not translated** (the list above): its words are not known in advance, and a wrong translation of a check detail would hide what the program said |
+| D316 | **Dates and numbers follow the language** (`ru-RU`), through one place (`dateLocale`, `numberLocale`) |
+
+Not in this task: a third language, and a translation of the texts in the list "shown as the program wrote them".
 
 ### 18.101 Task 85: a new design, Material Design 3 and liquid glass (planned)
 

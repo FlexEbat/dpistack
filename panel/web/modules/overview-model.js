@@ -78,18 +78,18 @@ export function stateCards({ status, system, mode, alerts, now }) {
     const running = have.filter((c) => c.state === "active").length;
     const failed = have.some((c) => c.state === "failed");
     const stopped = have.some((c) => c.state === "inactive" && c.enabled);
-    cards.push({ label: "Components", value: running + " of " + have.length, note: "running", level: failed ? "crit" : stopped ? "warn" : "ok" });
+    cards.push({ label: "Components", value: `${running} of ${have.length}`, note: "running", level: failed ? "crit" : stopped ? "warn" : "ok" });
   }
   if (alerts) {
     const day = since(alerts, DAY_MS, now);
     const c = severityCounts(day);
-    cards.push({ label: "Alerts, 24 h", value: String(day.length), note: c.high ? c.high + " high severity" : "none of high severity", level: c.high ? "warn" : "na" });
+    cards.push({ label: "Alerts, 24 h", value: String(day.length), note: c.high ? `${c.high} high severity` : "none of high severity", level: c.high ? "warn" : "na" });
   }
   const loss = captureLoss(system);
   if (loss) {
     cards.push(
       loss.interfaces
-        ? { label: "Packets lost", value: String(loss.dropped), note: "on " + loss.interfaces + " capture interface" + (loss.interfaces > 1 ? "s" : ""), level: loss.dropped ? "warn" : "ok" }
+        ? { label: "Packets lost", value: String(loss.dropped), note: loss.interfaces > 1 ? `on ${loss.interfaces} capture interfaces` : `on ${loss.interfaces} capture interface`, level: loss.dropped ? "warn" : "ok" }
         : { label: "Capture", value: "none", note: "no interface is captured", level: "warn" },
     );
   }
@@ -119,7 +119,7 @@ export const WARNING_KINDS = {
 
 function item(kind, text, tone) {
   const k = WARNING_KINDS[kind];
-  if (!k) throw new Error("warning kind " + kind + " has no entry in WARNING_KINDS");
+  if (!k) throw new Error(`warning kind ${kind} has no entry in WARNING_KINDS`);
   return { kind, text, tone: tone || k.tone, link: k.link };
 }
 
@@ -141,15 +141,15 @@ function watchWarnings(health) {
 export function warningItems({ status, system, health }) {
   const out = [];
   for (const c of installed(status || {})) {
-    if (c.state === "failed") out.push(item("component.failed", c.id + " has failed."));
-    else if (c.state === "inactive" && c.enabled) out.push(item("component.stopped", c.id + " is stopped but set to start on boot."));
+    if (c.state === "failed") out.push(item("component.failed", `${c.id} has failed.`));
+    else if (c.state === "inactive" && c.enabled) out.push(item("component.stopped", `${c.id} is stopped but set to start on boot.`));
   }
   const loss = captureLoss(system);
   const suricata = ((status && status.components) || []).find((c) => c.id === "suricata");
   if (loss && !loss.interfaces && suricata && suricata.state === "active") out.push(item("capture.none", "Suricata is running but no interface is set to be captured."));
-  if (loss && loss.dropped > 0) out.push(item("capture.dropped", loss.dropped + " packets were dropped on the capture interfaces since boot."));
+  if (loss && loss.dropped > 0) out.push(item("capture.dropped", `${loss.dropped} packets were dropped on the capture interfaces since boot.`));
   for (const d of (system && system.disks) || []) {
-    if (d.total_bytes > 0 && (d.total_bytes - d.free_bytes) / d.total_bytes >= 0.9) out.push(item("disk.full", "The disk " + d.path + " is more than 90 % full."));
+    if (d.total_bytes > 0 && (d.total_bytes - d.free_bytes) / d.total_bytes >= 0.9) out.push(item("disk.full", `The disk ${d.path} is more than 90 % full.`));
   }
   out.push(...watchWarnings(health));
   return out;

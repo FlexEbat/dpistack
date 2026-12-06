@@ -5,6 +5,7 @@
 // /api/rules/*; the words and the checks are in rules2-model.js. Saving goes
 // through the same /api/config/local.rules as the Configs screen.
 
+import { numberLocale } from "./i18n.js";
 import { checkReport, diffSummary, findNote, findQuery, findRows, historyRows, lineDiff, statsNote, statsRows, versionRows } from "./rules2-model.js";
 import { humanBytes } from "./system.js";
 
@@ -28,7 +29,7 @@ function table(heads, rows, numeric = []) {
   return t;
 }
 
-const num = (n) => (n === null || n === undefined ? "n/a" : Number(n).toLocaleString("en-US"));
+const num = (n) => (n === null || n === undefined ? "n/a" : Number(n).toLocaleString(numberLocale()));
 
 // A cell that holds a number: right aligned, so the digits line up.
 const numCell = (n) => el("td", "num", num(n));

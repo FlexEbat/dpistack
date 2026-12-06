@@ -275,6 +275,45 @@ for (const [w, h] of WIDTHS) {
   const missing = schema.filter((k) => !shown.has(k));
   if (missing.length) problems.push(`settings: not drawn in any category: ${missing.join(", ")}`);
 }
+// Russian: the globe switches the whole panel, the choice is kept, and no
+// screen gets wider than the window. The English pass above has already
+// checked each screen's content, so here only the layout and the headings.
+{
+  await page.setViewport({ width: 1440, height: 900 });
+  await page.evaluate(() => document.getElementById("translate-btn").click());
+  await page.waitForFunction(() => document.documentElement.lang === "ru", { timeout: 10000 }).catch(() => problems.push("language: the globe does not switch the page to Russian"));
+  const kept = await page.evaluate(() => localStorage.getItem("dpistack.lang"));
+  if (kept !== "ru") problems.push(`language: the choice is not kept (${kept})`);
+  const code = await page.evaluate(() => document.querySelector("#translate-btn .lang-code")?.textContent);
+  if (code !== "RU") problems.push(`language: the globe shows ${code}, not RU`);
+  const brands = new Set(["dpistack", "Suricata", "nDPI", "EveBox", "ntopng", "IDS", "IPS", "DNS", "TLS", "GitHub", "Grafana"]);
+  for (const [w, h] of WIDTHS) {
+    await page.setViewport({ width: w, height: h });
+    for (const v of VIEWS) {
+      const found = await page.evaluate((v) => {
+        const b = document.querySelector(`button[data-view="${v}"]`);
+        if (b) b.click();
+        return !!b;
+      }, v);
+      if (!found) continue;
+      await new Promise((r) => setTimeout(r, 600));
+      const wide = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+      if (wide.sw > wide.cw) problems.push(`ru ${v} at ${w}px: the page scrolls sideways (${wide.sw} > ${wide.cw})`);
+      // the headings of the screen must not be left in English
+      const english = await page.evaluate((v) => {
+        const root = document.getElementById("view-" + v);
+        if (!root) return [];
+        return [...root.querySelectorAll("h1, h2, h3, th, button, label")]
+          .filter((e) => e.offsetParent)
+          .map((e) => e.textContent.trim())
+          .filter((t) => /^[A-Za-z][A-Za-z ,.'-]{3,}$/.test(t));
+      }, v);
+      const left = english.filter((t) => !brands.has(t));
+      if (left.length) problems.push(`ru ${v} at ${w}px: English left in ${[...new Set(left)].slice(0, 6).join(" | ")}`);
+      await page.screenshot({ path: `${out}/ru-${v}-${w}.png` });
+    }
+  }
+}
 await browser.close();
 
 if (problems.length) {

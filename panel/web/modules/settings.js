@@ -118,7 +118,7 @@ export function start(api, els, onError) {
       const del = el("button", "", "Remove");
       del.type = "button";
       del.addEventListener("click", async () => {
-        if (window.confirm("Remove the value of " + k.key + "?")) await secret(k, "");
+        if (window.confirm(`Remove the value of ${k.key}?`)) await secret(k, "");
       });
       row.append(del);
     }
@@ -217,11 +217,11 @@ export function start(api, els, onError) {
     card.append(el("h2", "", searching ? "Search results" : (GROUPS.find((g) => g[0] === category) || ["", ""])[1]));
     if (!items.length) {
       const hidden = searching ? 0 : keys.filter((k) => k.group === category && k.level !== "basic").length;
-      card.append(el("p", "muted empty", searching ? "No setting matches." : hidden ? "All " + hidden + " settings of this category are advanced settings, hidden until you turn on Show advanced settings." : "Nothing in this category at this level."));
+      card.append(el("p", "muted empty", searching ? "No setting matches." : hidden ? `All ${hidden} settings of this category are advanced settings, hidden until you turn on Show advanced settings.` : "Nothing in this category at this level."));
     }
     for (const k of items) card.append(makeRow(k));
     if (hiddenAdvanced > 0) {
-      card.append(el("p", "muted", hiddenAdvanced + " more " + (hiddenAdvanced === 1 ? "match" : "matches") + " among the advanced settings. Turn on Show advanced settings to see " + (hiddenAdvanced === 1 ? "it" : "them") + "."));
+      card.append(el("p", "muted", hiddenAdvanced === 1 ? "1 more match among the advanced settings. Turn on Show advanced settings to see it." : `${hiddenAdvanced} more matches among the advanced settings. Turn on Show advanced settings to see them.`));
     }
     els.groups.replaceChildren(...(box ? [box, card] : [card]));
   }
@@ -235,7 +235,7 @@ export function start(api, els, onError) {
       b.setAttribute("aria-pressed", on ? "true" : "false");
       const meta = el("span", "cat-meta");
       meta.append(el("span", "muted", c.count > 0 ? String(c.count) : ""));
-      if (c.advanced) meta.append(el("span", "muted", "+" + c.advanced + " advanced"));
+      if (c.advanced) meta.append(el("span", "muted", `+${c.advanced} advanced`));
       if (c.changed) meta.append(el("span", "badge warn", String(c.changed)));
       b.append(el("span", "cat-name", c.title), meta);
       b.addEventListener("click", () => {
@@ -256,7 +256,7 @@ export function start(api, els, onError) {
       const k = kmap.get(key);
       const ok = applies(k, valueOf);
       f.row.classList.toggle("inactive", !ok);
-      f.dep.textContent = ok ? "" : "Not used now. " + dependencyText(k) + ".";
+      f.dep.textContent = ok ? "" : `Not used now. ${dependencyText(k)}.`;
     }
   }
 
@@ -279,7 +279,7 @@ export function start(api, els, onError) {
     add("Setting", k.key);
     if (HINTS[k.key]) add("What it does", HINTS[k.key]);
     if (k.type === "enum") add("Allowed", k.options.join(", "));
-    else if (k.type === "int") add("Allowed", "a whole number" + (k.min !== null && k.max !== null ? " from " + k.min + " to " + k.max : ""));
+    else if (k.type === "int") add("Allowed", k.min !== null && k.max !== null ? `a whole number from ${k.min} to ${k.max}` : "a whole number");
     else add("Allowed", "text, checked when you press Check");
     add("Default", shown(k.default, k.effective));
     add("Saved value", k.secret ? (k.set ? "set" : "not set") : shown(k.value, k.effective));
@@ -318,7 +318,7 @@ export function start(api, els, onError) {
     if (!profiles.length) list.append(el("p", "muted empty", "No profiles yet."));
     for (const p of profiles) {
       const row = el("div", "profile");
-      row.append(el("span", "profile-name", p.name), el("span", "muted", p.count + " keys, by " + p.by));
+      row.append(el("span", "profile-name", p.name), el("span", "muted", `${p.count} keys, by ${p.by}`));
       const load = el("button", "small", "Load");
       load.type = "button";
       load.addEventListener("click", () => loadProfileByName(p.name));
@@ -359,7 +359,7 @@ export function start(api, els, onError) {
     els.check.disabled = n === 0;
     els.revert.disabled = n === 0;
     els.apply.disabled = n === 0 || checkedSig !== stageSig(values);
-    els.count.textContent = n ? "Changed: " + n : ""; // the summary above already says "No changes are staged."
+    els.count.textContent = n ? `Changed: ${n}` : ""; // the summary above already says "No changes are staged."
   }
 
   async function load() {
@@ -388,10 +388,10 @@ export function start(api, els, onError) {
     for (const w of res.warnings || []) {
       const p = el("p", "warn-line");
       p.append(
-        el("span", "", "Port " + w.port + " (" + w.key + ") is busy: " + w.holder + ". "),
+        el("span", "", `Port ${w.port} (${w.key}) is busy: ${w.holder}. `),
       );
       if (w.suggestion) {
-        const use = el("button", "", "Use " + w.suggestion);
+        const use = el("button", "", `Use ${w.suggestion}`);
         use.type = "button";
         use.addEventListener("click", () => {
           edits[w.key] = String(w.suggestion);
@@ -446,7 +446,7 @@ export function start(api, els, onError) {
         return;
       }
       const confirmAccess = needsAccessConfirm(values, keys);
-      if (confirmAccess && !window.confirm("The panels will be reachable from more than this machine (" + values.ACCESS_MODE + "). Continue?")) {
+      if (confirmAccess && !window.confirm(`The panels will be reachable from more than this machine (${values.ACCESS_MODE}). Continue?`)) {
         say("");
         return;
       }
@@ -518,7 +518,7 @@ export function start(api, els, onError) {
   }
 
   async function loadProfileByName(name) {
-    if (Object.keys(pending()).length && !window.confirm("Replace the staged changes with the profile " + name + "?")) return;
+    if (Object.keys(pending()).length && !window.confirm(`Replace the staged changes with the profile ${name}?`)) return;
     els.error.textContent = "";
     try {
       const res = await api("/api/settings/profiles/" + encodeURIComponent(name));
@@ -530,8 +530,8 @@ export function start(api, els, onError) {
       render();
       const n = Object.keys(out.edits).length;
       say(
-        'Profile "' + name + '" loaded: ' + n + " change" + (n === 1 ? "" : "s") + " staged, check them before applying." +
-          (out.skipped.length ? " Left out, not known here: " + out.skipped.join(", ") + "." : ""),
+        (n === 1 ? `Profile "${name}" loaded: 1 change staged, check them before applying.` : `Profile "${name}" loaded: ${n} changes staged, check them before applying.`) +
+          (out.skipped.length ? ` Left out, not known here: ${out.skipped.join(", ")}.` : ""),
       );
     } catch (err) {
       fail(err);
@@ -548,7 +548,7 @@ export function start(api, els, onError) {
       els.error.textContent = "There is nothing to save.";
       return;
     }
-    if (profiles.some((p) => p.name === name) && !window.confirm("Replace the profile " + name + "?")) return;
+    if (profiles.some((p) => p.name === name) && !window.confirm(`Replace the profile ${name}?`)) return;
     els.error.textContent = "";
     setBusy(true);
     try {
@@ -557,7 +557,7 @@ export function start(api, els, onError) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ values }),
       });
-      say('Profile "' + name + '" saved.');
+      say(`Profile "${name}" saved.`);
       els.profileName.value = "";
       await loadProfiles();
     } catch (err) {
@@ -569,11 +569,11 @@ export function start(api, els, onError) {
   }
 
   async function deleteProfile(name) {
-    if (!window.confirm("Delete the profile " + name + "?")) return;
+    if (!window.confirm(`Delete the profile ${name}?`)) return;
     els.error.textContent = "";
     try {
       await api("/api/settings/profiles/" + encodeURIComponent(name), { method: "DELETE" });
-      say('Profile "' + name + '" deleted.');
+      say(`Profile "${name}" deleted.`);
       await loadProfiles();
     } catch (err) {
       fail(err);

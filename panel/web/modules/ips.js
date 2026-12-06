@@ -3,6 +3,7 @@
 // capture offline. It never switches the mode: that is confirmed and counted
 // down on Components. Only a 401 signs the user out.
 
+import { dateLocale } from "./i18n.js";
 import { headline, checkRows, counterRows, NO_COUNTERS, ruleLines, parseSids, requestedText, testSummary, hostRows, hostBody, pcapFileProblem, pcapSummary, pcapAlertRows, pcapProtocolRows } from "./ips-model.js";
 
 const POLL_MS = 5000;
@@ -18,7 +19,7 @@ function el(tag, className, text) {
 // not a time is shown as it came.
 export function whenText(ts) {
   const d = new Date(String(ts || "").replace(/([+-]\d\d)(\d\d)$/, "$1:$2"));
-  return Number.isNaN(d.getTime()) ? String(ts || "") : d.toLocaleString("en-GB");
+  return Number.isNaN(d.getTime()) ? String(ts || "") : d.toLocaleString(dateLocale());
 }
 
 function badge(level, text) {
@@ -55,7 +56,7 @@ export function render(st, areas) {
   const cards = el("div", "kpis");
   for (const c of counters) {
     const card = el("div", "card kpi");
-    card.append(el("span", "kpi-label muted", c.title + " packets"), el("strong", "kpi-value", Number(c.value || 0).toLocaleString("en-GB")));
+    card.append(el("span", "kpi-label muted", `${c.title} packets`), el("strong", "kpi-value", Number(c.value || 0).toLocaleString(dateLocale())));
     cards.append(card);
   }
   areas.counters.replaceChildren(counters.length ? cards : el("p", "muted empty", NO_COUNTERS));

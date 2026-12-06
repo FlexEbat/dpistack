@@ -3,6 +3,7 @@
 // functions, no DOM, so node --test can load it. The alerts, the states and
 // the counts are those of `dpistack alerts list`; nothing is computed here.
 
+import { dateLocale } from "./i18n.js";
 const STATE_WORD = { new: "New", acknowledged: "Acknowledged", snoozed: "Snoozed", resolved: "Resolved" };
 const SEVERITY_WORD = { crit: "Critical", warn: "Warning", info: "Info" };
 const SEVERITY_LEVEL = { crit: "crit", warn: "warn", info: "na" };
@@ -49,7 +50,7 @@ export function summaryLine(counts) {
 // stateDetail is the small text under the state: until when, by whom.
 export function stateDetail(alert) {
   const parts = [];
-  if (alert.state === "snoozed" && alert.until) parts.push("until " + new Date(alert.until * 1000).toLocaleString("en-GB"));
+  if (alert.state === "snoozed" && alert.until) parts.push(`until ${new Date(alert.until * 1000).toLocaleString(dateLocale())}`);
   if (alert.by) parts.push("by " + alert.by);
   if (alert.state === "resolved" && alert.cleared) parts.push("cleared on its own");
   if (alert.note) parts.push(alert.note);
@@ -63,7 +64,7 @@ export function sourceWord(alert) {
 // seenText: how many times (Suricata) and the last time.
 export function seenText(alert) {
   const when = alert.last_seen ? new Date(alert.last_seen.replace(/([+-]\d\d)(\d\d)$/, "$1:$2")) : null;
-  const t = when && !Number.isNaN(when.getTime()) ? when.toLocaleString("en-GB") : alert.last_seen || "";
+  const t = when && !Number.isNaN(when.getTime()) ? when.toLocaleString(dateLocale()) : alert.last_seen || "";
   return alert.count ? `${alert.count} time${alert.count === 1 ? "" : "s"}, last ${t}` : t;
 }
 

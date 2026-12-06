@@ -1,5 +1,6 @@
 // The Alerts screen: the changes of check status that the watchdog wrote to
 // events.jsonl, newest first, with a filter by check.
+import { dateLocale } from "./i18n.js";
 import { tickets } from "./poll.js";
 
 const POLL_MS = 10000;
@@ -21,7 +22,7 @@ function option(value, text) {
 
 function when(iso) {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("en-GB");
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(dateLocale());
 }
 
 export const word = (s) => WORD[s] || s;

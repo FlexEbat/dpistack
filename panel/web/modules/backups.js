@@ -92,16 +92,16 @@ export function start(api, els, onError) {
       show(dry.output);
       if (!running) return;
       if (nothingToChange(dry.output)) {
-        say("Every file is the same as in " + name + ": there is nothing to restore.", false);
+        say(`Every file is the same as in ${name}: there is nothing to restore.`, false);
         return;
       }
-      if (!confirm("Restore the configuration from " + name + "? The files marked changed or new are replaced; the previous ones are kept in the backups folder of dpistack.")) {
+      if (!confirm(`Restore the configuration from ${name}? The files marked changed or new are replaced; the previous ones are kept in the backups folder of dpistack.`)) {
         say("Restore cancelled, nothing was changed.", false);
         return;
       }
       const res = await api(requestUrl(name, "restore"), { method: "POST", headers: { "Content-Type": "application/json" }, body: restoreBody(false) });
       show(res.output);
-      say("Restored from " + name + ". Run dpistack reconfigure to apply it.", false);
+      say(`Restored from ${name}. Run dpistack reconfigure to apply it.`, false);
     });
   }
 
@@ -109,7 +109,7 @@ export function start(api, els, onError) {
     await run(async () => {
       const res = await api(requestUrl(name, "verify"), { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
       show(res.output);
-      say(name + " is a sound backup.", false);
+      say(`${name} is a sound backup.`, false);
     });
   }
 
@@ -117,7 +117,7 @@ export function start(api, els, onError) {
     await run(async () => {
       const res = await api("/api/backups", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
       show(res.output);
-      say("Backup made: " + res.name, false);
+      say(`Backup made: ${res.name}`, false);
       await load(true);
     });
   }

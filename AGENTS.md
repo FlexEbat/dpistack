@@ -32,7 +32,7 @@ dpistack: an installer and a panel for the nDPI, Suricata, EveBox and ntopng sta
 5. Every decision and contract is recorded in the specification. The program version in `lib/common.sh` and in the specification changes together, and every merge into `main` is a new version followed by a tag and a release (section 12.3).
 6. New behavior comes with a test: bats for the shell, `go test` for the panel, `node --test` for the pure logic of the interface.
 7. Prefer ready-made solutions (packages, images, tools) to writing your own code when they exist.
-8. The program is English only: messages, the menu, errors and the panel text. The README and `docs/*.md` come in English and Russian (`*.ru.md`): change both. the specification, `AGENTS.md`, `CONTRIBUTING.md` and `SECURITY.md` are English only.
+8. The program is English: messages, the menu, errors and the logs. The panel interface is in English and Russian (task 84): every text the panel shows goes into `panel/web/i18n/ru.json` in the same change (the English text is the key), and a text is never made with `+` out of pieces: write one template literal. The test `panel/web/test/i18n.test.mjs` fails otherwise. The README and `docs/*.md` come in English and Russian (`*.ru.md`): change both. the specification, `AGENTS.md`, `CONTRIBUTING.md` and `SECURITY.md` are English only.
 
 ## Style and traps
 

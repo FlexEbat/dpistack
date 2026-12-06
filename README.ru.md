@@ -88,7 +88,7 @@ sudo ./install.sh install --dry-run -y        # показать план, ни�
 
 ## Панель
 
-Тринадцать экранов: Overview, Network, Traffic, Components, Settings, Configs, Rules, Exceptions, Logs, Events, Metrics, Tests и Alerts. Экран Settings строится из той же схемы, что и установщик, поэтому показывает каждый параметр, проверяет его перед применением, отмечает изменения, запускающие пересборку, и предупреждает о занятых портах, предлагая свободный. Подробнее: [docs/dashboard.ru.md](docs/dashboard.ru.md).
+Панель говорит по-английски и по-русски (язык переключает кнопка с глобусом). Тринадцать экранов: Overview, Network, Traffic, Components, Settings, Configs, Rules, Exceptions, Logs, Events, Metrics, Tests и Alerts. Экран Settings строится из той же схемы, что и установщик, поэтому показывает каждый параметр, проверяет его перед применением, отмечает изменения, запускающие пересборку, и предупреждает о занятых портах, предлагая свободный. Подробнее: [docs/dashboard.ru.md](docs/dashboard.ru.md).
 
 ## Адрес прослушивания и доступ
 

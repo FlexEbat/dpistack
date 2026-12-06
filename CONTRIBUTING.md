@@ -33,8 +33,9 @@ If `install.sh`, `lib/`, `templates/` or `bin/` changed, rebuild the single file
 
 1. Code and a test: bats for the shell, `go test` for Go, `node --test` for the interface logic. External commands in tests are replaced by stubs (`tests/mocks/`).
 2. A note in the specification: what changed and why, the decision taken, the version. The program version is in `lib/common.sh` and in the header of the specification.
-3. Documentation: if the behavior changes, update the matching file in `docs/` or the README, in English and in Russian (`*.ru.md`).
-4. Security: no secrets in logs, command arguments, API answers or commits; values are checked against the schema before use; the panel interface has no external resources.
+3. A new text in the panel goes into `panel/web/i18n/ru.json` in the same change (see `docs/dashboard.md`, Language); the test `panel/web/test/i18n.test.mjs` fails when one is missing.
+4. Documentation: if the behavior changes, update the matching file in `docs/` or the README, in English and in Russian (`*.ru.md`).
+5. Security: no secrets in logs, command arguments, API answers or commits; values are checked against the schema before use; the panel interface has no external resources.
 
 ## Style
 

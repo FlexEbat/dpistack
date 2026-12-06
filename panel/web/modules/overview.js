@@ -1,5 +1,6 @@
 // The Overview screen: overall health, the state cards, host gauges, traffic
 // charts, alerts, components and watchdog checks.
+import { dateLocale, numberLocale } from "./i18n.js";
 import { tickets } from "./poll.js";
 import { statCards, ifaceRows } from "./system.js";
 import { SERIES, seriesCard } from "./metrics.js";
@@ -70,9 +71,9 @@ export function ago(ts, now = Date.now()) {
   if (Number.isNaN(t)) return "";
   const s = Math.max(0, Math.round((now - t) / 1000));
   if (s < 60) return "just now";
-  if (s < 3600) return Math.floor(s / 60) + " min ago";
-  if (s < 86400) return Math.floor(s / 3600) + " h ago";
-  return Math.floor(s / 86400) + " d ago";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return `${Math.floor(s / 86400)} d ago`;
 }
 
 // render fills the status line, the components and the checks from one
@@ -84,7 +85,7 @@ export function render(status, areas) {
   areas.overall.replaceChildren(
     el("i", "dot tone-" + overall),
     el("strong", "", OVERALL[overall] || overall),
-    el("span", "muted", health ? "Checked " + fmtTime(health.ts) : "The watchdog has not written a report yet"),
+    el("span", "muted", health ? `Checked ${fmtTime(health.ts)}` : "The watchdog has not written a report yet"),
   );
 
   const grid = el("ul", "inventory");
@@ -94,12 +95,12 @@ export function render(status, areas) {
     grid.append(row(tone, c.id, meta, el("span", "state-text tone-" + tone, STATE[c.state] || c.state)));
   }
   const comps = [grid];
-  if (status.ndpi_plugin) comps.push(el("p", "muted", "nDPI plugin: " + status.ndpi_plugin));
+  if (status.ndpi_plugin) comps.push(el("p", "muted", `nDPI plugin: ${status.ndpi_plugin}`));
   areas.components.replaceChildren(...comps);
 
   const checks = health ? health.checks : [];
   const list = el("ul", "inventory checks-list");
-  for (const c of checks) list.append(row(c.status || "na", c.id, (c.detail || c.value || "") + (c.since ? " · since " + fmtTime(c.since) : ""), el("span", "state-text tone-" + (c.status || "na"), c.status || "na")));
+  for (const c of checks) list.append(row(c.status || "na", c.id, c.since ? `${c.detail || c.value || ""} · since ${fmtTime(c.since)}` : c.detail || c.value || "", el("span", "state-text tone-" + (c.status || "na"), c.status || "na")));
   areas.checks.replaceChildren(checks.length ? list : el("p", "muted empty", "No checks yet."));
 }
 
@@ -135,7 +136,7 @@ export function renderSystem(info, areas) {
     li.append(el("i", "dot tone-" + (up ? "ok" : "na")), el("strong", "", r.name));
     li.append(el("span", "muted", [r.state, r.speed].filter(Boolean).join(" · ")));
     li.append(el("span", "iface-flow", "↓ " + r.rx + "  ↑ " + r.tx));
-    if (r.lost || r.errors) li.append(el("span", "badge warn", r.lost + " dropped, " + r.errors + " errors"));
+    if (r.lost || r.errors) li.append(el("span", "badge warn", `${r.lost} dropped, ${r.errors} errors`));
     if (r.capture) li.append(el("span", "badge ok", r.capture));
     chips.append(li);
   }
@@ -172,7 +173,7 @@ export function renderFlows(flowRes, alerts, areas, history = null) {
   if (areas.flowRange) drawPeriods(areas.flowRange, !!stored);
   if (areas.flowGroup) drawGroup(areas.flowGroup, !!stored);
   const mode = stored ? (stored.by === "device" ? "device" : stored.device ? "one" : "app") : "app";
-  if (areas.flowTitle) areas.flowTitle.textContent = mode === "device" ? "Traffic by device" : mode === "one" ? "Traffic of " + stored.device + " by application" : "Traffic by application";
+  if (areas.flowTitle) areas.flowTitle.textContent = mode === "device" ? "Traffic by device" : mode === "one" ? `Traffic of ${stored.device} by application` : "Traffic by application";
   if (areas.appsTitle) areas.appsTitle.textContent = mode === "device" ? "Top devices" : mode === "one" ? "Top applications of the device" : "Top applications";
   areas.flowBox.hidden = !have;
   areas.appsBox.hidden = !have;
@@ -180,11 +181,20 @@ export function renderFlows(flowRes, alerts, areas, history = null) {
   if (!have) return;
 
   const tones = line.names.map((n, i) => (n === "Other" || n === "Other devices" ? "c6" : SERIES_TONES[i % 5]));
-  const fmt = (d) => new Date(d).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const fmt = (d) => new Date(d).toLocaleTimeString(dateLocale(), { hour: "2-digit", minute: "2-digit" });
   const markers = (alerts || []).map((a) => ({ index: bucketOf(line, Date.parse(a.time)), severity: a.severity })).filter((m) => m.index >= 0);
-  areas.flowNote.textContent = stored
-    ? "Counted since " + new Date(stored.since).toLocaleString([], { dateStyle: "short", timeStyle: "short" }) + ", " + stored.flows.toLocaleString("en-US") + (mode === "app" ? " flows" : " flow ends (a flow between two devices counts for both)") + ", steps of " + Math.round(stored.width / 60000) + " min"
-    : "Newest " + line.flows + " flows, " + fmt(line.from) + " to " + fmt(line.to) + (line.flows >= FLOW_LIMIT ? " (the most the panel keeps)" : "");
+  if (stored) {
+    const since = new Date(stored.since).toLocaleString(dateLocale(), { dateStyle: "short", timeStyle: "short" });
+    const flows = stored.flows.toLocaleString(numberLocale());
+    const step = Math.round(stored.width / 60000);
+    areas.flowNote.textContent =
+      mode === "app"
+        ? `Counted since ${since}, ${flows} flows, steps of ${step} min`
+        : `Counted since ${since}, ${flows} flow ends (a flow between two devices counts for both), steps of ${step} min`;
+  } else {
+    const range = `${line.flows} flows, ${fmt(line.from)} to ${fmt(line.to)}`;
+    areas.flowNote.textContent = line.flows >= FLOW_LIMIT ? `Newest ${range} (the most the panel keeps)` : `Newest ${range}`;
+  }
   areas.flowLegend.replaceChildren(
     ...line.names.map((n, i) => {
       const li = el("li");
@@ -211,7 +221,7 @@ export function renderFlows(flowRes, alerts, areas, history = null) {
       const b = el("button", "link-button", a.app);
       b.type = "button";
       b.dataset.device = a.app;
-      b.title = "Applications of " + a.app;
+      b.title = `Applications of ${a.app}`;
       name.replaceChildren(b);
     }
     appList.append(row);
@@ -220,7 +230,7 @@ export function renderFlows(flowRes, alerts, areas, history = null) {
 
   const who = talkers(conns);
   const whoList = el("ul", "shares");
-  who.forEach((d, i) => whoList.append(shareRow(d.ip, humanBytes(d.bytes) + " · " + d.flows + " flows", d.share, i === 0 ? "lead" : "")));
+  who.forEach((d, i) => whoList.append(shareRow(d.ip, `${humanBytes(d.bytes)} · ${d.flows} flows`, d.share, i === 0 ? "lead" : "")));
   areas.talkers.replaceChildren(who.length ? whoList : el("p", "muted empty", "No private addresses in the newest flows."));
 }
 
@@ -320,8 +330,8 @@ export function renderGlance({ status, system, mode, eve }, areas, now = Date.no
       li.append(el("i", "dot sev-" + sev), el("span", "", SEVERITY_NAME[sev] + " " + n));
       legend.append(li);
     }
-    const capped = alerts.length >= ALERT_LIMIT ? ", of the latest " + ALERT_LIMIT : "";
-    areas.severity.replaceChildren(el("p", "muted", "Last 24 hours" + capped), total ? bar : el("span"), legend);
+    const last24 = alerts.length >= ALERT_LIMIT ? `Last 24 hours, of the latest ${ALERT_LIMIT}` : "Last 24 hours";
+    areas.severity.replaceChildren(el("p", "muted", last24), total ? bar : el("span"), legend);
     const latest = alerts.slice(0, 6);
     const items = el("ul", "alert-list");
     for (const a of latest) {

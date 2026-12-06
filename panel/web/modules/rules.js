@@ -1,6 +1,7 @@
 // The Rules screen: sources, groups, single rules by sid, search, and the
 // "update now" button with the result and time of the last update.
 
+import { dateLocale } from "./i18n.js";
 const WAIT_MS = 3000;
 const WAIT_TRIES = 140; // a little over the 7 minutes the panel gives an update
 const PENDING = "Changes take effect after the rules are updated: press \"Update now\".";
@@ -38,7 +39,7 @@ export function parseConf(text) {
 
 function when(iso) {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("en-GB");
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(dateLocale());
 }
 
 export function start(api, els, onError) {

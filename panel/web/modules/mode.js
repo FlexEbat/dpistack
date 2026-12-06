@@ -101,8 +101,7 @@ export function start(api, els, onError) {
 
   els.ips.onclick = () => {
     const ok = confirm(
-      "Enable IPS? Suricata will be restarted, and the host traffic will go through it and may be blocked by drop rules. " +
-        "After enabling you have a short time to press \"Confirm IPS\"; if you miss it, the mode returns to IDS by itself.",
+      `Enable IPS? Suricata will be restarted, and the host traffic will go through it and may be blocked by drop rules. After enabling you have a short time to press "Confirm IPS"; if you miss it, the mode returns to IDS by itself.`,
     );
     if (ok) post("/api/mode", { mode: "ips", acknowledged: true });
   };
