@@ -3,6 +3,7 @@
 // source is extra; one that fails is left out and only a 401 signs the user
 // out. The model is in traffic-model.js.
 
+import { dateLocale } from "./i18n.js";
 import { applications, availability, connections, detail, devices, domains, filterConnections, filterDomains, ntopngUrl } from "./traffic-model.js";
 import { humanBytes } from "./system.js";
 
@@ -19,7 +20,7 @@ function el(tag, className, text) {
 function when(iso) {
   if (!iso) return "";
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("en-GB");
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(dateLocale());
 }
 
 // bytesCell is a number with a thin bar under it, to compare the rows.

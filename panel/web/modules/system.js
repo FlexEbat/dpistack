@@ -22,8 +22,8 @@ export function uptimeText(seconds) {
   const h = Math.floor((s % 86400) / 3600);
   const m = Math.floor((s % 3600) / 60);
   if (d > 0) return d + " d " + h + " h";
-  if (h > 0) return h + " h " + m + " min";
-  if (m > 0) return m + " min";
+  if (h > 0) return `${h} h ${m} min`;
+  if (m > 0) return `${m} min`;
   return s + " s";
 }
 
@@ -47,22 +47,22 @@ export function statCards(info) {
   const cards = [];
   if (info.cpu && info.cpu.percent !== null && info.cpu.percent !== undefined) {
     const p = Math.round(info.cpu.percent);
-    cards.push({ label: "CPU", value: p + " %", note: info.cpu.cores + " cores", level: level(p) });
+    cards.push({ label: "CPU", value: p + " %", note: `${info.cpu.cores} cores`, level: level(p) });
   } else if (info.cpu && info.cpu.cores) {
-    cards.push({ label: "CPU", value: "measuring", note: info.cpu.cores + " cores", level: "na" });
+    cards.push({ label: "CPU", value: "measuring", note: `${info.cpu.cores} cores`, level: "na" });
   }
   if (info.load && info.load.length === 3) {
-    cards.push({ label: "Load", value: info.load[0].toFixed(2), note: info.load[1].toFixed(2) + " / " + info.load[2].toFixed(2) + " (5 / 15 min)", level: "na" });
+    cards.push({ label: "Load", value: info.load[0].toFixed(2), note: `${info.load[1].toFixed(2)} / ${info.load[2].toFixed(2)} (5 / 15 min)`, level: "na" });
   }
   const m = info.memory;
   if (m && m.total_kb > 0) {
     const p = usedPercent(m.total_kb, m.available_kb);
-    cards.push({ label: "Memory", value: p + " %", note: humanBytes((m.total_kb - m.available_kb) * 1024) + " of " + humanBytes(m.total_kb * 1024), level: level(p) });
+    cards.push({ label: "Memory", value: p + " %", note: `${humanBytes((m.total_kb - m.available_kb) * 1024)} of ${humanBytes(m.total_kb * 1024)}`, level: level(p) });
   }
   for (const d of info.disks || []) {
     const p = usedPercent(d.total_bytes, d.free_bytes);
     if (p === null) continue;
-    cards.push({ label: "Disk " + d.path, value: p + " %", note: humanBytes(d.free_bytes) + " free of " + humanBytes(d.total_bytes), level: level(p) });
+    cards.push({ label: `Disk ${d.path}`, value: p + " %", note: `${humanBytes(d.free_bytes)} free of ${humanBytes(d.total_bytes)}`, level: level(p) });
   }
   if (info.uptime_seconds > 0) cards.push({ label: "Uptime", value: uptimeText(info.uptime_seconds), note: "", level: "na" });
   return cards;
@@ -74,7 +74,7 @@ export function ifaceRows(info) {
   return (info.interfaces || []).map((i) => ({
     name: i.name,
     state: i.state || "",
-    speed: i.speed_mbps ? i.speed_mbps + " Mbit/s" : "",
+    speed: i.speed_mbps ? `${i.speed_mbps} Mbit/s` : "",
     rx: humanBytes(i.rx_bytes),
     tx: humanBytes(i.tx_bytes),
     rxBytes: i.rx_bytes || 0,

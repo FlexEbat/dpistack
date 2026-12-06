@@ -3,6 +3,7 @@
 // Charts are plain SVG (charts.js); a series that cannot exist is shown as a note with
 // the reason, never as a flat line at zero, and a gap in the data is a gap
 // in the line.
+import { dateLocale, numberLocale } from "./i18n.js";
 import { tickets } from "./poll.js";
 import { areaChart } from "./charts.js";
 
@@ -11,12 +12,12 @@ const POLL_MS = 30000; // the server samples every 30 s, so asking more often sh
 // What the screen shows per series, in order. Conversions keep the numbers
 // readable: bytes become megabytes, the free share becomes percent.
 export const SERIES = [
-  { name: "pps", tone: "a", title: "Packets per second", format: (v) => `${Math.round(v).toLocaleString("en-US")} pkt/s` },
-  { name: "drops", tone: "c", title: "Packet drops per second", format: (v) => `${v.toLocaleString("en-US", { maximumFractionDigits: 2 })} pkt/s` },
-  { name: "cpu", tone: "b", title: "Panel CPU", format: (v) => `${v.toLocaleString("en-US", { maximumFractionDigits: 1 })} %` },
+  { name: "pps", tone: "a", title: "Packets per second", format: (v) => `${Math.round(v).toLocaleString(numberLocale())} pkt/s` },
+  { name: "drops", tone: "c", title: "Packet drops per second", format: (v) => `${v.toLocaleString(numberLocale(), { maximumFractionDigits: 2 })} pkt/s` },
+  { name: "cpu", tone: "b", title: "Panel CPU", format: (v) => `${v.toLocaleString(numberLocale(), { maximumFractionDigits: 1 })} %` },
   { name: "rss", tone: "d", title: "Panel memory", format: bytes },
   { name: "eve_size", tone: "a", title: "eve.json size", format: bytes },
-  { name: "disk", tone: "b", title: "Free space on the log disk", scale: 100, format: (v) => `${v.toLocaleString("en-US", { maximumFractionDigits: 1 })} %` },
+  { name: "disk", tone: "b", title: "Free space on the log disk", scale: 100, format: (v) => `${v.toLocaleString(numberLocale(), { maximumFractionDigits: 1 })} %` },
 ];
 
 // layout puts the traffic and log charts first and the panel's own CPU and
@@ -51,7 +52,7 @@ function bytes(v) {
     v /= 1024;
     i++;
   }
-  return `${v.toLocaleString("en-US", { maximumFractionDigits: v < 10 && i > 0 ? 1 : 0 })} ${units[i]}`;
+  return `${v.toLocaleString(numberLocale(), { maximumFractionDigits: v < 10 && i > 0 ? 1 : 0 })} ${units[i]}`;
 }
 
 function el(tag, className, text) {
@@ -69,7 +70,7 @@ export function labelsOf(count, meta) {
   if (Number.isNaN(t0)) return [];
   return Array.from({ length: count }, (_, i) => {
     const d = new Date(t0 + i * meta.step * 1000);
-    return d.toLocaleTimeString("en-GB", { hour12: false });
+    return d.toLocaleTimeString(dateLocale(), { hour12: false });
   });
 }
 

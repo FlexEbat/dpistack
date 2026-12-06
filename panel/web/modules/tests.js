@@ -2,6 +2,7 @@
 // row with its status and the reason. "Last result" is read from the server,
 // so it is still there after the panel or the page is restarted.
 
+import { dateLocale } from "./i18n.js";
 const WAIT_MS = 3000;
 const WAIT_TRIES = 80; // about four minutes: the server gives a run three
 const STATUS = { pass: "passed", fail: "failed", skip: "skipped" };
@@ -23,7 +24,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function when(iso) {
   if (!iso) return "";
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("en-GB");
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(dateLocale());
 }
 
 // rows draws the results. The status is a word as well as a style, so it

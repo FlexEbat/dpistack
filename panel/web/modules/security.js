@@ -67,7 +67,7 @@ export function start(api, areas, onError, perms) {
       const tr = el("tr");
       const what = el("div");
       what.append(el("div", "", c.title), el("div", "muted", c.detail));
-      if (c.fix) what.append(el("div", "hint", "To fix: " + c.fix));
+      if (c.fix) what.append(el("div", "hint", `To fix: ${c.fix}`));
       tr.append(cell(badge(levelOf(c.level), levelWord(c.level))), cell(what));
       return tr;
     });
@@ -100,7 +100,7 @@ export function start(api, areas, onError, perms) {
     const rows = list.map((t) => {
       const tr = el("tr");
       const what = el("div");
-      what.append(el("div", "", t.name), el("div", "muted", scopeText(t.scope) + (t.user ? " (owner " + t.user + ")" : "")));
+      what.append(el("div", "", t.name), el("div", "muted", t.user ? `${scopeText(t.scope)} (owner ${t.user})` : scopeText(t.scope)));
       tr.append(
         cell(what),
         cell(el("span", "", t.created)),
@@ -179,14 +179,14 @@ export function start(api, areas, onError, perms) {
 
   const endSession = (s) => act(() => api("/api/security/sessions/" + encodeURIComponent(s.handle), { method: "DELETE" }), s.current ? "" : "Session ended.");
   const revoke = (t) => {
-    if (!window.confirm('Revoke the token "' + t.name + '"? Scripts that use it stop working at once.')) return;
-    act(() => api("/api/security/tokens/" + encodeURIComponent(t.id), { method: "DELETE" }), 'Token "' + t.name + '" revoked.');
+    if (!window.confirm(`Revoke the token "${t.name}"? Scripts that use it stop working at once.`)) return;
+    act(() => api("/api/security/tokens/" + encodeURIComponent(t.id), { method: "DELETE" }), `Token "${t.name}" revoked.`);
   };
 
   async function endOthers() {
     await act(async () => {
       const res = await api("/api/security/sessions/revoke-others", { method: "POST" });
-      say(res.ended + " other session" + (res.ended === 1 ? "" : "s") + " ended.");
+      say(res.ended === 1 ? "1 other session ended." : `${res.ended} other sessions ended.`);
     });
   }
 
@@ -219,7 +219,7 @@ export function start(api, areas, onError, perms) {
       areas.secretNote.textContent = TOKEN_SHOWN_ONCE;
       areas.secretBox.hidden = false;
       areas.tokenName.value = "";
-      say('Token "' + built.body.name + '" made.');
+      say(`Token "${built.body.name}" made.`);
     } catch (err) {
       // A refused request changed nothing: keep its words, read nothing again.
       if (running) fail(err);

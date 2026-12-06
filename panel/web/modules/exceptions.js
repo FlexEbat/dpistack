@@ -77,7 +77,7 @@ export function start(api, els, onError) {
       els.error.textContent = checked.problem;
       return;
     }
-    if (checked.warnings.length && !confirm(checked.warnings.join("\n") + "\n\nAdd it?")) return;
+    if (checked.warnings.length && !confirm(`${checked.warnings.join("\n")}\n\nAdd it?`)) return;
     els.add.disabled = true;
     els.message.textContent = "Checking the file with Suricata and reloading...";
     try {

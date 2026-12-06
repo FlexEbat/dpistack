@@ -4,6 +4,7 @@
 // again. Without the permission events.ack there are no buttons. Only a 401
 // signs the user out.
 
+import { dateLocale } from "./i18n.js";
 import { stateWord, severityWord, severityLevel, stateLevel, actionsFor, query, summaryLine, stateDetail, sourceWord, seenText, decisions, actionWord, bodyFor, SNOOZE_CHOICES } from "./alertcenter-model.js";
 
 const POLL_MS = 10000;
@@ -104,7 +105,9 @@ export function start(api, areas, onError, canAck) {
     t.append(head);
     for (const r of rows) {
       const tr = el("tr");
-      tr.append(el("td", "", new Date(r.ts).toLocaleString("en-GB")), el("td", "", r.by || ""), el("td", "", actionWord(r.action) + (r.note ? ": " + r.note : "")), el("td", "", `${r.key} ${r.title || ""}`));
+      const what = el("td", "", actionWord(r.action));
+      if (r.note) what.append(": " + r.note); // the note is the person's own text, a node of its own
+      tr.append(el("td", "", new Date(r.ts).toLocaleString(dateLocale())), el("td", "", r.by || ""), what, el("td", "", `${r.key} ${r.title || ""}`));
       t.append(tr);
     }
     areas.history.replaceChildren(t);

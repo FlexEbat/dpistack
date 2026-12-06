@@ -38,7 +38,7 @@ export function expiryText(e) {
   if (e.expired) return `expired on ${e.expires}, removed at the next cleanup`;
   if (e.expires === "never" || e.days_left === null || e.days_left === undefined) return "never expires";
   if (e.days_left === 0) return `last day is today (${e.expires})`;
-  return `until ${e.expires}, ${e.days_left} ${e.days_left === 1 ? "day" : "days"} left`;
+  return e.days_left === 1 ? `until ${e.expires}, 1 day left` : `until ${e.expires}, ${e.days_left} days left`;
 }
 
 // ordered puts what needs attention first: expired entries, then the ones
@@ -55,7 +55,7 @@ export function summary(list) {
   if (!entries.length) return "No exceptions. Every rule alerts as written.";
   const soon = managed.filter((e) => !e.expired && e.days_left !== null && e.days_left !== undefined && e.days_left <= 7).length;
   const expired = managed.filter((e) => e.expired).length;
-  const parts = [`${managed.length} ${managed.length === 1 ? "exception" : "exceptions"}`];
+  const parts = [managed.length === 1 ? "1 exception" : `${managed.length} exceptions`];
   if (soon) parts.push(`${soon} ending within 7 days`);
   if (expired) parts.push(`${expired} expired`);
   const other = entries.length - managed.length;
@@ -68,7 +68,9 @@ export function defaultText(list) {
   const d = list && Number.isInteger(list.default_days) ? list.default_days : 30;
   return d === 0
     ? "With no choice, a new exception never expires (setting EXCEPTIONS_DEFAULT_DAYS is 0)."
-    : `With no choice, a new exception lasts ${d} ${d === 1 ? "day" : "days"} (setting EXCEPTIONS_DEFAULT_DAYS).`;
+    : d === 1
+      ? "With no choice, a new exception lasts 1 day (setting EXCEPTIONS_DEFAULT_DAYS)."
+      : `With no choice, a new exception lasts ${d} days (setting EXCEPTIONS_DEFAULT_DAYS).`;
 }
 
 const whole = (v) => (/^[0-9]{1,9}$/.test(String(v).trim()) ? Number(String(v).trim()) : NaN);

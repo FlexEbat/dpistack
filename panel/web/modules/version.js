@@ -5,7 +5,7 @@
 // when shows an ISO time the way a person reads it.
 export function when(iso) {
   const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})(Z|[+-]00:00)$/.exec(String(iso || ""));
-  return m ? m[1] + " " + m[2] + " UTC" : String(iso || "");
+  return m ? `${m[1]} ${m[2]} UTC` : String(iso || "");
 }
 
 // facts lists what the Build info window shows; a row without data is left
@@ -16,7 +16,7 @@ export function facts(info) {
   const rows = [["Version", "v" + info.version]];
   if (b.time) rows.push(["Build time", when(b.time)]);
   if (b.commit) rows.push(["Commit", String(b.commit).slice(0, 12), String(b.commit)]);
-  if (b.go) rows.push(["Runtime", b.platform ? b.go + " on " + b.platform : b.go]);
+  if (b.go) rows.push(["Runtime", b.platform ? `${b.go} on ${b.platform}` : b.go]);
   if (info.latest) rows.push(["Latest release", "v" + info.latest]);
   return rows;
 }
@@ -28,23 +28,19 @@ export function badge(info) {
   if (info.update_available && info.latest) {
     return {
       text: version,
-      title: "Update available: v" + info.latest + ". Click to update.",
+      title: `Update available: v${info.latest}. Click to update.`,
       update: true,
       visible: true,
     };
   }
-  const title = info.check_error ? "dpistack " + version + " (update check: " + info.check_error + ")" : "dpistack " + version;
+  const title = info.check_error ? `dpistack ${version} (update check: ${info.check_error})` : `dpistack ${version}`;
   return { text: version, title, update: false, visible: true };
 }
 
 // question is the text of the dialog.
 export function question(info) {
   return (
-    "Update dpistack from v" +
-    info.version +
-    " to v" +
-    info.latest +
-    "? Your settings are kept. The panel restarts for a moment, then this page reloads."
+    `Update dpistack from v${info.version} to v${info.latest}? Your settings are kept. The panel restarts for a moment, then this page reloads.`
   );
 }
 
@@ -110,7 +106,7 @@ export function start(api, els) {
         const copy = document.createElement("button");
         copy.type = "button";
         copy.className = "icon-btn small";
-        copy.setAttribute("aria-label", "Copy " + label);
+        copy.setAttribute("aria-label", `Copy ${label}`);
         copy.textContent = "Copy";
         copy.addEventListener("click", async () => {
           try {
@@ -133,7 +129,7 @@ export function start(api, els) {
     const update = !!info.update_available;
     if (els.banner) els.banner.hidden = !update;
     if (update) els.text.textContent = question(info);
-    els.status.textContent = update ? "" : info.check_error ? "Update check: " + info.check_error : "No newer release.";
+    els.status.textContent = update ? "" : info.check_error ? `Update check: ${info.check_error}` : "No newer release.";
     els.log.textContent = "";
     els.yes.disabled = false;
     els.no.disabled = false;
@@ -152,7 +148,7 @@ export function start(api, els) {
     try {
       els.plan.textContent = planText(await api("/api/update/plan"));
     } catch (err) {
-      els.plan.textContent = "The plan could not be read (" + err.message + "). The update itself is not affected.";
+      els.plan.textContent = `The plan could not be read (${err.message}). The update itself is not affected.`;
     }
   }
 

@@ -6,10 +6,11 @@
 // check` through the panel's API and are shown as they are; nothing here
 // computes a count of its own.
 
+import { dateLocale } from "./i18n.js";
 const when = (iso) => {
   if (!iso) return "";
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString("en-GB");
+  return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString(dateLocale());
 };
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 

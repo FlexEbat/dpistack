@@ -1,0 +1,1984 @@
+{
+ "strings": {
+  "(no description)": "(без описания)",
+  "(would drop)": "(было бы отброшено)",
+  ". A read token may only read. A token with a role never holds more than you may do, and it expires. Tokens and sessions can be managed only from here, never with a token.": ". Токен для чтения только читает. Токен с ролью никогда не даёт больше, чем разрешено вам, и имеет срок действия. Токенами и сеансами можно управлять только здесь, но не с помощью токена.",
+  "1 high": "1, высокая",
+  "1 hour": "1 час",
+  "1 item": "1 элемент",
+  "1 more match among the advanced settings. Turn on Show advanced settings to see it.": "Ещё 1 совпадение среди расширенных настроек. Включите «Показать расширенные настройки», чтобы увидеть его.",
+  "1 other session ended.": "Завершён 1 другой сеанс.",
+  "1 to 100 values are required": "Нужно от 1 до 100 значений",
+  "10.0.0.5 or 10.0.0.0/24": "10.0.0.5 или 10.0.0.0/24",
+  "12 hours": "12 часов",
+  "2 medium": "2, средняя",
+  "203.0.113.7 or 203.0.113.0/24": "203.0.113.7 или 203.0.113.0/24",
+  "24 hours": "24 часа",
+  "3 low": "3, низкая",
+  "6 digit code": "6-значный код",
+  "6 hours": "6 часов",
+  "7 days": "7 дней",
+  "A JA3 hash is a short fingerprint of how a program opens a TLS connection, so it names the program (a malware family, a scanner) even when the site name changes. Put the hash from a report into content, in lower case. A rule that uses ja3.hash makes Suricata turn JA3 on by itself. A common browser shares its fingerprint with many other programs and a new version of a program changes it, so treat a hit as a lead to check and not as proof.": "Хеш JA3 — короткий отпечаток того, как программа открывает TLS-соединение, поэтому он называет программу (семейство вредоносного ПО, сканер), даже когда имя сайта меняется. Поместите хеш из отчёта в content строчными буквами. Правило с ja3.hash заставляет Suricata включить JA3 самостоятельно. Обычный браузер делит отпечаток со многими другими программами, а новая версия программы его меняет, поэтому считайте срабатывание поводом проверить, а не доказательством.",
+  "A blocked host is dropped by a Suricata rule; an allowed host is never blocked, even by a rule for its whole network. A drop rule only alerts while the mode is IDS.": "Трафик заблокированного узла отбрасывается правилом Suricata; разрешённый узел не блокируется никогда, даже правилом для всей его сети. Пока включён режим IDS, правило отбрасывания только создаёт оповещение.",
+  "A change is": "Изменение",
+  "A daily or weekly summary of the traffic, the applications, the devices and the alerts. It is kept by the watchdog when HISTORY_ENABLE is on (Settings).": "Ежедневная или еженедельная сводка по трафику, приложениям, устройствам и оповещениям. Её ведёт сторожевой процесс, когда включён HISTORY_ENABLE (Настройки).",
+  "A feature added since you last reviewed the settings, still at its default": "Возможность, добавленная после вашего последнего просмотра настроек, всё ещё со значением по умолчанию",
+  "A grace period for PANEL_2FA_REQUIRED, in days after an account is created: until then an account that has no second factor yet signs in with its password alone and is asked to set one up in Account; after it, it must. 0 is no grace period, so the requirement applies from the first sign in. An account without a creation date has no grace. It changes nothing while PANEL_2FA_REQUIRED is no.": " Отсрочка для PANEL_2FA_REQUIRED в днях после создания записи: пока она идёт, запись без второго фактора входит по одному паролю, и ей предлагают настроить его в разделе Account; после неё второй фактор обязателен. 0 — без отсрочки, требование действует с первого входа. У записи без даты создания отсрочки нет. Пока PANEL_2FA_REQUIRED равен no, ничего не меняет.",
+  "A heavy change: it starts a reinstall or a rebuild.": "Тяжёлое изменение: запускает переустановку или пересборку.",
+  "A light change: files are written again and the components restart.": "Лёгкое изменение: файлы записываются заново, компоненты перезапускаются.",
+  "A line written by hand; edit it in Configs.": "Строка, написанная вручную; изменяйте её в «Конфигурациях».",
+  "A pass rule tells Suricata to stop inspecting the traffic of one address, in both directions, so no other rule alerts for it and it is never dropped. Use it for a scanner or a backup server you run yourself that causes alerts you understand. Change the address. A pass rule takes the host out of every check, so keep the list short; to silence one rule only, disable that rule in Rules instead.": "Правило pass говорит Suricata прекратить проверку трафика одного адреса в обе стороны, поэтому ни одно другое правило не оповещает о нём, и он никогда не отбрасывается. Используйте его для сканера или сервера резервного копирования, который вы запускаете сами и который вызывает понятные вам оповещения. Измените адрес. Правило pass выводит узел из всех проверок, поэтому держите список коротким; чтобы заглушить только одно правило, отключите его в «Правилах».",
+  "A profile is a named set of settings. Loading one stages its values, so you see the change and check it before applying. Secrets are never saved in a profile.": "Профиль — это именованный набор настроек. При загрузке его значения только подготавливаются, поэтому вы видите изменение и проверяете его перед применением. Секреты в профиле не сохраняются.",
+  "A profile name is 1 to 32 characters: lowercase letters, digits, - and _.": "Имя профиля — от 1 до 32 символов: строчные буквы, цифры, - и _.",
+  "A rule or a group switched to drop blocks what it matches instead of only raising an alert. It takes effect in IPS mode, with the next rules update. Use Drop in the search results or on a group below.": "Правило или группа, переведённые в режим отбрасывания, блокируют подходящий трафик, а не только создают оповещение. Это действует в режиме IPS, со следующим обновлением правил. Используйте «Отбрасывать» в результатах поиска или у группы ниже.",
+  "A template adds one rule at the end of the file with the next free sid. Change the values in it, then use Check.": "Шаблон добавляет одно правило в конец файла со следующим свободным sid. Измените в нём значения, затем нажмите «Проверить».",
+  "A token lets a script call the API as you, with": "Токен позволяет скрипту вызывать API от вашего имени с заголовком",
+  "AF_PACKET ring version: auto (Suricata decides), v2 or v3. v3 is faster on busy links; IPS over AF_PACKET needs v2.": " Версия кольца AF_PACKET: auto (решает Suricata), v2 или v3. v3 быстрее на загруженных каналах; IPS через AF_PACKET требует v2.",
+  "API tokens": "Токены API",
+  "Accepted": "Принято",
+  "Access and ports": "Доступ и порты",
+  "Access token for /metrics. Stored apart.": "Токен доступа к /metrics. Хранится отдельно.",
+  "Account": "Учётная запись",
+  "Acknowledge": "Подтвердить",
+  "Acknowledged": "Подтверждено",
+  "Acknowledging or snoozing changes only what this page shows. To stop Suricata from alerting on a rule, use Exceptions.": "Подтверждение и откладывание меняют только то, что показывает эта страница. Чтобы Suricata перестала оповещать по правилу, используйте «Исключения».",
+  "Action": "Действие",
+  "Action contains": "Действие содержит",
+  "Actions": "Действия",
+  "Add": "Добавить",
+  "Add a user": "Добавить пользователя",
+  "Add exception": "Добавить исключение",
+  "Add interface": "Добавить интерфейс",
+  "Add it?": "Добавить?",
+  "Add source": "Добавить источник",
+  "Add to the file": "Добавить в файл",
+  "Added by": "Добавил",
+  "Adding or removing a capture interface is on Components.": "Добавление и удаление интерфейса захвата находятся на экране «Компоненты».",
+  "Address": "Адрес",
+  "Address for the HTTPS check on the Tests screen.": "Адрес для HTTPS-проверки на экране «Тесты».",
+  "Address of the webhook (Slack, Discord, ntfy topic or your own). It is the credential, so it is stored apart.": " Адрес вебхука (Slack, Discord, тема ntfy или свой). Это и есть секрет, хранится отдельно.",
+  "Address or network": "Адрес или сеть",
+  "Address the web services listen on: auto (127.0.0.1, or every address in lan mode) or one IPv4 address of this host, for example 192.168.1.156. An address that is not loopback opens the panels to LAN_CIDR.": "Адрес, на котором слушают веб-службы: auto (127.0.0.1, а в режиме lan все адреса) или один IPv4-адрес этого хоста, например 192.168.1.156. Не loopback-адрес открывает панели для LAN_CIDR.",
+  "Admin": "Администрирование",
+  "After how many minutes to repeat the same alert.": "Через сколько минут повторять то же оповещение.",
+  "After how many seconds of silence eve.json counts as stuck.": "Через сколько секунд молчания eve.json считается зависшим.",
+  "Age of the rules (days) for a warning.": "Возраст правил (дни) для предупреждения.",
+  "Age of the rules (days) for an alarm.": "Возраст правил (дни) для тревоги.",
+  "Alert": "Оповещение",
+  "Alert Center": "Центр оповещений",
+  "Alert and event browser": "Просмотр оповещений и событий",
+  "Alert on a client by the way it starts a TLS connection": "Оповещать о клиенте по тому, как он начинает TLS-соединение",
+  "Alert on a program that names itself in a request": "Оповещать о программе, которая называет себя в запросе",
+  "Alert on any connection to one IP address": "Оповещать о любом соединении с одним IP-адресом",
+  "Alert on the server name of an HTTPS connection": "Оповещать по имени сервера в HTTPS-соединении",
+  "Alert only": "Только оповещение",
+  "Alert when a host asks for a name": "Оповещать, когда узел запрашивает имя",
+  "Alert when a host of the network scans or floods outward": "Оповещать, когда узел сети сканирует или заваливает наружу",
+  "Alert when a plain HTTP request asks for a file of one type": "Оповещать, когда обычный HTTP-запрос просит файл одного типа",
+  "Alert when one source opens SSH connections too fast": "Оповещать, когда один источник открывает SSH-соединения слишком быстро",
+  "Alerts": "Оповещения",
+  "Alerts allowed": "Разрешено оповещений",
+  "Alerts, applications and devices from Suricata and nDPI, with EveBox and ntopng behind one sign in.": "Оповещения, приложения и устройства из Suricata и nDPI; EveBox и ntopng доступны после одного входа.",
+  "All checks": "Все проверки",
+  "All devices": "Все устройства",
+  "All good": "Всё хорошо",
+  "All metrics": "Все метрики",
+  "All rules in use": "Все используемые правила",
+  "All types": "Все типы",
+  "Allow": "Разрешить",
+  "Allow list": "Список разрешённых",
+  "Allowed": "Разрешено",
+  "Also replay the BitTorrent file out of the capture interface and look for an alert in the live log. Adds one small test rule (sid 9000100) to Suricata.": "Дополнительно проиграть файл BitTorrent через интерфейс захвата и искать оповещение в живом журнале. Добавляет в Suricata одно небольшое тестовое правило (sid 9000100).",
+  "An address has digits, letters a to f, dots, colons and a slash, for example 10.0.0.5 or 10.0.0.0/24.": "Адрес состоит из цифр, букв от a до f, точек, двоеточий и косой черты, например 10.0.0.5 или 10.0.0.0/24.",
+  "Analyze": "Анализировать",
+  "Analyze a capture": "Анализ записи трафика",
+  "Application": "Приложение",
+  "Application detection with nDPI in Suricata.": "Определение приложений по nDPI в Suricata.",
+  "Application protocols": "Прикладные протоколы",
+  "Applications": "Приложения",
+  "Applied.": "Применено.",
+  "Applies now": "Действует сейчас",
+  "Applies to": "Действует для",
+  "Apply": "Применить",
+  "Apply opens after a check of exactly these values has passed.": "Кнопка «Применить» откроется после успешной проверки именно этих значений.",
+  "Apply progress": "Ход применения",
+  "Applying failed, details below.": "Применить не удалось, подробности ниже.",
+  "Applying, this may take a minute…": "Применяется, это может занять минуту…",
+  "Applying: the rule set is rebuilt, this can take a minute.": "Применяется: набор правил пересобирается, это может занять минуту.",
+  "Archive": "Архив",
+  "At most 20 rule numbers at a time.": "Не более 20 номеров правил за раз.",
+  "Audit": "Аудит",
+  "BPF filter: which traffic to skip or to analyze. Examples: not port 22, host 10.0.0.5, net 192.168.0.0/16 and not port 53. Empty: all the traffic.": "Фильтр BPF: какой трафик не анализировать или анализировать. Примеры: not port 22, host 10.0.0.5, net 192.168.0.0/16 and not port 53. Пусто: весь трафик.",
+  "Back": "Назад",
+  "Back to IDS": "Вернуться в IDS",
+  "Background watch over the components.": "Фоновый контроль состояния компонентов.",
+  "Backups": "Резервные копии",
+  "Block": "Блокировать",
+  "Block list": "Список блокировки",
+  "Block size of the v3 ring in bytes. 0: Suricata default; otherwise a multiple of 4096 from 32768.": " Размер блока кольца v3 в байтах. 0: значение Suricata; иначе кратное 4096, от 32768.",
+  "Block traffic to an address": "Блокировка трафика на адрес",
+  "Blocked": "Заблокировано",
+  "Blocked and allowed hosts": "Заблокированные и разрешённые узлы",
+  "Body of the webhook message: json (own shape), slack, discord or ntfy.": " Тело сообщения вебхука: json (своя форма), slack, discord или ntfy.",
+  "Build info": "Сведения о сборке",
+  "Build time": "Время сборки",
+  "Busiest devices": "Самые активные устройства",
+  "CPU": "Процессор",
+  "CPU, memory, disk, interfaces and the panel itself": "Процессор, память, диск, интерфейсы и сама панель",
+  "CPUs for the detection worker threads, for example 2-5,8. Empty: the system decides.": " Процессоры для рабочих потоков детектирования, например 2-5,8. Пусто: решает система.",
+  "Capture": "Захват",
+  "Capture chain": "Цепочка захвата",
+  "Capture file": "Файл записи",
+  "Capture interfaces": "Интерфейсы захвата",
+  "Capture setup": "Настройка захвата",
+  "Capture threads per interface: auto (one per receive queue) or a number. Raise it when the drop rate is high and CPUs are idle.": " Потоков захвата на интерфейс: auto (по числу очередей приёма) или число. Увеличьте, если растёт доля потерь, а CPU свободны.",
+  "Category": "Категория",
+  "Change my password": "Сменить мой пароль",
+  "Change password": "Смена пароля",
+  "Change your password? You will have to sign in again.": "Сменить пароль? Придётся войти заново.",
+  "Changes take effect after the rules are updated: press \"Update now\".": "Изменения вступят в силу после обновления правил: нажмите «Обновить сейчас».",
+  "Channels for detections, comma separated, from ALERT_CHANNELS. Empty: the channels of ALERT_CHANNELS except panel.": " Каналы для срабатываний через запятую, из ALERT_CHANNELS. Пусто: каналы ALERT_CHANNELS без panel.",
+  "Check": "Проверить",
+  "Check passed, the file is unchanged.": "Проверка пройдена, файл не изменён.",
+  "Check passed.": "Проверка пройдена.",
+  "Check passed. This is a heavy change: it starts a reinstall.": "Проверка пройдена. Это тяжёлое изменение: оно запускает переустановку.",
+  "Checking the file with Suricata and reloading...": "Проверка файла с помощью Suricata и перезагрузка...",
+  "Checking the file with Suricata...": "Проверка файла с помощью Suricata...",
+  "Checks": "Проверки",
+  "Choose a capture file (.pcap or .pcapng).": "Выберите файл записи (.pcap или .pcapng).",
+  "Choose a category, a source or a state, or enter some text.": "Выберите категорию, источник или состояние либо введите текст.",
+  "Choose a scope.": "Выберите область действия.",
+  "Choose a template": "Выберите шаблон",
+  "Choose another port.": "Выберите другой порт.",
+  "Clear device": "Сбросить устройство",
+  "Close": "Закрыть",
+  "Code from your authenticator app": "Код из приложения-аутентификатора",
+  "Code of the app or a recovery code": "Код из приложения или код восстановления",
+  "Collapse": "Свернуть",
+  "Collapse the menu": "Свернуть меню",
+  "Commit": "Коммит",
+  "Compare": "Сравнить",
+  "Compare puts a saved version beside the editor: the left side is the saved version, the right side is what is in the editor now.": "«Сравнить» ставит сохранённую версию рядом с редактором: слева сохранённая версия, справа то, что сейчас в редакторе.",
+  "Compare with the editor": "Сравнить с редактором",
+  "Component": "Компонент",
+  "Components": "Компоненты",
+  "Components and installation": "Компоненты и установка",
+  "Configs": "Конфигурации",
+  "Confirm IPS": "Подтвердить IPS",
+  "Confirmation": "Подтверждение",
+  "Connections": "Соединения",
+  "Content-Type: application/json is required": "Требуется Content-Type: application/json",
+  "Copied": "Скопировано",
+  "Copied.": "Скопировано.",
+  "Copy": "Копировать",
+  "Copy the token now. It is shown only once; the panel keeps only a hash of it and cannot show it again.": "Скопируйте токен сейчас. Он показывается только один раз; панель хранит лишь его хеш и показать его снова не сможет.",
+  "Could not copy: select the codes and copy them by hand.": "Не удалось скопировать: выделите коды и скопируйте вручную.",
+  "Counters": "Счётчики",
+  "Counts the first packets (SYN) of new connections that one host of the home network sends to any address and raises one alert when it sends 100 within 10 seconds, which is how a scan, a worm or a flood from inside looks. Change count and seconds to fit your network: a busy proxy or a backup server opens many connections as part of its work and should be left out with a pass rule. The alert comes once for each period.": "Считает первые пакеты (SYN) новых соединений, которые один узел домашней сети отправляет на любые адреса, и создаёт одно оповещение, когда он отправляет 100 за 10 секунд — так выглядит сканирование, червь или флуд изнутри. Измените count и seconds под свою сеть: загруженный прокси или сервер резервного копирования открывает много соединений в рамках своей работы, и его следует исключить правилом pass. Оповещение приходит раз в период.",
+  "Counts the first packets (SYN) of new connections to port 22 and raises one alert when a single source address makes 5 of them within 60 seconds, which is the pattern of a password guessing tool. Change count and seconds to fit your own network, and the port if SSH listens elsewhere. It sees the attempts, not whether a login worked. The alert repeats once for each period, not for each packet.": "Считает первые пакеты (SYN) новых соединений на порт 22 и создаёт одно оповещение, когда один адрес источника делает 5 таких за 60 секунд — это признак программы подбора паролей. Измените count и seconds под свою сеть, а также порт, если SSH слушает на другом. Правило видит попытки, но не знает, удался ли вход. Оповещение повторяется раз в период, а не на каждый пакет.",
+  "Create exception": "Создать исключение",
+  "Critical": "Критическое",
+  "Current password": "Текущий пароль",
+  "Custom rules": "Свои правила",
+  "Custom rules (local.rules)": "Свои правила (local.rules)",
+  "DNS query for a domain": "DNS-запрос на домен",
+  "Day": "День",
+  "Days": "Дни",
+  "Days (empty: no end)": "Дни (пусто: без срока)",
+  "Days a new exception lasts when none is given; 0 means it never expires.": "Сколько дней действует новое исключение, если срок не задан; 0 значит бессрочно.",
+  "Days is a number from 1 to 3650, or empty for no end.": "Дни — число от 1 до 3650 или пусто, если без срока.",
+  "Days is a whole number from 1 to 365.": "Дни — целое число от 1 до 365.",
+  "Decisions": "Решения",
+  "Default": "По умолчанию",
+  "Delete": "Удалить",
+  "Depends on": "Зависит от",
+  "Description": "Описание",
+  "Detail": "Подробности",
+  "Details": "Подробности",
+  "Devices": "Устройства",
+  "Devices ever seen": "Все замеченные устройства",
+  "Did": "Действие",
+  "Differences": "Различия",
+  "Disable": "Отключить",
+  "Disabled": "Отключено",
+  "Disabled rules": "Отключённые правила",
+  "Disk": "Диск",
+  "Dismiss": "Скрыть",
+  "Domain": "Домен",
+  "Domains": "Домены",
+  "Done": "Готово",
+  "Done.": "Готово.",
+  "Download": "Скачать",
+  "Download of a file type": "Скачивание файла определённого типа",
+  "Downloaded": "Загружено",
+  "Drag to zoom. Double click to reset.": "Перетащите, чтобы приблизить. Двойной щелчок сбрасывает.",
+  "Drop": "Отбрасывать",
+  "Drop rules": "Правила отбрасывания",
+  "Drop the packets to one IP address (IPS mode)": "Отбрасывать пакеты на один IP-адрес (режим IPS)",
+  "Dropped": "Потеряно",
+  "Duplicate events to syslog (facility local5).": "Дублировать события в syslog (facility local5).",
+  "Duration": "Длительность",
+  "Each source counts the rules it ships. Enabled and disabled are their state in the rules in use, so a rule turned off in disable.conf counts as disabled. Not loaded are rules the set does not hold.": "Каждый источник считает правила, которые он поставляет. «Включено» и «отключено» — их состояние в используемых правилах, поэтому правило, выключенное в disable.conf, считается отключённым. «Не загружено» — правила, которых нет в наборе.",
+  "Each works once, instead of the app, when the phone is lost. They are shown only now: keep them somewhere safe.": "Каждый работает один раз вместо приложения, если телефон потерян. Они показываются только сейчас: храните их в надёжном месте.",
+  "Earlier versions": "Прежние версии",
+  "Editing custom rules needs the permission to edit configuration files.": "Для изменения своих правил нужно разрешение на правку файлов конфигурации.",
+  "Elasticsearch address for the elasticsearch mode.": "Адрес Elasticsearch для режима elasticsearch.",
+  "Empty": "Пусто",
+  "Empty, and the program needs a value: it uses the default until you choose": "Пусто, но программе нужно значение: используется значение по умолчанию, пока вы не выберете",
+  "Enable": "Включить",
+  "Enable IPS": "Включить IPS",
+  "Enable IPS? Suricata will be restarted, and the host traffic will go through it and may be blocked by drop rules. After enabling you have a short time to press \"Confirm IPS\"; if you miss it, the mode returns to IDS by itself.": "Включить IPS? Suricata будет перезапущена, трафик узла пойдёт через неё и может блокироваться правилами отбрасывания. После включения у вас будет немного времени, чтобы нажать «Подтвердить IPS»; если не успеть, режим сам вернётся в IDS.",
+  "Enable group": "Включить группу",
+  "Enabled": "Включено",
+  "Enabled rule groups, comma separated.": "Включённые группы правил, через запятую.",
+  "End": "Завершить",
+  "End all my other sessions": "Завершить все мои остальные сеансы",
+  "Ending on": "По состоянию на",
+  "Ends": "Истекает",
+  "Enter an IP address or a network such as 203.0.113.0/24.": "Введите IP-адрес или сеть, например 203.0.113.0/24.",
+  "Enter the address this applies to, or choose every address.": "Введите адрес, к которому это относится, или выберите «каждого адреса».",
+  "Enter the rule number (sid) of the alert, for example 2001219.": "Введите номер правила (sid) оповещения, например 2001219.",
+  "Errors": "Ошибки",
+  "EveBox and ntopng": "EveBox и ntopng",
+  "EveBox port.": "Порт EveBox.",
+  "Event": "Событие",
+  "Event type": "Тип события",
+  "Event view is unavailable.": "Просмотр событий недоступен.",
+  "Events": "События",
+  "Events and storage": "События и хранение",
+  "Example of the traffic chart": "Пример графика трафика",
+  "Example only": "Только пример",
+  "Exceptions": "Исключения",
+  "Expand the menu": "Развернуть меню",
+  "Expires": "Истекает",
+  "Expiry": "Срок действия",
+  "Export CSV": "Экспорт в CSV",
+  "Export JSON": "Экспорт в JSON",
+  "External addresses": "Внешние адреса",
+  "Faults": "Неисправности",
+  "File": "Файл",
+  "File contents": "Содержимое файла",
+  "File size in MB that triggers rotation (the size mode). 100 by default.": "Размер файла в МБ, при котором наступает ротация (режим «по размеру»). По умолчанию 100.",
+  "Files": "Файлы",
+  "Filter by address": "Фильтр по адресу",
+  "Filter by category": "Фильтр по категории",
+  "Filter by domain": "Фильтр по домену",
+  "Filter by protocol": "Фильтр по протоколу",
+  "Filter by rule number": "Фильтр по номеру правила",
+  "Filter by text": "Фильтр по тексту",
+  "Filter the traffic": "Фильтр трафика",
+  "Find": "Найти",
+  "Find rules": "Найти правила",
+  "First code of the app": "Первый код из приложения",
+  "First seen": "Впервые замечено",
+  "Fix what is marked.": "Исправьте отмеченное.",
+  "Flow": "Поток",
+  "Flows": "Потоки",
+  "Follow": "Следить",
+  "Frames in the capture ring of each thread. 0: Suricata default. Raise it (for example 8192) when packets are dropped in bursts.": " Кадров в кольце захвата каждого потока. 0: значение Suricata. Увеличьте (например, 8192) при потерях пакетов всплесками.",
+  "Free disk space (%) for a warning.": "Свободное место на диске (%) для предупреждения.",
+  "Free disk space (%) for an alarm.": "Свободное место на диске (%) для тревоги.",
+  "Free software under the GNU General Public License v3.0": "Свободное ПО под лицензией GNU General Public License v3.0",
+  "Free space on the log disk": "Свободное место на диске журналов",
+  "From": "От",
+  "GitHub, opens in a new tab": "GitHub, откроется в новой вкладке",
+  "Go back to IDS mode? Suricata will be restarted.": "Вернуться в режим IDS? Suricata будет перезапущена.",
+  "Grafana port. The first login is admin/admin and Grafana asks for a new password.": "Порт Grafana. Первый вход admin/admin, затем Grafana просит новый пароль.",
+  "Group": "Группа",
+  "Group by": "Группировать по",
+  "Group name": "Имя группы",
+  "HTTP User-Agent string": "Строка HTTP User-Agent",
+  "Hide the reason": "Скрыть причину",
+  "High": "Высокая",
+  "History": "История",
+  "History is off. Turn on HISTORY_ENABLE in Settings (Watchdog), then wait for traffic: the watchdog starts a summary from the moment it is on.": "История выключена. Включите HISTORY_ENABLE в «Настройках» (Сторожевой процесс) и дождитесь трафика: сводка начинается с момента включения.",
+  "History of this rule": "История этого правила",
+  "Host": "Узел",
+  "Host metrics": "Метрики узла",
+  "Hosts": "Узлы",
+  "How IPS gets packets: the NFQUEUE queue or AF_PACKET.": "Как IPS получает пакеты: очередь NFQUEUE или AF_PACKET.",
+  "How long to keep metrics, for example 30d.": "Срок хранения метрик, например 30d.",
+  "How many days EveBox keeps events (0: no limit).": "Сколько дней хранить события в EveBox (0: без ограничения).",
+  "How many days an entry stays after the last alert of its rule.": " Сколько дней запись хранится после последнего срабатывания её правила.",
+  "How many days of daily summaries to keep.": " Сколько дней суточных сводок хранить.",
+  "How many events the Redis stream keeps (EVE_REDIS). Redis trims it to about this length, so a stream that nobody reads cannot fill the memory. 100000 by default.": "Сколько событий хранит поток Redis (EVE_REDIS). Redis обрезает его примерно до этой длины, поэтому поток, который никто не читает, не заполнит память. По умолчанию 100000.",
+  "How many lines": "Сколько строк",
+  "How many rotated files to keep.": "Сколько ротированных файлов хранить.",
+  "How many scheduled backups to keep; older ones are deleted.": " Сколько плановых копий хранить; старые удаляются.",
+  "How often Suricata writes statistics (seconds).": "Как часто Suricata пишет статистику (секунды).",
+  "How often the watchdog checks the state (seconds).": "Как часто watchdog проверяет состояние (секунды).",
+  "How to get the panel program: build it, take a ready one or choose automatically.": "Как получить программу панели: собрать, взять готовую или выбрать автоматически.",
+  "How to manage nginx: replace the configuration or only drop in a fragment.": "Как управлять nginx: заменить конфигурацию или только положить фрагмент.",
+  "How to rotate eve.json: daily, weekly or by size.": "Как ротировать eve.json: раз в день, в неделю или по размеру.",
+  "I have copied it": "Я его скопировал",
+  "I have saved them": "Я их сохранил",
+  "I understand (3)": "Понятно (3)",
+  "IDS mode: Suricata only reports, nothing is dropped.": "Режим IDS: Suricata только сообщает, ничего не отбрасывается.",
+  "IDS, watching only": "IDS, только наблюдение",
+  "IPS is set, but a readiness check fails: traffic may pass unchecked.": "IPS включён, но проверка готовности не проходит: трафик может проходить непроверенным.",
+  "IPS, can drop traffic": "IPS, может отбрасывать трафик",
+  "IPS, waiting for confirmation": "IPS, ждёт подтверждения",
+  "Ignore a trusted host": "Игнорировать доверенный узел",
+  "Info": "Сведения",
+  "Install EveBox, the alert viewer.": "Установить EveBox, просмотр оповещений.",
+  "Install Grafana for dashboards; the metrics storage becomes its default data source.": "Установить Grafana для дашбордов; хранилище метрик становится её источником данных по умолчанию.",
+  "Install and run Suricata (the IDS/IPS engine).": "Установить и запускать Suricata (движок IDS/IPS).",
+  "Install node_exporter (CPU, memory, disk and network of the host); the metrics storage scrapes it.": "Установить node_exporter (процессор, память, диск и сеть хоста); хранилище метрик собирает с него данные.",
+  "Install ntopng, the traffic monitor, with its Redis.": "Установить ntopng, монитор трафика, вместе с Redis.",
+  "Install the rules and their automatic update (needs Suricata).": "Установить правила и их автообновление (нужна Suricata).",
+  "Install this control panel.": "Установить эту панель управления.",
+  "Interface": "Интерфейс",
+  "Interface name": "Имя интерфейса",
+  "Interfaces": "Интерфейсы",
+  "Interfaces Suricata captures from, comma separated.": "Интерфейсы, с которых Suricata снимает трафик, через запятую.",
+  "Invalid": "Недопустимо",
+  "It touches": "Затрагивает",
+  "Keep a daily summary of traffic, applications, devices and alerts, for dpistack report and dpistack devices.": " Хранить суточную сводку трафика, приложений, устройств и срабатываний для dpistack report и dpistack devices.",
+  "Keep one entry per Suricata rule, so an old alert nobody has looked at stays in the Alert Center even when eve.json has moved on.": " Хранить по одной записи на правило Suricata, чтобы старое необработанное срабатывание оставалось в Центре оповещений, даже когда eve.json уже ушёл вперёд.",
+  "Kind": "Вид",
+  "Largest capture file, in megabytes, that dpistack pcap analyze accepts.": " Самый большой файл захвата в мегабайтах, который принимает dpistack pcap analyze.",
+  "Last 24 hours": "Последние 24 часа",
+  "Last seen": "Последний раз",
+  "Last used": "Последнее использование",
+  "Latest alerts": "Последние оповещения",
+  "Latest blocked": "Последние заблокированные",
+  "Latest release": "Последний выпуск",
+  "Level": "Уровень",
+  "Limit the rate": "Ограничить частоту",
+  "Limits on how often a rule may alert": "Ограничения на частоту оповещений правила",
+  "Lines": "Строки",
+  "Live": "В реальном времени",
+  "Load": "Загрузить",
+  "Loading.": "Загрузка.",
+  "Log settings": "Настройки журнала",
+  "Logs": "Журналы",
+  "Low": "Низкая",
+  "MAC addresses are not in the events, so devices are told apart by IP address only.": "MAC-адресов в событиях нет, поэтому устройства различаются только по IP-адресу.",
+  "Made": "Создан",
+  "Mail recipients, comma separated.": "Получатели почты, через запятую.",
+  "Make a backup": "Сделать резервную копию",
+  "Make a token": "Создать токен",
+  "Make new recovery codes? The old ones stop working.": "Создать новые коды восстановления? Старые перестанут работать.",
+  "Manage": "Управление",
+  "Many SSH connection attempts": "Много попыток SSH-соединения",
+  "Matches a plain HTTP request whose User-Agent header contains the text. Many scripts, scanners and old malware use a fixed or unusual agent, so this is a cheap way to spot them. Change the text in content (the example is the default agent of curl). It does not see HTTPS: the header is inside the encryption. A false hit is likely on a short text, so use a text that is specific.": "Совпадает с обычным HTTP-запросом, у которого заголовок User-Agent содержит текст. Многие скрипты, сканеры и старые вредоносные программы используют постоянный или необычный агент, так что это дешёвый способ их заметить. Измените текст в content (в примере агент curl по умолчанию). Правило не видит HTTPS: заголовок внутри шифрования. На короткий текст возможны ложные срабатывания, поэтому берите специфичный текст.",
+  "Matches an HTTP request whose address ends with the extension in content, for example .exe or .ps1, so you see when a program or a script is fetched over plain HTTP. The match is not case sensitive and looks at the address only, not at what the server sends back, so a file served under another name is not seen. HTTPS is not seen at all: use the TLS name template for the site instead. Change the extension and the message.": "Совпадает с HTTP-запросом, адрес которого оканчивается расширением из content, например .exe или .ps1, так что вы видите, когда программу или скрипт получают по обычному HTTP. Совпадение не зависит от регистра и смотрит только на адрес, а не на то, что сервер отправил в ответ, поэтому файл под другим именем не будет замечен. HTTPS не виден вовсе: для сайта используйте шаблон по имени TLS. Измените расширение и сообщение.",
+  "Matches every DNS query whose name contains the text you put in content, for example a domain of a known malware family or a site that is not allowed on this network. It looks at the question, so it fires even when the answer is blocked or fails. The match is not case sensitive and also hits subdomains (\"example.org\" matches \"www.example.org\"). Change the domain and the message. Works in IDS and IPS mode, and DNS over HTTPS or TLS is not seen by it.": "Совпадает с каждым DNS-запросом, имя в котором содержит текст из поля content, например домен известного семейства вредоносных программ или сайт, запрещённый в этой сети. Правило смотрит на сам вопрос, поэтому срабатывает, даже если ответ заблокирован или не получен. Совпадение не зависит от регистра и касается поддоменов («example.org» совпадает с «www.example.org»). Измените домен и сообщение. Работает в режимах IDS и IPS; DNS поверх HTTPS и TLS правило не видит.",
+  "Matches every packet from the home network to one address, in any protocol. Use it for an address from a report or a block list. Change the address (a list in square brackets, [203.0.113.10,203.0.113.11], and a network such as 203.0.113.0/24 also work). Both the first packet and the rest of the flow count, so one connection can raise more than one alert. Keep a list on a reputation feed for addresses that change often.": "Совпадает с каждым пакетом из домашней сети на один адрес по любому протоколу. Используйте для адреса из отчёта или списка блокировки. Измените адрес (список в квадратных скобках, [203.0.113.10,203.0.113.11], и сеть вроде 203.0.113.0/24 тоже работают). Считаются и первый пакет, и остальная часть потока, поэтому одно соединение может вызвать больше одного оповещения. Для часто меняющихся адресов держите список в ленте репутации.",
+  "Matches the server name (SNI) that a client sends at the start of a TLS connection, so it names the site even though the traffic is encrypted. Use it to watch or to flag access to a service, for example a file sharing site or a command and control domain. Change the name in content. A client that hides the name (encrypted client hello) is not matched. In IPS mode, change alert to drop to cut the connection.": "Совпадает с именем сервера (SNI), которое клиент отправляет в начале TLS-соединения, поэтому правило называет сайт, хотя трафик зашифрован. Используйте его, чтобы следить за доступом к сервису или отмечать его, например к файлообменнику или домену управления вредоносной сетью. Измените имя в content. Клиент, скрывающий имя (encrypted client hello), не совпадёт. В режиме IPS замените alert на drop, чтобы разрывать соединение.",
+  "Medium": "Средняя",
+  "Memory": "Память",
+  "Memory for TCP stream reassembly, for example 512mb. Raise it when stats show reassembly memcap hits.": " Память под сборку TCP-потоков, например 512mb. Увеличьте, если в статистике растёт reassembly memcap.",
+  "Memory for TCP stream tracking, for example 256mb. Raise it when stats show stream memcap hits.": " Память под отслеживание TCP-потоков, например 256mb. Увеличьте, если в статистике растёт stream memcap.",
+  "Memory for the flow table, for example 512mb or 1gb. Raise it when stats show flow memcap hits.": " Память под таблицу потоков, например 512mb или 1gb. Увеличьте, если в статистике растёт flow memcap.",
+  "Menu": "Меню",
+  "Message": "Сообщение",
+  "Metric dashboards": "Панели метрик",
+  "Metrics": "Метрики",
+  "Metrics storage": "Хранилище метрик",
+  "Metrics storage on the host or in Docker.": "Хранилище метрик на хосте или в Docker.",
+  "Metrics storage port.": "Порт хранилища метрик.",
+  "Metrics storage: none, VictoriaMetrics or Prometheus.": "Хранилище метрик: без него, VictoriaMetrics или Prometheus.",
+  "Mode": "Режим",
+  "Monitoring": "Мониторинг",
+  "Most detection messages in an hour. The rest are counted and one summary is sent.": " Сколько сообщений о срабатываниях в час. Остальные считаются, уходит одно сводное сообщение.",
+  "Mostly": "В основном",
+  "Name": "Имя",
+  "Needs attention": "Требует внимания",
+  "Network": "Сеть",
+  "New": "Новое",
+  "New in this version: it uses its default until you choose": "Новое в этой версии: используется значение по умолчанию, пока вы не выберете",
+  "New or empty settings": "Новые или пустые настройки",
+  "New password": "Новый пароль",
+  "New recovery codes (needs the code of the app)": "Новые коды восстановления (нужен код из приложения)",
+  "New recovery codes. The old ones no longer work.": "Новые коды восстановления. Старые больше не работают.",
+  "New source address": "Адрес нового источника",
+  "Newest flows": "Новейшие потоки",
+  "No API tokens.": "Токенов API нет.",
+  "No DNS events: domains from DNS queries are empty.": "Событий DNS нет: домены из запросов DNS пусты.",
+  "No IPS counters in eve.json yet: they appear with the next stats event once Suricata runs in IPS mode.": "Счётчиков IPS в eve.json пока нет: они появятся со следующим событием статистики, когда Suricata заработает в режиме IPS.",
+  "No TLS events: domains from the TLS server name are empty.": "Событий TLS нет: домены из имени сервера TLS пусты.",
+  "No alert history yet: no check has changed its status.": "Истории оповещений пока нет: ни одна проверка не меняла состояние.",
+  "No alert in this period.": "За этот период оповещений нет.",
+  "No alerts for this check.": "Нет оповещений по этой проверке.",
+  "No alerts match.": "Нет подходящих оповещений.",
+  "No alerts yet.": "Оповещений пока нет.",
+  "No application matches.": "Нет подходящих приложений.",
+  "No application names in the flows yet: app_proto is empty for every connection.": "Названий приложений в потоках пока нет: app_proto пуст у каждого соединения.",
+  "No application protocol was recognized.": "Ни один прикладной протокол не распознан.",
+  "No application.": "Приложений нет.",
+  "No backups yet. Make one with the button above, or run dpistack backup create.": "Резервных копий пока нет. Создайте её кнопкой выше или командой dpistack backup create.",
+  "No blocked events in the recent log.": "В свежем журнале нет событий блокировки.",
+  "No changes are staged.": "Подготовленных изменений нет.",
+  "No checks reported.": "Проверки не сообщены.",
+  "No checks yet.": "Проверок пока нет.",
+  "No connection matches.": "Нет подходящих соединений.",
+  "No data": "Нет данных",
+  "No device matches. Private addresses only; switch on external addresses to see the rest.": "Нет подходящих устройств. Только частные адреса; включите внешние адреса, чтобы увидеть остальные.",
+  "No device recorded yet. A device appears when Suricata sees its traffic.": "Устройств пока нет. Устройство появляется, когда Suricata видит его трафик.",
+  "No device recorded: history is off.": "Устройства не записаны: история выключена.",
+  "No device.": "Устройств нет.",
+  "No difference from the editor.": "Отличий от редактора нет.",
+  "No difference.": "Различий нет.",
+  "No disabled rules.": "Отключённых правил нет.",
+  "No domain matches.": "Нет подходящих доменов.",
+  "No drop rule counts reported.": "Счётчики правил отбрасывания не сообщены.",
+  "No earlier version yet: a version is kept each time the file is saved.": "Прежних версий пока нет: версия сохраняется при каждом сохранении файла.",
+  "No entries match.": "Нет подходящих записей.",
+  "No events match this query.": "Нет событий, подходящих под запрос.",
+  "No exceptions. Every rule alerts as written.": "Исключений нет. Каждое правило оповещает как написано.",
+  "No flow events yet: a flow is written when it ends, so a quiet link shows nothing for a while.": "Событий потоков пока нет: поток записывается, когда заканчивается, поэтому на спокойном канале какое-то время ничего не видно.",
+  "No free port nearby, enter another one.": "Рядом нет свободного порта, введите другой.",
+  "No groups enabled by hand.": "Групп, включённых вручную, нет.",
+  "No history yet. History is on; the watchdog adds a day as soon as Suricata sees traffic.": "Истории пока нет. История включена; сторожевой процесс добавит день, как только Suricata увидит трафик.",
+  "No interfaces reported.": "Интерфейсы не сообщены.",
+  "No interfaces.": "Интерфейсов нет.",
+  "No loaded event passes these filters. They work on the newest events that were loaded; raise Show or widen the time.": "Ни одно загруженное событие не проходит эти фильтры. Они работают по загруженным новейшим событиям; увеличьте «Показать» или расширьте время.",
+  "No new alerts": "Новых оповещений нет",
+  "No new device in this period.": "За этот период новых устройств нет.",
+  "No newer release.": "Нового выпуска нет.",
+  "No other events of this flow in the newest events.": "Других событий этого потока среди новейших нет.",
+  "No private addresses in the newest flows.": "В новейших потоках нет частных адресов.",
+  "No profiles yet.": "Профилей пока нет.",
+  "No rule matched this capture.": "Ни одно правило не сработало на этой записи.",
+  "No rule matches. Disabled rules are searched too.": "Нет подходящих правил. Отключённые правила тоже ищутся.",
+  "No rule or group is switched to drop. In IPS mode they alert only.": "Ни одно правило и ни одна группа не переведены в режим отбрасывания. В режиме IPS они только оповещают.",
+  "No rule set yet: run an update.": "Набора правил пока нет: запустите обновление.",
+  "No rule source is enabled.": "Ни один источник правил не включён.",
+  "No sessions.": "Сеансов нет.",
+  "No setting matches.": "Нет подходящих настроек.",
+  "No sign ins on record.": "Записей о входах нет.",
+  "No tests have run yet.": "Тесты пока не запускались.",
+  "No update has been recorded yet. The history starts with the next update.": "Обновлений пока не записано. История начнётся со следующего обновления.",
+  "No update has been started from here since the panel started.": "С момента запуска панели отсюда обновление не запускалось.",
+  "No values in this period.": "За этот период значений нет.",
+  "No version reported": "Версия не сообщена",
+  "No version was saved yet. A version is kept each time the file is saved.": "Сохранённых версий пока нет. Версия сохраняется при каждом сохранении файла.",
+  "Nobody has changed an alert yet.": "Пока никто не менял оповещения.",
+  "Not copied": "Не скопировано",
+  "Not downloaded yet: run an update.": "Ещё не загружено: запустите обновление.",
+  "Not loaded": "Не загружено",
+  "Not now": "Не сейчас",
+  "Not part of the event chain above; their own state.": "Не входят в цепочку событий выше; у них своё состояние.",
+  "Note": "Заметка",
+  "Note for the next change (optional)": "Заметка к следующему изменению (необязательно)",
+  "Nothing found.": "Ничего не найдено.",
+  "Nothing in this category at this level.": "В этой категории на этом уровне ничего нет.",
+  "Nothing to draw yet: the host did not report its parts.": "Рисовать пока нечего: узел не сообщил свои части.",
+  "Nothing to group here: this grouping needs alerts or addresses in the loaded events.": "Группировать нечего: для такой группировки нужны оповещения или адреса среди загруженных событий.",
+  "Nothing was reported for this part.": "Для этой части ничего не сообщено.",
+  "Now": "Сейчас",
+  "One inside host opens many connections": "Один внутренний узел открывает много соединений",
+  "Open Settings": "Открыть настройки",
+  "Open ntopng": "Открыть ntopng",
+  "Open the needed ports in the firewall by itself.": "Открывать нужные порты в firewall самостоятельно.",
+  "Options of ntopng": "Параметры ntopng",
+  "Other": "Прочее",
+  "Other addresses": "Другие адреса",
+  "Other devices": "Другие устройства",
+  "Other parts": "Другие части",
+  "Overview": "Обзор",
+  "Own period, hours": "Свой период, часов",
+  "Packet drops per second": "Потерянных пакетов в секунду",
+  "Packets lost": "Потеряно пакетов",
+  "Packets per second": "Пакетов в секунду",
+  "Packets, last hour": "Пакеты за последний час",
+  "Panel CPU": "Процессор панели",
+  "Panel memory": "Память панели",
+  "Passed": "Пройдено",
+  "Password": "Пароль",
+  "Path of the PEM certificate the panel serves when PANEL_TLS=existing. The user dpistack must be able to read it; it is read again when the file changes.": " Путь к сертификату PEM, который отдаёт панель при PANEL_TLS=existing. Пользователь dpistack должен его читать; при смене файла он читается заново.",
+  "Path of the PEM private key of PANEL_CERT.": " Путь к закрытому ключу PEM для PANEL_CERT.",
+  "Path to the certificate for the existing mode.": "Путь к сертификату для режима existing.",
+  "Path to the key for the existing mode.": "Путь к ключу для режима existing.",
+  "Per host history and live flows:": "История по узлам и потоки в реальном времени:",
+  "Per seconds": "За секунд",
+  "Percent of dropped packets for a warning.": "Процент потерянных пакетов для предупреждения.",
+  "Percent of dropped packets for an alarm.": "Процент потерянных пакетов для тревоги.",
+  "Period": "Период",
+  "Period of the traffic chart": "Период графика трафика",
+  "Pin the installed versions so a system update does not change them.": "Закрепить установленные версии, чтобы обновление системы их не меняло.",
+  "Pinned EveBox version.": "Закреплённая версия EveBox.",
+  "Pinned Suricata version. Empty: the latest stable.": "Закреплённая версия Suricata. Пусто: последняя стабильная.",
+  "Pinned nDPI version. Empty: the latest stable.": "Закреплённая версия nDPI. Пусто: последняя стабильная.",
+  "Pinned ntopng version.": "Закреплённая версия ntopng.",
+  "Port of this panel.": "Порт этой панели.",
+  "Previous version restored.": "Предыдущая версия восстановлена.",
+  "Problems found": "Найдены проблемы",
+  "Profile name": "Имя профиля",
+  "Profiles": "Профили",
+  "Program": "Программа",
+  "Protection": "Защита",
+  "Proto": "Протокол",
+  "Protocol": "Протокол",
+  "Public key of an age identity (age1...). When set, scheduled backups are encrypted to it and this host cannot read them back.": " Публичный ключ age (age1...). Если задан, плановые копии шифруются им, и этот хост не может их прочитать.",
+  "Put in the editor": "Поместить в редактор",
+  "Put this version in the editor": "Поместить эту версию в редактор",
+  "QR code for the authenticator app": "QR-код для приложения-аутентификатора",
+  "Queue": "Очередь",
+  "Queue rules": "Правила очереди",
+  "Radar": "Радар",
+  "Readiness": "Готовность",
+  "Reading the plan of the new version…": "Чтение плана новой версии…",
+  "Reason": "Причина",
+  "Received": "Принято",
+  "Recent rate": "Недавняя скорость",
+  "Recovery code": "Код восстановления",
+  "Recovery codes copied.": "Коды восстановления скопированы.",
+  "Recovery codes.": "Коды восстановления.",
+  "Refresh": "Обновить",
+  "Rejected": "Отклонено",
+  "Related events": "Связанные события",
+  "Releases": "Выпуски",
+  "Reload": "Перезагрузка",
+  "Reload Suricata rules without stopping it?": "Перезагрузить правила Suricata без остановки?",
+  "Reload from the server": "Загрузить заново с сервера",
+  "Reload rules": "Перезагрузить правила",
+  "Remove": "Удалить",
+  "Reopen": "Открыть снова",
+  "Replaced": "Заменено",
+  "Replay a .pcap or .pcapng of your own through Suricata with the live rules and exceptions. It shows the alerts and the application protocols; nothing is written to the live logs and the file is deleted afterwards.": "Прогоните свой файл .pcap или .pcapng через Suricata с действующими правилами и исключениями. Показываются оповещения и прикладные протоколы; в рабочие журналы ничего не пишется, а файл потом удаляется.",
+  "Replays a sample capture through Suricata offline with the drop rules (or the rule numbers given). Live traffic is never touched.": "Прогоняет пробную запись через Suricata отдельно от рабочего трафика с правилами отбрасывания (или с указанными номерами правил). Рабочий трафик не затрагивается.",
+  "Require a second factor (an authenticator app code) for panel accounts: yes for every account, privileged only for the accounts that may change the system (any permission beyond viewing, acknowledging events, running tests and reading the audit log), no for none. An account it covers is asked to set one up right after its password and gets no session until it has; it cannot be turned off by the person, only reset by a manager or by root on the host. API tokens of such an account stop working while it has no second factor, and a new one lives at most 90 days.": " Требовать второй фактор (код приложения-аутентификатора) для учётных записей панели: yes для всех, privileged только для тех, кто может менять систему (любое право сверх просмотра, подтверждения событий, запуска тестов и чтения журнала аудита), no ни для кого. Запись, на которую это распространяется, сразу после пароля предлагает его настроить и не получает сессию, пока не настроит; сам человек отключить его не может, только менеджер или root на хосте. API-токены такой записи перестают работать, пока у неё нет второго фактора, а новый живёт не больше 90 дней.",
+  "Reset": "Сбросить",
+  "Reset two factor": "Сбросить двухфакторный вход",
+  "Resolve": "Решить",
+  "Resolved": "Решено",
+  "Restart": "Перезапуск",
+  "Restart a failed component automatically (at most three times an hour).": "Перезапускать упавший компонент автоматически (не чаще трёх раз в час).",
+  "Restore cancelled, nothing was changed.": "Восстановление отменено, ничего не изменено.",
+  "Restore…": "Восстановить…",
+  "Result": "Результат",
+  "Review": "Проверить",
+  "Revoke": "Отозвать",
+  "Role": "Роль",
+  "Roll back": "Откатить",
+  "Rule": "Правило",
+  "Rule groups": "Группы правил",
+  "Rule number (sid)": "Номер правила (sid)",
+  "Rule number or text": "Номер правила или текст",
+  "Rule numbers (optional)": "Номера правил (необязательно)",
+  "Rule search": "Поиск правил",
+  "Rule sets": "Наборы правил",
+  "Rule sources for the rules updater, space separated.": "Источники правил suricata-update, через пробел.",
+  "Rule test": "Проверка правил",
+  "Rule updates": "Обновления правил",
+  "Rules": "Правила",
+  "Rules reloaded": "Правила перезагружены",
+  "Rules sections": "Разделы правил",
+  "Rules that block traffic in IPS mode": "Правила, блокирующие трафик в режиме IPS",
+  "Rules that drop": "Правила, которые отбрасывают",
+  "Rules to rewrite before they are loaded": "Правила, которые нужно переписать перед загрузкой",
+  "Rules to switch off": "Правила, которые нужно отключить",
+  "Rules to switch on": "Правила, которые нужно включить",
+  "Rules updated.": "Правила обновлены.",
+  "Run BitTorrent": "Запустить BitTorrent",
+  "Run HTTPS": "Запустить HTTPS",
+  "Run all": "Запустить все",
+  "Run rule test": "Запустить проверку правил",
+  "Run the check again": "Запустить проверку снова",
+  "Run the checks after installation.": "Запускать проверки после установки.",
+  "Run the test? The HTTPS test makes a network request and may take up to a minute.": "Запустить тест? Тест HTTPS делает сетевой запрос и может занять до минуты.",
+  "Running the test: the rule set is loaded once, this can take a minute.": "Тест выполняется: набор правил загружается один раз, это может занять минуту.",
+  "Runtime": "Среда выполнения",
+  "SMTP address, for example smtps://user:pass@host:465. Stored apart.": "Адрес SMTP, например smtps://user:pass@host:465. Хранится отдельно.",
+  "Same match as the address alert, but the action is drop: the packets are not forwarded. This works only when Suricata runs as IPS (Components, Suricata mode) and the traffic really passes through it. In IDS mode the rule is loaded and the drop is shown as an alert that says what would have been dropped, so it is safe to try there first. Change the address before you save.": "То же совпадение, что и в оповещении по адресу, но действие — drop: пакеты не пересылаются. Это работает, только когда Suricata запущена как IPS (Компоненты, режим Suricata) и трафик действительно проходит через неё. В режиме IDS правило загружено, а отбрасывание показывается оповещением о том, что было бы отброшено, поэтому сначала безопасно попробовать там. Перед сохранением измените адрес.",
+  "Save": "Сохранить",
+  "Save all values": "Сохранить все значения",
+  "Save and apply": "Сохранить и применить",
+  "Save local.rules and apply? The rules will be reloaded.": "Сохранить local.rules и применить? Правила будут перезагружены.",
+  "Save role": "Сохранить роль",
+  "Save staged changes": "Сохранить подготовленные изменения",
+  "Save your recovery codes": "Сохраните коды восстановления",
+  "Saved": "Сохранено",
+  "Saved and applied.": "Сохранено и применено.",
+  "Saved value": "Сохранённое значение",
+  "Saved versions": "Сохранённые версии",
+  "Saved.": "Сохранено.",
+  "Scan this code with an authenticator app, or type the secret into it, then enter the first code the app shows.": "Отсканируйте этот код приложением-аутентификатором или введите в него секрет, затем введите первый показанный код.",
+  "Scope": "Область действия",
+  "Search": "Поиск",
+  "Search results": "Результаты поиска",
+  "Search settings": "Поиск по настройкам",
+  "Secret removed.": "Секрет удалён.",
+  "Secret saved.": "Секрет сохранён.",
+  "Secret:": "Секрет:",
+  "Sections": "Разделы",
+  "Security": "Безопасность",
+  "Security check": "Проверка безопасности",
+  "Seen": "Замечено",
+  "Seen via": "Замечено через",
+  "Select a setting to see its default, the allowed values, what it depends on and what a change touches.": "Выберите настройку, чтобы увидеть её значение по умолчанию, допустимые значения, от чего она зависит и что затрагивает её изменение.",
+  "Select the token and copy it by hand.": "Выделите токен и скопируйте его вручную.",
+  "Send Suricata detections (alerts) to the delivery channels, not only the health of the stack.": " Отправлять срабатывания Suricata (alert) в каналы доставки, а не только состояние стека.",
+  "Send a message when an address of a private range shows up that was never seen before. Needs HISTORY_ENABLE=yes.": " Сообщать, когда появляется адрес из частного диапазона, которого раньше не было. Нужен HISTORY_ENABLE=yes.",
+  "Send the events to Redis as well: yes (Redis of this host), or host[:port][/key], for example 127.0.0.1:6379/suricata. Empty or no: eve.json only. Needs a Suricata built with Redis support (a source build has it).": "Отправлять события ещё и в Redis: yes (Redis этого хоста) или host[:port][/key], например 127.0.0.1:6379/suricata. Пусто или no: только eve.json. Нужен Suricata, собранный с поддержкой Redis (сборка из исходников её содержит).",
+  "Sender address.": "Адрес отправителя.",
+  "Sent": "Отправлено",
+  "Serve the panel metrics at /metrics with a token.": "Отдавать метрики панели на /metrics по токену.",
+  "Service watcher": "Наблюдатель за службами",
+  "Session ended.": "Сеанс завершён.",
+  "Set password": "Задать пароль",
+  "Set up capture": "Настроить захват",
+  "Set up two factor": "Настройка двухфакторного входа",
+  "Set up two factor sign in": "Настроить двухфакторный вход",
+  "Setting": "Настройка",
+  "Settings": "Настройки",
+  "Settings categories": "Категории настроек",
+  "Settings of EveBox": "Настройки EveBox",
+  "Settings of dpistack itself: ports, components and access": "Настройки самого dpistack: порты, компоненты и доступ",
+  "Severity": "Важность",
+  "Shares": "Доли",
+  "Show": "Показать",
+  "Show advanced settings": "Показать расширенные настройки",
+  "Show everyone's tokens": "Показать токены всех пользователей",
+  "Side": "Сторона",
+  "Sign everyone out": "Выйти всем пользователям",
+  "Sign everyone out? Every session of every user ends, yours too, and everybody has to sign in again. API tokens are not affected.": "Выйти всем пользователям? Завершатся все сеансы всех пользователей, включая ваш, и всем придётся войти заново. Токены API это не затрагивает.",
+  "Sign in": "Войти",
+  "Sign in history": "История входов",
+  "Sign out": "Выйти",
+  "Since": "С",
+  "Size": "Размер",
+  "Skip to content": "Перейти к содержимому",
+  "Snooze": "Отложить",
+  "Snooze for": "Отложить на",
+  "Snoozed": "Отложено",
+  "Source": "Источник",
+  "Source added": "Источник добавлен",
+  "Source hosts": "Узлы-источники",
+  "Sources": "Источники",
+  "Sources and groups": "Источники и группы",
+  "Speed": "Скорость",
+  "Stacked chart of three applications over time, an example": "Пример: график с накоплением для трёх приложений по времени",
+  "Staged change": "Подготовленное изменение",
+  "Start": "Запуск",
+  "Started": "Начало",
+  "Starting to apply…": "Запуск применения…",
+  "State": "Состояние",
+  "Status": "Состояние",
+  "Status changes": "Изменения состояния",
+  "Stay silent": "Не оповещать",
+  "Stop": "Остановка",
+  "Stop following": "Перестать следить",
+  "Stop the rules from firing for one address": "Не давать правилам срабатывать для одного адреса",
+  "Store for ntopng and the event queue": "Хранилище для ntopng и очередь событий",
+  "Suricata accepts the file.": "Suricata принимает файл.",
+  "Suricata is running but no interface is set to be captured.": "Suricata запущена, но ни один интерфейс не выбран для захвата.",
+  "Suricata mode": "Режим Suricata",
+  "Suricata was not run, so the file was not tested.": "Suricata не запускалась, поэтому файл не проверен.",
+  "Suricata writes no flow events. Add flow to EVE_TYPES in Settings, then apply it.": "Suricata не пишет события потоков. Добавьте flow в EVE_TYPES в «Настройках» и примените.",
+  "Switch off GRO, LRO, GSO and TSO on the capture interfaces before each start of Suricata. They merge packets and hurt reassembly and detection. Needs the native runtime.": " Отключать GRO, LRO, GSO и TSO на интерфейсах захвата перед каждым запуском Suricata. Они склеивают пакеты и мешают сборке потоков и детектированию. Нужен нативный запуск.",
+  "Switch to English": "Переключить на английский",
+  "Switch to Russian": "Переключить на русский",
+  "Switching between IDS and IPS is on Components, where it is confirmed and counted down.": "Переключение между IDS и IPS находится на экране «Компоненты»: там оно подтверждается и идёт обратный отсчёт.",
+  "Syslog server for the syslog channel: host, host:port or [ipv6]:port (port 514 by default).": " Сервер syslog для канала syslog: host, host:port или [ipv6]:port (порт 514 по умолчанию).",
+  "System": "Система",
+  "System metrics": "Метрики системы",
+  "TLS client fingerprint (JA3)": "Отпечаток TLS-клиента (JA3)",
+  "TLS connection to a site name": "TLS-соединение с именем сайта",
+  "Target": "Объект",
+  "Telegram bot token. Stored apart from the main configuration.": "Токен бота Telegram. Хранится отдельно от основной конфигурации.",
+  "Telegram chat for alerts.": "Чат Telegram для оповещений.",
+  "Template": "Шаблон",
+  "Test": "Тест",
+  "Test checks": "Проверочные тесты",
+  "Tests": "Тесты",
+  "Tests are running…": "Тесты выполняются…",
+  "Text": "Текст",
+  "That source has no downloaded rules yet, so nothing can be found in it. Run an update.": "У этого источника пока нет загруженных правил, поэтому искать в нём нечего. Запустите обновление.",
+  "The Suricata engine: interfaces, outputs, detection and application layer": "Движок Suricata: интерфейсы, вывод, обнаружение и прикладной уровень",
+  "The audit log is switched off (the panel runs without -audit-file).": "Журнал аудита выключен (панель запущена без -audit-file).",
+  "The certificate nginx serves, which is always TLS: selfsigned (made and renewed here) or existing (NGINX_CERT and NGINX_KEY, from Cloudflare, Certbot or another authority; dpistack tls import).": "Сертификат nginx, который всегда отдаёт TLS: selfsigned (делается и обновляется здесь) или existing (NGINX_CERT и NGINX_KEY от Cloudflare, Certbot или другого центра; dpistack tls import).",
+  "The certificate of the panel, which always serves HTTPS: selfsigned (made and renewed here, fingerprint in dpistack tls show) or existing (a certificate from Cloudflare, Certbot or another authority: PANEL_CERT and PANEL_KEY, or dpistack tls import). Behind nginx the certificate is NGINX_TLS.": " Сертификат панели, которая всегда отдаёт HTTPS: selfsigned (делается и обновляется здесь, отпечаток в dpistack tls show) или existing (сертификат Cloudflare, Certbot или другого центра: PANEL_CERT и PANEL_KEY либо dpistack tls import). За nginx сертификат задаёт NGINX_TLS.",
+  "The counts could not be read.": "Не удалось прочитать счётчики.",
+  "The event stream connection was lost": "Соединение с потоком событий потеряно",
+  "The event view is off.": "Просмотр событий выключен.",
+  "The file has problems, see below.": "В файле есть проблемы, см. ниже.",
+  "The file is empty.": "Файл пуст.",
+  "The file is over 512 MiB, which the panel does not take.": "Файл больше 512 МиБ, такие панель не принимает.",
+  "The file is sound.": "Файл в порядке.",
+  "The file local.rules. Check it before saving: the check finds a line that is no rule, a rule with no sid, a sid used twice or already used by the rule set, and asks Suricata to load the file. Use sids from 9000000 to 9999999.": "Файл local.rules. Проверьте его перед сохранением: проверка находит строку, которая не является правилом, правило без sid, sid, использованный дважды или уже занятый набором правил, и просит Suricata загрузить файл. Используйте sid от 9000000 до 9999999.",
+  "The files are too long to compare here.": "Файлы слишком длинные для сравнения здесь.",
+  "The first 50 rules are shown: narrow the query.": "Показаны первые 50 правил: сузьте запрос.",
+  "The history could not be read.": "Не удалось прочитать историю.",
+  "The last interface cannot be removed": "Последний интерфейс нельзя удалить",
+  "The log stream connection was lost": "Соединение с потоком журнала потеряно",
+  "The name is 1 to 32 characters: lowercase letters, digits, space and . _ -, starting with a letter or digit.": "Имя — от 1 до 32 символов: строчные буквы, цифры, пробел и . _ -, начинается с буквы или цифры.",
+  "The network allowed in lan mode, or auto; several networks may be given separated by commas (auto stands for the network of the default route), for example auto,172.18.0.0/16.": "Сеть, которой разрешён доступ в режиме lan, или auto; можно перечислить несколько сетей через запятую (auto означает сеть маршрута по умолчанию), например auto,172.18.0.0/16.",
+  "The new version did not say what it will do.": "Новая версия не сообщила, что она будет делать.",
+  "The note is at most 80 characters: letters, digits and . _ : / @ + , = -": "Заметка — не более 80 символов: буквы, цифры и . _ : / @ + , = -",
+  "The panel could not read the IPS state.": "Панель не смогла прочитать состояние IPS.",
+  "The panel could not read the events.": "Панель не смогла прочитать события.",
+  "The panel could not read the flow events.": "Панель не смогла прочитать события потоков.",
+  "The panel could not read the host state.": "Панель не смогла прочитать состояние узла.",
+  "The panel itself: CPU and memory": "Сама панель: процессор и память",
+  "The panel keeps the last 24 hours of samples, so a period is a whole number of hours from 1 to 24.": "Панель хранит отсчёты за последние 24 часа, поэтому период — целое число часов от 1 до 24.",
+  "The range of local sids is full: remove a rule you do not need first.": "Диапазон локальных sid заполнен: сначала удалите ненужное правило.",
+  "The same signature between the same two addresses is sent once in this many minutes (0: every alert).": " Одна и та же сигнатура между теми же адресами отправляется раз в столько минут (0: каждое срабатывание).",
+  "The saved value is not valid: choose a valid one": "Сохранённое значение недопустимо: выберите допустимое",
+  "The settings require two factor sign in. Scan the code with an authenticator app, then enter its first code.": "Настройки требуют двухфакторного входа. Отсканируйте код приложением-аутентификатором и введите его первый код.",
+  "The test is running, please wait…": "Тест выполняется, подождите…",
+  "The update failed. See the last lines below.": "Обновление не удалось. См. последние строки ниже.",
+  "The watchdog has not written a report yet": "Сторожевой процесс ещё не записал отчёт",
+  "There are faults": "Есть неисправности",
+  "There are unsaved edits. Open another file?": "Есть несохранённые правки. Открыть другой файл?",
+  "There are unsaved edits. Replace them with this version?": "Есть несохранённые правки. Заменить их этой версией?",
+  "There are warnings": "Есть предупреждения",
+  "There is no session key to rotate: a session is a random token that lives in the memory of the panel. Signing everyone out makes every cookie that was ever given out worthless.": "Ключа сеансов, который можно сменить, нет: сеанс — это случайный токен в памяти панели. Если выйти всем, любой когда-либо выданный cookie становится бесполезным.",
+  "There is nothing to export: no loaded event passes the filters.": "Экспортировать нечего: ни одно загруженное событие не проходит фильтры.",
+  "There is nothing to save.": "Сохранять нечего.",
+  "These settings are new in this version, empty, not valid, or features added since you last reviewed the settings. Each uses its default until you choose a value. Pick one to see it, and apply your choice like any other change. dpistack update-keys goes through them one by one.": "Эти настройки новые в этой версии, пустые, недопустимые или относятся к возможностям, добавленным после вашего последнего просмотра. Каждая использует значение по умолчанию, пока вы не выберете значение. Выберите настройку, чтобы увидеть её, и примените выбор как любое другое изменение. Команда dpistack update-keys проходит по ним по одной.",
+  "This address is not in the newest flow events.": "Этого адреса нет в новейших событиях потоков.",
+  "This affects the panel itself and the connection will drop. Continue?": "Это затрагивает саму панель, и соединение прервётся. Продолжить?",
+  "This change starts a reinstall or rebuild of components. It can take minutes. Continue?": "Это изменение запускает переустановку или пересборку компонентов. Это может занять минуты. Продолжить?",
+  "This change starts an install or rebuild of the component": "Это изменение запускает установку или пересборку компонента",
+  "This control panel": "Эта панель управления",
+  "This event has no flow id, so there is no flow to follow.": "У этого события нет идентификатора потока, поэтому проследить поток нельзя.",
+  "This exception never expires. It stays until someone removes it.": "Это исключение не истекает. Оно действует, пока его кто-нибудь не удалит.",
+  "This page was opened over plain HTTP, so the password and the session of the panel travel unencrypted and can be read by anyone on the network path. Use HTTPS: open the panel at an address that starts with https://. If the panel sits behind your own proxy, turn TLS on there.": "Эта страница открыта по обычному HTTP, поэтому пароль и сеанс панели передаются без шифрования, и их может прочитать любой на пути в сети. Используйте HTTPS: откройте панель по адресу, который начинается с https://. Если панель стоит за вашим прокси, включите TLS там.",
+  "Time": "Время",
+  "Time, ms": "Время, мс",
+  "Times": "Раз",
+  "Token": "Токен",
+  "Too large to compare line by line.": "Слишком велик для построчного сравнения.",
+  "Top applications": "Главные приложения",
+  "Top applications of the device": "Главные приложения устройства",
+  "Top devices": "Главные устройства",
+  "Total": "Всего",
+  "Traffic": "Трафик",
+  "Traffic analytics": "Аналитика трафика",
+  "Traffic by application": "Трафик по приложениям",
+  "Traffic by device": "Трафик по устройствам",
+  "Traffic capture": "Захват трафика",
+  "Traffic inspection": "Анализ трафика",
+  "Traffic inspection engine": "Движок анализа трафика",
+  "Traffic inspection for this host": "Анализ трафика этого узла",
+  "Traffic to an address": "Трафик на адрес",
+  "Traffic view": "Вид трафика",
+  "Transport to the syslog server: udp or tcp.": " Транспорт до сервера syslog: udp или tcp.",
+  "Turn off": "Выключить",
+  "Turn off two factor sign in? Your other sessions end.": "Выключить двухфакторный вход? Ваши остальные сеансы завершатся.",
+  "Turn on": "Включить",
+  "Turn on and sign in": "Включить и войти",
+  "Two factor": "Двухфакторный вход",
+  "Two factor sign in": "Двухфакторный вход",
+  "Two factor sign in is off.": "Двухфакторный вход выключен.",
+  "Two factor sign in is off. With it, the password alone does not sign anyone in.": "Двухфакторный вход выключен. Если его включить, одного пароля для входа будет недостаточно.",
+  "Two factor sign in is on for this account.": "Для этой учётной записи включён двухфакторный вход.",
+  "Two factor sign in is on, and the settings require it: it cannot be turned off here.": "Двухфакторный вход включён, и настройки его требуют: отключить его здесь нельзя.",
+  "Two factor sign in is on. Save the recovery codes now.": "Двухфакторный вход включён. Сохраните коды восстановления сейчас.",
+  "Two factor sign in is on. Save these recovery codes now: each works once, and they are not shown again.": "Двухфакторный вход включён. Сохраните коды восстановления сейчас: каждый работает один раз и больше не показывается.",
+  "Two factor sign in is on: after the password you enter a code from your authenticator app.": "Двухфакторный вход включён: после пароля вы вводите код из приложения-аутентификатора.",
+  "Type": "Тип",
+  "Type a whole number of hours from 1 to 24.": "Введите целое число часов от 1 до 24.",
+  "Under development: dpistack is still being developed. Settings, commands and screens can change between releases.": "В разработке: dpistack ещё дорабатывается. Настройки, команды и экраны могут меняться между выпусками.",
+  "Unknown": "Неизвестно",
+  "Unsaved changes": "Несохранённые изменения",
+  "Update": "Обновить",
+  "Update available": "Доступно обновление",
+  "Update history": "История обновлений",
+  "Update now": "Обновить сейчас",
+  "Update rules": "Обновить правила",
+  "Update the panel": "Обновление панели",
+  "Update the rules now? Downloading and checking can take a few minutes.": "Обновить правила сейчас? Загрузка и проверка могут занять несколько минут.",
+  "Update the rules on a schedule.": "Обновлять правила по расписанию.",
+  "Updated. Reloading…": "Обновлено. Перезагрузка…",
+  "Updating rules…": "Обновление правил…",
+  "Uploading and analyzing: this can take a few minutes for a large capture.": "Загрузка и анализ: для большой записи это может занять несколько минут.",
+  "Uptime": "Время работы",
+  "Use HTTPS": "Используйте HTTPS",
+  "Use a day like 2026-11-20, or leave it empty for today.": "Укажите день вида 2026-11-20 или оставьте пустым для сегодняшнего.",
+  "Use a recovery code instead": "Использовать код восстановления",
+  "Use the code of the app instead": "Использовать код из приложения",
+  "User": "Пользователь",
+  "User name": "Имя пользователя",
+  "Users": "Пользователи",
+  "Verify": "Проверить",
+  "Version": "Версия",
+  "Waiting for the update to start…": "Ожидание начала обновления…",
+  "Warning": "Предупреждение",
+  "Warnings": "Предупреждения",
+  "Was": "Было",
+  "Watch and alerts": "Контроль и оповещения",
+  "Watchdog": "Сторожевой процесс",
+  "Weakest severity to send: high, medium (also high) or low (all).": " Самая слабая важность для отправки: high, medium (и high) или low (все).",
+  "Week": "Неделя",
+  "Week (7 days)": "Неделя (7 дней)",
+  "What it does": "Что она делает",
+  "What the traffic chart is grouped by": "По чему сгруппирован график трафика",
+  "What this update does on this host": "Что это обновление делает на этом узле",
+  "When": "Когда",
+  "When to make a backup of the configuration: off, or a systemd calendar such as daily, weekly or Mon *-*-* 03:00:00.": " Когда делать резервную копию настроек: off или календарь systemd, например daily, weekly или Mon *-*-* 03:00:00.",
+  "When to update: daily, weekly or a systemd expression.": "Когда обновлять: daily, weekly или выражение systemd.",
+  "Where EveBox runs: on the host or in a Docker container.": "Где работает EveBox: на хосте или в контейнере Docker.",
+  "Where EveBox stores events.": "Где EveBox хранит события.",
+  "Where Grafana runs: on the host or in a Docker container.": "Где работает Grafana: на хосте или в контейнере Docker.",
+  "Where Suricata comes from: the distribution package, the OISF package or a build from source.": "Откуда берётся Suricata: пакет дистрибутива, пакет OISF или сборка из исходников.",
+  "Where Suricata runs: on the host or in a Docker container.": "Где работает Suricata: на хосте или в контейнере Docker.",
+  "Where node_exporter runs: on the host or in a Docker container.": "Где работает node_exporter: на хосте или в контейнере Docker.",
+  "Where ntopng runs: on the host or in a Docker container.": "Где работает ntopng: на хосте или в контейнере Docker.",
+  "Where scheduled backups go. It is outside the state directory, so uninstall leaves it.": " Куда складываются плановые копии. Каталог вне каталога состояния, поэтому uninstall его не трогает.",
+  "Where the panel runs: as a service on the host or as a Docker container (host commands go through nsenter).": "Где работает панель: службой на хосте или контейнером Docker (команды на хост идут через nsenter).",
+  "Where to send alerts: panel, log, tg (Telegram), mail, webhook, syslog (comma separated).": " Куда слать оповещения: panel, log, tg (Telegram), mail, webhook, syslog (через запятую).",
+  "Which event types to write to eve.json.": "Какие типы событий писать в eve.json.",
+  "Who": "Кто",
+  "Who can open the panels: localhost, the local network, or through a reverse proxy: nginx (you choose the certificate, NGINX_TLS) or caddy (its own service, which makes and renews the certificate by itself).": "Кто может открыть панели: localhost, локальная сеть или через обратный прокси: nginx (сертификат выбираете вы, NGINX_TLS) или caddy (свой сервис, сам делает и обновляет сертификат).",
+  "Why?": "Почему?",
+  "Will be": "Будет",
+  "With ACCESS_MODE=caddy: a domain name that points at this host, for a public certificate that Caddy gets and renews (ports 80 and 443 must reach the host). Empty: Caddy's own local CA signs the certificate and the browser trusts its root once (dpistack tls show).": "При ACCESS_MODE=caddy: доменное имя, указывающее на этот хост, для публичного сертификата, который Caddy получает и обновляет сам (порты 80 и 443 должны быть доступны). Пусто: сертификат подписывает локальный центр Caddy, а корневой сертификат браузер принимает один раз (dpistack tls show).",
+  "With no choice, a new exception never expires (setting EXCEPTIONS_DEFAULT_DAYS is 0).": "Если срок не выбран, новое исключение не истекает (настройка EXCEPTIONS_DEFAULT_DAYS равна 0).",
+  "Worst severity": "Наибольшая важность",
+  "Write events to eve.json (needed by the panel and the watchdog).": "Писать события в eve.json (нужен панели и watchdog).",
+  "You:": "Вы:",
+  "Your account may not do this.": "Ваша учётная запись не может этого делать.",
+  "Your networks (CIDR, comma separated) or auto: detect from the interfaces.": "Ваши сети (CIDR через запятую) или auto: определить по интерфейсам.",
+  "Your own detection rules, one rule on each line": "Ваши правила обнаружения, по одному в строке",
+  "Your own rule set addresses, space separated. Empty: only the rule sources above are used.": "Свои адреса наборов правил, через пробел. Пусто: только источники правил выше.",
+  "Your password": "Ваш пароль",
+  "Your sessions": "Ваши сеансы",
+  "a capture is already being analyzed": "Запись уже анализируется",
+  "a category is letters, digits and hyphens": "Категория — это буквы, цифры и дефисы",
+  "a number is required": "Нужно число",
+  "a profile name is 1 to 32 lowercase letters, digits, - and _": "Имя профиля — от 1 до 32 строчных букв, цифр, - и _",
+  "a restore replaces the configuration files: show the difference first (dry_run) or confirm it (acknowledged)": "Восстановление заменяет файлы конфигурации: сначала покажите различия (dry_run) или подтвердите (acknowledged)",
+  "a rule number is a whole number": "Номер правила — целое число",
+  "a rule number is digits only": "Номер правила состоит только из цифр",
+  "a rule test is already running": "Проверка правил уже выполняется",
+  "a rules update is already running": "Обновление правил уже выполняется",
+  "a session handle is 16 hex digits": "Идентификатор сеанса — 16 шестнадцатеричных цифр",
+  "a token id is 8 hex digits": "Идентификатор токена — 8 шестнадцатеричных цифр",
+  "a token is required": "Нужен токен",
+  "a whole number": "целое число",
+  "access from this address is forbidden": "Доступ с этого адреса запрещён",
+  "acknowledged": "подтверждено",
+  "action contains": "действие содержит",
+  "action is ack, snooze, resolve or reopen": "Действие: ack, snooze, resolve или reopen",
+  "action: enable, disable, remove or add-url": "Действие: enable, disable, remove или add-url",
+  "address, port, protocol, application or domain": "адрес, порт, протокол, приложение или домен",
+  "alert": "оповещение",
+  "alerts only (not a drop rule)": "только оповещение (это не правило отбрасывания)",
+  "all loaded": "все загруженные",
+  "allow": "разрешённых",
+  "an address or a sid from the list is needed": "Нужен адрес или sid из списка",
+  "an integer is required": "Нужно целое число",
+  "another backup operation is running": "Уже выполняется другая операция с резервными копиями",
+  "any": "любое",
+  "any category": "любая категория",
+  "any level": "любой уровень",
+  "any result": "любой результат",
+  "any source": "любой источник",
+  "any state": "любое состояние",
+  "apply: 0 or 1": "apply: 0 или 1",
+  "at most 20 rule numbers at a time": "Не более 20 номеров правил за раз",
+  "backup script": "скрипт резервного копирования",
+  "bad filter": "Неверный фильтр",
+  "bad filter: result is ok, denied or error; since and until are dates; limit is a number": "Неверный фильтр: result — ok, denied или error; since и until — даты; limit — число",
+  "bad filter: state is new, acknowledged, snoozed or resolved; source is watchdog or suricata; severity is crit, warn or info": "Неверный фильтр: state — new, acknowledged, snoozed или resolved; source — watchdog или suricata; severity — crit, warn или info",
+  "bad request": "Неверный запрос",
+  "bad user name": "Неверное имя пользователя",
+  "block": "блокировки",
+  "blocking": "блокирует",
+  "by: app or device": "by: app или device",
+  "category": "категории",
+  "check: a check id, for example disk.free": "check: идентификатор проверки, например disk.free",
+  "choose a category, a source, a state or enter some text": "Выберите категорию, источник или состояние либо введите текст",
+  "choose a number of days or never, not both": "Выберите число дней или «никогда», но не то и другое",
+  "cleared on its own": "исчезло само",
+  "code of the app or a recovery code": "код из приложения или код восстановления",
+  "confirmation time: 10 to 3600 seconds": "Время подтверждения: от 10 до 3600 секунд",
+  "could not check the code: the password file is damaged or unreadable": "Не удалось проверить код: файл паролей повреждён или нечитаем",
+  "could not check the password: the password file is damaged or unreadable": "Не удалось проверить пароль: файл паролей повреждён или нечитаем",
+  "could not create a temporary file": "Не удалось создать временный файл",
+  "could not make a secret": "Не удалось создать секрет",
+  "could not make recovery codes": "Не удалось создать коды восстановления",
+  "could not protect the temporary file": "Не удалось защитить временный файл",
+  "could not read the audit log": "Не удалось прочитать журнал аудита",
+  "could not read the request body": "Не удалось прочитать тело запроса",
+  "could not read the users": "Не удалось прочитать пользователей",
+  "could not set up the code: the password file is damaged or unreadable": "Не удалось настроить код: файл паролей повреждён или нечитаем",
+  "critical": "критический",
+  "current password": "текущий пароль",
+  "custom source (added by address)": "свой источник (добавлен по адресу)",
+  "date is a day like 2026-11-20": "date — день вида 2026-11-20",
+  "days cannot be negative": "Дни не могут быть отрицательными",
+  "default": "по умолчанию",
+  "denied": "отказано",
+  "destination": "назначение",
+  "destination address": "адресу назначения",
+  "device: a private, link local or loopback address": "device: частный, канальный или петлевой адрес",
+  "device: only with by=app, it names the device whose applications are wanted": "device: только с by=app, он называет устройство, приложения которого нужны",
+  "did not match the sample": "не совпало с образцом",
+  "disabled": "отключено",
+  "domain": "домен",
+  "down": "не работает",
+  "downloading archives is not set up on this panel": "Скачивание архивов на этой панели не настроено",
+  "dpistack control panel": "Панель управления dpistack",
+  "dpistack test returned no results": "dpistack test не вернул результатов",
+  "e.g. eth1": "например, eth1",
+  "enabled": "включено",
+  "enter a sid or part of the rule text": "Введите sid или часть текста правила",
+  "error": "ошибка",
+  "eve.json does not exist yet: Suricata has not created it.": "eve.json ещё не существует: Suricata его не создала.",
+  "eve.json does not exist yet: Suricata has not written it.": "eve.json ещё не существует: Suricata его не записала.",
+  "events and per host history": "события и история по узлам",
+  "every address": "каждого адреса",
+  "everyone's": "всех пользователей",
+  "expired on {a}": "истекло {a}",
+  "failed": "сбой",
+  "failed, the previous rules were restored": "не удалось, прежние правила восстановлены",
+  "for is only for snooze": "for только для snooze",
+  "format is csv or json": "format — csv или json",
+  "from an event": "из события",
+  "high": "высокая",
+  "ids only watches, ips can block. Switching is best done on the Components screen.": "ids только наблюдает, ips может блокировать. Переключение лучше делать на экране «Компоненты».",
+  "info": "сведения",
+  "interface name: up to 15 characters, letters, digits, dot, hyphen and underscore": "Имя интерфейса: до 15 символов, буквы, цифры, точка, дефис и подчёркивание",
+  "invalid key name": "Недопустимое имя ключа",
+  "invalid source name": "Недопустимое имя источника",
+  "iptables chains that send packets to the queue.": "Цепочки iptables, из которых пакеты уходят в очередь.",
+  "is disabled": "отключено",
+  "key is watch:<check> or sid:<number>": "key — watch:<проверка> или sid:<номер>",
+  "kind is daily or weekly": "kind — daily или weekly",
+  "last 15 minutes": "последние 15 минут",
+  "last 24 hours": "последние 24 часа",
+  "last 7 days": "последние 7 дней",
+  "last hour": "последний час",
+  "light: files are written again and components restart": "лёгкое: файлы записываются заново, компоненты перезапускаются",
+  "low": "низкая",
+  "medium": "средняя",
+  "method not supported": "Метод не поддерживается",
+  "metrics are not collected": "Метрики не собираются",
+  "mode: ids or ips": "mode: ids или ips",
+  "my sign ins": "мои входы",
+  "nDPI from a package or built from source.": "nDPI из пакета или сборкой из исходников.",
+  "name": "имя",
+  "needs the nDPI plugin, which is not installed": "нужен модуль nDPI, который не установлен",
+  "never": "никогда",
+  "new": "новое",
+  "new password": "новый пароль",
+  "new password (8 or more characters)": "новый пароль (8 символов или больше)",
+  "no changes": "нет изменений",
+  "no data": "нет данных",
+  "no grouping": "без группировки",
+  "no interface is captured": "ни один интерфейс не захватывается",
+  "no line breaks": "без переносов строк",
+  "no such action": "Нет такого действия",
+  "no such archive": "Нет такого архива",
+  "no such component": "Нет такого компонента",
+  "no such component or action": "Нет такого компонента или действия",
+  "no such config file": "Нет такого файла конфигурации",
+  "no such group or action": "Нет такой группы или действия",
+  "no such method": "Нет такого метода",
+  "no such rule or action": "Нет такого правила или действия",
+  "no such session": "Нет такого сеанса",
+  "no such test": "Нет такого теста",
+  "no such token": "Нет такого токена",
+  "no values": "нет значений",
+  "node_exporter port.": "Порт node_exporter.",
+  "none": "нет",
+  "none of high severity": "высокой важности нет",
+  "not a version id; take it from the history": "Это не идентификатор версии; возьмите его из истории",
+  "not an archive name": "Это не имя архива",
+  "not an exception id; take it from the list": "Это не идентификатор исключения; возьмите его из списка",
+  "not found": "Не найдено",
+  "not installed": "не установлен",
+  "not known": "не известно",
+  "not managed": "не управляется",
+  "not reported": "не сообщено",
+  "not set": "не задано",
+  "not since the panel started": "не с момента запуска панели",
+  "nothing to change": "Менять нечего",
+  "nothing: it always applies": "ни от чего: действует всегда",
+  "ntopng interfaces. Empty: the same as Suricata's.": "Интерфейсы ntopng. Пусто: те же, что у Suricata.",
+  "ntopng login": "вход в ntopng",
+  "ntopng port.": "Порт ntopng.",
+  "number of days": "число дней",
+  "numbers cannot be negative": "Числа не могут быть отрицательными",
+  "off": "выкл.",
+  "ok": "успешно",
+  "on": "вкл.",
+  "one address": "одного адреса",
+  "part of the event text": "часть текста события",
+  "password (8 or more characters)": "пароль (8 символов или больше)",
+  "password ok, second factor needed": "пароль верен, нужен второй фактор",
+  "profile name": "имя профиля",
+  "protocol": "протокол",
+  "range: a whole number of hours from 1 to 24, for example 12h": "range: целое число часов от 1 до 24, например 12h",
+  "read only: what its owner may read, nothing else": "только чтение: что владелец может читать, и ничего больше",
+  "refused: too many tries": "отказано: слишком много попыток",
+  "refused: wrong user or password": "отказано: неверное имя или пароль",
+  "resolved": "решено",
+  "rule": "правилу",
+  "rule number or part of the description": "номер правила или часть описания",
+  "rules, alerts and flows": "правила, оповещения и потоки",
+  "running": "работает",
+  "send the capture as it is, Content-Type: application/octet-stream": "Отправьте запись как есть, Content-Type: application/octet-stream",
+  "set; enter a new value to replace it": "задано; введите новое значение, чтобы заменить",
+  "settings are already being applied": "Настройки уже применяются",
+  "sid or part of the text": "sid или часть текста",
+  "sids is a list of rule numbers separated by commas": "sids — список номеров правил через запятую",
+  "sign-in required": "Требуется вход",
+  "signed in": "вход выполнен",
+  "snooze for 1h, 4h, 24h or 7d": "Отложить на 1h, 4h, 24h или 7d",
+  "snoozed": "отложено",
+  "source": "источник",
+  "source address": "адресу источника",
+  "start again: the secret was not asked for or it is too old": "Начните заново: секрет не запрашивался или устарел",
+  "stopped": "остановлен",
+  "switching to IPS must be confirmed: without a confirmation in the given time the mode goes back to ids": "Переход на IPS нужно подтвердить: без подтверждения за указанное время режим вернётся в ids",
+  "tests are already running": "Тесты уже выполняются",
+  "text, checked when you press Check": "текст, проверяется при нажатии «Проверить»",
+  "that code is not right: check the clock of the phone and try the next code": "Этот код неверен: проверьте часы телефона и попробуйте следующий код",
+  "that is not a source name": "Это не имя источника",
+  "the address may hold digits, letters a to f, dots, colons and a slash": "Адрес может содержать цифры, буквы от a до f, точки, двоеточия и косую черту",
+  "the address must start with http:// or https://; the characters ? & % and quotes are not supported in it": "Адрес должен начинаться с http:// или https://; символы ? & % и кавычки в нём не поддерживаются",
+  "the application of each flow": "приложение каждого потока",
+  "the archive cannot be read": "Архив не удаётся прочитать",
+  "the archive cannot be read by the panel": "Панель не может прочитать архив",
+  "the audit log cannot be read": "Журнал аудита не удаётся прочитать",
+  "the capture is empty": "Запись пуста",
+  "the capture is over the 512 MiB the panel takes": "Запись больше 512 МиБ, которые принимает панель",
+  "the command did not answer with JSON": "Команда не ответила в формате JSON",
+  "the current password is wrong": "Текущий пароль неверен",
+  "the file is larger than 1 MB": "Файл больше 1 МБ",
+  "the interface history is switched off": "История интерфейсов выключена",
+  "the interface list is already changing": "Список интерфейсов уже меняется",
+  "the interfaces of this host": "интерфейсы этого узла",
+  "the kind is suppress or limit": "Вид — suppress или limit",
+  "the lists are block and allow": "Списки — block и allow",
+  "the mode is already switching": "Режим уже переключается",
+  "the mode is switching, wait": "Режим переключается, подождите",
+  "the name has 2 to 32 characters: a letter first, then letters, digits, dot, hyphen or underscore (lower case)": "Имя — от 2 до 32 символов: сначала буква, затем буквы, цифры, точка, дефис или подчёркивание (строчные)",
+  "the name is 1 to 32 characters: lowercase letters, digits, space and . _ -, starting with a letter or digit": "Имя — от 1 до 32 символов: строчные буквы, цифры, пробел и . _ -, начинается с буквы или цифры",
+  "the note is 80 characters of letters, digits and . _ : / @ + , = -": "Заметка — до 80 символов: буквы, цифры и . _ : / @ + , = -",
+  "the note is up to 80 characters: Latin letters, digits, space and . _ : / @ + , = -": "Заметка — до 80 символов: латинские буквы, цифры, пробел и . _ : / @ + , = -",
+  "the owner of this token has no second factor and the settings require one: the owner signs in to set it up": "У владельца этого токена нет второго фактора, а настройки его требуют: владелец должен войти и настроить его",
+  "the panel password is not set: set it with the \"Panel password\" item of the dpistack command": "Пароль панели не задан: задайте его пунктом «Panel password» команды dpistack",
+  "the password has 8 to 256 characters (at most 512 bytes) and one line": "Пароль — от 8 до 256 символов (не более 512 байт) в одну строку",
+  "the password hash needs more memory than the panel has: set the password again with the \"Panel password\" item of the dpistack command": "Хешу пароля нужно больше памяти, чем есть у панели: задайте пароль заново пунктом «Panel password» команды dpistack",
+  "the password is wrong": "Пароль неверен",
+  "the pcap is a short name, not a path": "pcap — короткое имя, а не путь",
+  "the previous rules were restored": "прежние правила восстановлены",
+  "the query does not parse": "Запрос не удаётся разобрать",
+  "the query may contain Latin letters, digits, space and the characters . _ : = / @ + , - (up to 100 characters)": "Запрос может содержать латинские буквы, цифры, пробел и символы . _ : = / @ + , - (до 100 символов)",
+  "the real chart is on the Overview": "настоящий график на экране «Обзор»",
+  "the role custom needs a list of permissions": "Роли custom нужен список разрешений",
+  "the rule number (sid) is a positive number": "Номер правила (sid) — положительное число",
+  "the scope is read, viewer, analyst, operator or admin": "Область действия — read, viewer, analyst, operator или admin",
+  "the settings require two factor sign in (PANEL_2FA_REQUIRED), so it cannot be turned off here; make new recovery codes instead, or ask a manager to reset it if the device is lost": "Настройки требуют двухфакторного входа (PANEL_2FA_REQUIRED), поэтому отключить его здесь нельзя; создайте новые коды восстановления или попросите администратора сбросить его, если устройство потеряно",
+  "the sign-in took too long or did not start here: enter the password again": "Вход занял слишком много времени или начался не здесь: введите пароль ещё раз",
+  "the state is enabled, disabled or any": "Состояние — enabled, disabled или any",
+  "the system page is switched off": "Страница системы выключена",
+  "the text may contain Latin letters, digits, space and the characters . _ : = / @ + , - (up to 100 characters)": "Текст может содержать латинские буквы, цифры, пробел и символы . _ : = / @ + , - (до 100 символов)",
+  "the tokens file cannot be read": "Файл токенов не удаётся прочитать",
+  "the tool did not report the numbers": "инструмент не сообщил числа",
+  "the traffic history is switched off: there is no eve.json to count flows from": "История трафика выключена: нет eve.json, по которому можно считать потоки",
+  "the update check is switched off": "Проверка обновлений выключена",
+  "the upload was interrupted": "Загрузка прервана",
+  "the value is too long or has a line break": "Значение слишком длинное или содержит перенос строки",
+  "there is no newer release": "Нового выпуска нет",
+  "this needs a signed-in session, not an API token": "Для этого нужен сеанс с входом, а не токен API",
+  "this one": "этот",
+  "this token is read only": "Этот токен только для чтения",
+  "today, or 2026-11-20": "сегодня или 2026-11-20",
+  "too many attempts, try again later": "Слишком много попыток, повторите позже",
+  "too many open log streams, close the extra tabs": "Слишком много открытых потоков журнала, закройте лишние вкладки",
+  "too many open streams, close the extra tabs": "Слишком много открытых потоков, закройте лишние вкладки",
+  "too many sign-in attempts, try again later": "Слишком много попыток входа, повторите позже",
+  "too many wrong tokens, try again later": "Слишком много неверных токенов, повторите позже",
+  "track is src or dst": "track — src или dst",
+  "two factor sign in is already on": "Двухфакторный вход уже включён",
+  "two factor sign in is already on: turn it off first": "Двухфакторный вход уже включён: сначала выключите его",
+  "two factor sign in is not on": "Двухфакторный вход не включён",
+  "type: lowercase Latin letters, digits and _ (up to 32 characters)": "type: строчные латинские буквы, цифры и _ (до 32 символов)",
+  "unknown": "неизвестно",
+  "up": "работает",
+  "updated": "обновлено",
+  "user": "пользователь",
+  "value is not in the list": "значения нет в списке",
+  "value is too long": "значение слишком длинное",
+  "waiting for confirmation": "ожидает подтверждения",
+  "warn": "предупреждение",
+  "warning": "предупреждение",
+  "was not found": "не найдено",
+  "watchdog": "сторожевой процесс",
+  "why, for example printer scans": "почему, например, сканирование принтера",
+  "wrong CSRF token": "Неверный токен CSRF",
+  "wrong code": "Неверный код",
+  "wrong code: check the clock of the phone and try the next code": "Неверный код: проверьте часы телефона и попробуйте следующий код",
+  "wrong password": "неверный пароль",
+  "wrong user name or password": "Неверное имя пользователя или пароль",
+  "you cannot disable your own account": "Нельзя отключить собственную учётную запись",
+  "you cannot remove your own account": "Нельзя удалить собственную учётную запись",
+  "your password": "ваш пароль"
+ },
+ "patterns": [
+  {
+   "en": "{n} items",
+   "plural": "n",
+   "ru": {
+    "one": "{n} элемент",
+    "few": "{n} элемента",
+    "many": "{n} элементов",
+    "other": "{n} элементов"
+   }
+  },
+  {
+   "en": "{n} days",
+   "plural": "n",
+   "ru": {
+    "one": "{n} день",
+    "few": "{n} дня",
+    "many": "{n} дней",
+    "other": "{n} дней"
+   }
+  },
+  {
+   "en": "Block destination {a}",
+   "ru": "Заблокировать адрес назначения {a}"
+  },
+  {
+   "en": "Block source {a}",
+   "ru": "Заблокировать адрес источника {a}"
+  },
+  {
+   "en": "Mode: {a} (method {b})",
+   "ru": "Режим: {a} (метод {b})"
+  },
+  {
+   "en": "average {a}",
+   "ru": "среднее {a}"
+  },
+  {
+   "en": "high {a}",
+   "ru": "макс. {a}"
+  },
+  {
+   "en": "low {a}",
+   "ru": "мин. {a}"
+  },
+  {
+   "en": "Version {a}",
+   "ru": "Версия {a}"
+  },
+  {
+   "en": "{a} (virtual)",
+   "ru": "{a} (виртуальный)"
+  },
+  {
+   "en": "Unknown {n}",
+   "ru": "Неизвестная {n}"
+  },
+  {
+   "en": "CPU: {a}",
+   "ru": "Процессор: {a}"
+  },
+  {
+   "en": "Memory: {a}",
+   "ru": "Память: {a}"
+  },
+  {
+   "en": "Disk: {a}",
+   "ru": "Диск: {a}"
+  },
+  {
+   "en": "needs {a}",
+   "ru": "нужно разрешение {a}"
+  },
+  {
+   "en": "Your account may not do this (it needs the permission {a}).",
+   "ru": "Ваша учётная запись не может этого делать (нужно разрешение {a})."
+  },
+  {
+   "en": "The settings require two factor sign in. Until {a} the password alone still signs you in; set it up here before then.",
+   "ru": "Настройки требуют двухфакторного входа. До {a} вход по одному паролю ещё работает; настройте его здесь до этого срока."
+  },
+  {
+   "en": "Role of {a}",
+   "ru": "Роль пользователя {a}"
+  },
+  {
+   "en": "Change the role of {a} to {b}? Their sessions end.",
+   "ru": "Сменить роль пользователя {a} на {b}? Его сеансы завершатся."
+  },
+  {
+   "en": "Enable {a}?",
+   "ru": "Включить {a}?"
+  },
+  {
+   "en": "Disable {a}?",
+   "ru": "Отключить {a}?"
+  },
+  {
+   "en": "Remove the user {a}? This cannot be undone.",
+   "ru": "Удалить пользователя {a}? Это нельзя отменить."
+  },
+  {
+   "en": "New password of {a}",
+   "ru": "Новый пароль пользователя {a}"
+  },
+  {
+   "en": "Set a new password for {a}? Their sessions end.",
+   "ru": "Задать новый пароль пользователю {a}? Его сеансы завершатся."
+  },
+  {
+   "en": "Password of {a} changed.",
+   "ru": "Пароль пользователя {a} изменён."
+  },
+  {
+   "en": "Turn off two factor sign in of {a}? Their sessions end; they can set it up again.",
+   "ru": "Выключить двухфакторный вход пользователя {a}? Его сеансы завершатся; он сможет настроить вход снова."
+  },
+  {
+   "en": "Two factor sign in of {a} is off.",
+   "ru": "Двухфакторный вход пользователя {a} выключен."
+  },
+  {
+   "en": "Add the user {a} with the role {b}?",
+   "ru": "Добавить пользователя {a} с ролью {b}?"
+  },
+  {
+   "en": "User {a} added.",
+   "ru": "Пользователь {a} добавлен."
+  },
+  {
+   "en": "{n} new ({crit_n} critical), {ack_n} acknowledged, {snooze_n} snoozed, {res_n} resolved",
+   "ru": "{n} новых ({crit_n} критических), {ack_n} подтверждено, {snooze_n} отложено, {res_n} решено"
+  },
+  {
+   "en": "{n} time{s}, last {t}",
+   "ru": "{n} раз, последний {t}"
+  },
+  {
+   "en": "Every file is the same as in {a}: there is nothing to restore.",
+   "ru": "Все файлы такие же, как в {a}: восстанавливать нечего."
+  },
+  {
+   "en": "Restore the configuration from {a}? The files marked changed or new are replaced; the previous ones are kept in the backups folder of dpistack.",
+   "ru": "Восстановить конфигурацию из {a}? Файлы с пометкой «изменён» или «новый» будут заменены; прежние сохранятся в папке резервных копий dpistack."
+  },
+  {
+   "en": "Restored from {a}. Run dpistack reconfigure to apply it.",
+   "ru": "Восстановлено из {a}. Выполните dpistack reconfigure, чтобы применить."
+  },
+  {
+   "en": "{a} is a sound backup.",
+   "ru": "{a} — исправная резервная копия."
+  },
+  {
+   "en": "Backup made: {a}",
+   "ru": "Резервная копия создана: {a}"
+  },
+  {
+   "en": "Line {n}, column {m}",
+   "ru": "Строка {n}, столбец {m}"
+  },
+  {
+   "en": "Save {a} and apply? The component will be reloaded.",
+   "ru": "Сохранить {a} и применить? Компонент будет перезагружен."
+  },
+  {
+   "en": "Restore the previous saved version of {a}? Unsaved edits will be lost.",
+   "ru": "Восстановить предыдущую сохранённую версию {a}? Несохранённые правки будут потеряны."
+  },
+  {
+   "en": "The version of {a} is in the editor. It is not saved: Save or Save and apply keeps it.",
+   "ru": "Версия от {a} в редакторе. Она не сохранена: «Сохранить» или «Сохранить и применить» оставит её."
+  },
+  {
+   "en": "{n} events of flow {a}, oldest first:",
+   "plural": "n",
+   "ru": {
+    "one": "{n} событие потока {a}, сначала старые:",
+    "few": "{n} события потока {a}, сначала старые:",
+    "many": "{n} событий потока {a}, сначала старые:",
+    "other": "{n} событий потока {a}, сначала старые:"
+   }
+  },
+  {
+   "en": "{n} alerts in the newest events, first {a}, last {b}.",
+   "plural": "n",
+   "ru": {
+    "one": "{n} оповещение среди новейших событий, первое {a}, последнее {b}.",
+    "few": "{n} оповещения среди новейших событий, первое {a}, последнее {b}.",
+    "many": "{n} оповещений среди новейших событий, первое {a}, последнее {b}.",
+    "other": "{n} оповещений среди новейших событий, первое {a}, последнее {b}."
+   }
+  },
+  {
+   "en": "Most often from: {a}",
+   "ru": "Чаще всего от: {a}"
+  },
+  {
+   "en": "Most often to: {a}",
+   "ru": "Чаще всего к: {a}"
+  },
+  {
+   "en": "Block {a}?\n\nA Suricata rule will drop its traffic (only alerts in IDS mode). The rules are checked and reloaded.",
+   "ru": "Заблокировать {a}?\n\nПравило Suricata будет отбрасывать его трафик (в режиме IDS только оповещает). Правила проверяются и перезагружаются."
+  },
+  {
+   "en": "Blocked {a}. It is on the IPS screen, where it can be removed.",
+   "ru": "{a} заблокирован. Он на экране IPS, где его можно убрать."
+  },
+  {
+   "en": "at most {n} alerts per {m} seconds for each {a} address",
+   "ru": "не более {n} оповещений за {m} с для каждого адреса ({a})"
+  },
+  {
+   "en": "expired on {a}, removed at the next cleanup",
+   "ru": "истекло {a}, будет удалено при следующей очистке"
+  },
+  {
+   "en": "last day is today ({a})",
+   "ru": "последний день — сегодня ({a})"
+  },
+  {
+   "en": "until {a}, {n} day left",
+   "ru": "до {a}, остался {n} день"
+  },
+  {
+   "en": "until {a}, {n} days left",
+   "plural": "n",
+   "ru": {
+    "one": "до {a}, остался {n} день",
+    "few": "до {a}, осталось {n} дня",
+    "many": "до {a}, осталось {n} дней",
+    "other": "до {a}, осталось {n} дней"
+   }
+  },
+  {
+   "en": "{n} exception",
+   "ru": "{n} исключение"
+  },
+  {
+   "en": "{n} exceptions",
+   "plural": "n",
+   "ru": {
+    "one": "{n} исключение",
+    "few": "{n} исключения",
+    "many": "{n} исключений",
+    "other": "{n} исключений"
+   }
+  },
+  {
+   "en": "{n} ending within 7 days",
+   "ru": "{n} истекает в течение 7 дней"
+  },
+  {
+   "en": "{n} written by hand, not managed here",
+   "ru": "{n} написано вручную, здесь не управляется"
+  },
+  {
+   "en": "With no choice, a new exception lasts {n} days (setting EXCEPTIONS_DEFAULT_DAYS).",
+   "plural": "n",
+   "ru": {
+    "one": "Если срок не выбран, новое исключение действует {n} день (настройка EXCEPTIONS_DEFAULT_DAYS).",
+    "few": "Если срок не выбран, новое исключение действует {n} дня (настройка EXCEPTIONS_DEFAULT_DAYS).",
+    "many": "Если срок не выбран, новое исключение действует {n} дней (настройка EXCEPTIONS_DEFAULT_DAYS).",
+    "other": "Если срок не выбран, новое исключение действует {n} дней (настройка EXCEPTIONS_DEFAULT_DAYS)."
+   }
+  },
+  {
+   "en": "Rule {a} will stay silent for every address, also for attacks you have not seen yet.",
+   "ru": "Правило {a} будет молчать для каждого адреса, в том числе при атаках, которых вы ещё не видели."
+  },
+  {
+   "en": "How many alerts are allowed is a number from 1 to {n}.",
+   "ru": "Сколько оповещений разрешено — число от 1 до {n}."
+  },
+  {
+   "en": "The time window is a number of seconds from 1 to {n}.",
+   "ru": "Окно времени — число секунд от 1 до {n}."
+  },
+  {
+   "en": "Days is a number from 1 to {n}.",
+   "ru": "Дни — число от 1 до {n}."
+  },
+  {
+   "en": "The note is up to {n} characters: Latin letters, digits, space and . _ : / @ + , = -",
+   "ru": "Заметка — до {n} символов: латинские буквы, цифры, пробел и . _ : / @ + , = -"
+  },
+  {
+   "en": "Rule {a}: {b}. Scope starts as the source address of the alert; change it if needed.",
+   "ru": "Правило {a}: {b}. Область действия сначала равна адресу источника оповещения; при необходимости измените."
+  },
+  {
+   "en": "Added {a}. Suricata reloaded.",
+   "ru": "Добавлено: {a}. Suricata перезагружена."
+  },
+  {
+   "en": "Remove this exception?\n\nRule {a}: {b}",
+   "ru": "Удалить это исключение?\n\nПравило {a}: {b}"
+  },
+  {
+   "en": "for {a} to {b}",
+   "ru": "с {a} по {b}"
+  },
+  {
+   "en": "New devices in this period: {n}",
+   "ru": "Новых устройств за этот период: {n}"
+  },
+  {
+   "en": "{a} {b} to {c}: {n} flow{s}, {d}, {m} day{s} with data.",
+   "ru": "{a} {b} — {c}: потоков — {n}, {d}, дней с данными — {m}."
+  },
+  {
+   "en": "Showing {n} of {m} loaded events.",
+   "ru": "Показано {n} из {m} загруженных событий."
+  },
+  {
+   "en": "Showing {n} of {m} loaded events, 1 filter on the loaded events.",
+   "ru": "Показано {n} из {m} загруженных событий, фильтров: 1."
+  },
+  {
+   "en": "Showing {n} of {m} loaded events, {k_n} filters on the loaded events.",
+   "ru": "Показано {n} из {m} загруженных событий, фильтров: {k_n}."
+  },
+  {
+   "en": "No history for {a} to {b} yet. History is on; the watchdog adds a day as soon as Suricata sees traffic.",
+   "ru": "Истории с {a} по {b} пока нет. История включена; сторожевой процесс добавит день, как только Suricata увидит трафик."
+  },
+  {
+   "en": "With no choice, a new exception lasts 1 day (setting EXCEPTIONS_DEFAULT_DAYS).",
+   "ru": "Если срок не выбран, новое исключение действует 1 день (настройка EXCEPTIONS_DEFAULT_DAYS)."
+  },
+  {
+   "en": "Showing {n} of {m} loaded events",
+   "ru": "Показано {n} из {m} загруженных событий"
+  },
+  {
+   "en": "Add interface \"{a}\"",
+   "ru": "Добавить интерфейс «{a}»"
+  },
+  {
+   "en": "Remove interface \"{a}\"",
+   "ru": "Удалить интерфейс «{a}»"
+  },
+  {
+   "en": "{a}? Suricata will be restarted.",
+   "ru": "{a}? Suricata будет перезапущена."
+  },
+  {
+   "en": "IPS is on and waits for confirmation: {n} s until the rollback to IDS.",
+   "ru": "IPS включён и ждёт подтверждения: до отката в IDS {n} с."
+  },
+  {
+   "en": "IPS is on ({a}) and ready.",
+   "ru": "IPS включён ({a}) и готов."
+  },
+  {
+   "en": "Rule set: {n} drop rules active, {m_n} disabled.",
+   "ru": "Набор правил: правил отбрасывания активно — {n}, отключено — {m_n}."
+  },
+  {
+   "en": "Local rules: {n} active, {m_n} disabled.",
+   "ru": "Свои правила: активно — {n}, отключено — {m_n}."
+  },
+  {
+   "en": "\"{a}\" is not a rule number.",
+   "ru": "«{a}» не является номером правила."
+  },
+  {
+   "en": "The test did not run: {a}.",
+   "ru": "Тест не запустился: {a}."
+  },
+  {
+   "en": "Replayed {a}.pcap offline with {n} rule{s}: {m_n} would drop, {k_n} matched.",
+   "ru": "Запись {a}.pcap прогнана отдельно с правилами ({n}): отбросили бы {m_n}, сработало {k_n}."
+  },
+  {
+   "en": "Not analyzed: {a}.",
+   "ru": "Не проанализировано: {a}."
+  },
+  {
+   "en": "Analyzed {a}: {n} flow{s}, {m_n} packet{s}, {k_n} different alert{s}.",
+   "ru": "Проанализировано {a}: потоков — {n}, пакетов — {m_n}, разных оповещений — {k_n}."
+  },
+  {
+   "en": "The {a} list is empty.",
+   "ru": "Список {a} пуст."
+  },
+  {
+   "en": "{a} {b}?\n\nThe rules are checked with Suricata and reloaded.",
+   "ru": "{a} {b}?\n\nПравила проверяются Suricata и перезагружаются."
+  },
+  {
+   "en": "Remove {a} from the {b} list?\n\nThe rules are checked with Suricata and reloaded.",
+   "ru": "Удалить {a} из списка {b}?\n\nПравила проверяются Suricata и перезагружаются."
+  },
+  {
+   "en": "No data: {a}.",
+   "ru": "Нет данных: {a}."
+  },
+  {
+   "en": "Confirm IPS: in {n} s the mode goes back to IDS.",
+   "ru": "Подтвердите IPS: через {n} с режим вернётся в IDS."
+  },
+  {
+   "en": "Received {a}, sent {b} now",
+   "ru": "Принято {a}, отправлено {b} сейчас"
+  },
+  {
+   "en": "{n} high severity",
+   "ru": "высокой важности: {n}"
+  },
+  {
+   "en": "on {n} capture interfaces",
+   "ru": "на интерфейсах захвата: {n}"
+  },
+  {
+   "en": "on {n} capture interface",
+   "ru": "на {n} интерфейсе захвата"
+  },
+  {
+   "en": "{a} has failed.",
+   "ru": "{a}: сбой."
+  },
+  {
+   "en": "{a} is stopped but set to start on boot.",
+   "ru": "{a} остановлен, но настроен на запуск при загрузке."
+  },
+  {
+   "en": "{n} packets were dropped on the capture interfaces since boot.",
+   "ru": "С момента загрузки на интерфейсах захвата потеряно пакетов: {n}."
+  },
+  {
+   "en": "The disk {a} is more than 90 % full.",
+   "ru": "Диск {a} заполнен более чем на 90 %."
+  },
+  {
+   "en": "{n} min ago",
+   "ru": "{n} мин назад"
+  },
+  {
+   "en": "{n} h ago",
+   "ru": "{n} ч назад"
+  },
+  {
+   "en": "{n} d ago",
+   "ru": "{n} д назад"
+  },
+  {
+   "en": "Checked {a}",
+   "ru": "Проверено {a}"
+  },
+  {
+   "en": "nDPI plugin: {a}",
+   "ru": "Модуль nDPI: {a}"
+  },
+  {
+   "en": "{n} dropped, {m_n} errors",
+   "ru": "потеряно {n}, ошибок {m_n}"
+  },
+  {
+   "en": "Traffic of {a} by application",
+   "ru": "Трафик {a} по приложениям"
+  },
+  {
+   "en": "Counted since {a}, {b_n} flows, steps of {n} min",
+   "ru": "Считается с {a}, потоков — {b_n}, шаг — {n} мин"
+  },
+  {
+   "en": "Counted since {a}, {b_n} flow ends (a flow between two devices counts for both), steps of {n} min",
+   "ru": "Считается с {a}, окончаний потоков — {b_n} (поток между двумя устройствами считается для обоих), шаг — {n} мин"
+  },
+  {
+   "en": "{n} flows, {a} to {b}",
+   "ru": "потоков — {n}, с {a} по {b}"
+  },
+  {
+   "en": "Newest {a} (the most the panel keeps)",
+   "ru": "Новейшие: {a} (это максимум, который хранит панель)"
+  },
+  {
+   "en": "Newest {a}",
+   "ru": "Новейшие: {a}"
+  },
+  {
+   "en": "Applications of {a}",
+   "ru": "Приложения {a}"
+  },
+  {
+   "en": "Last 24 hours, of the latest {n}",
+   "ru": "Последние 24 часа, из последних {n}"
+  },
+  {
+   "en": "{a} · {n} flows",
+   "ru": "{a} · потоков: {n}"
+  },
+  {
+   "en": "High {n}",
+   "ru": "Высокая {n}"
+  },
+  {
+   "en": "Medium {n}",
+   "ru": "Средняя {n}"
+  },
+  {
+   "en": "Low {n}",
+   "ru": "Низкая {n}"
+  },
+  {
+   "en": "Critical {n}",
+   "ru": "Критическая {n}"
+  },
+  {
+   "en": "Last update: {a}, {b}.",
+   "ru": "Последнее обновление: {a}, {b}."
+  },
+  {
+   "en": "Remove source \"{a}\"?",
+   "ru": "Удалить источник «{a}»?"
+  },
+  {
+   "en": "Group disabled: {a}",
+   "ru": "Группа отключена: {a}"
+  },
+  {
+   "en": "Group enabled: {a}",
+   "ru": "Группа включена: {a}"
+  },
+  {
+   "en": "Rule {a} disabled",
+   "ru": "Правило {a} отключено"
+  },
+  {
+   "en": "Rule {a} enabled again",
+   "ru": "Правило {a} снова включено"
+  },
+  {
+   "en": "Make rule {a} drop the traffic it matches?\n\nOnly in IPS mode; in IDS mode it still alerts.",
+   "ru": "Сделать так, чтобы правило {a} отбрасывало подходящий трафик?\n\nТолько в режиме IPS; в режиме IDS оно по-прежнему оповещает."
+  },
+  {
+   "en": "Rule {a} set to drop",
+   "ru": "Правило {a} переведено в отбрасывание"
+  },
+  {
+   "en": "Rule {a} back to alert only",
+   "ru": "Правило {a} снова только оповещает"
+  },
+  {
+   "en": "Make every rule of {a} drop the traffic it matches?\n\nOnly in IPS mode; in IDS mode they still alert.",
+   "ru": "Сделать так, чтобы каждое правило {a} отбрасывало подходящий трафик?\n\nТолько в режиме IPS; в режиме IDS они по-прежнему оповещают."
+  },
+  {
+   "en": "Group {a} set to drop",
+   "ru": "Группа {a} переведена в отбрасывание"
+  },
+  {
+   "en": "Group {a} back to alert only",
+   "ru": "Группа {a} снова только оповещает"
+  },
+  {
+   "en": "{a}, {n} enabled, {m_n} added, {k_n} removed, {j_n} modified",
+   "ru": "{a}, включено — {n}, добавлено — {m_n}, удалено — {k_n}, изменено — {j_n}"
+  },
+  {
+   "en": "The first {n} rules are shown; narrow the filters to see the rest.",
+   "ru": "Показаны первые правила ({n}); сузьте фильтры, чтобы увидеть остальные."
+  },
+  {
+   "en": "{a}. Disabled rules are included.",
+   "ru": "{a}. Отключённые правила включены."
+  },
+  {
+   "en": "Suricata does not accept the file: {a}",
+   "ru": "Suricata не принимает файл: {a}"
+  },
+  {
+   "en": "Sound: {a}, no problems.{b}",
+   "ru": "В порядке: {a}, проблем нет.{b}"
+  },
+  {
+   "en": "{n} to fix before saving.",
+   "ru": "Нужно исправить до сохранения: {n}."
+  },
+  {
+   "en": "{n} added, {m_n} removed.",
+   "ru": "добавлено — {n}, удалено — {m_n}."
+  },
+  {
+   "en": "{a} against the editor: {b}",
+   "ru": "{a} в сравнении с редактором: {b}"
+  },
+  {
+   "en": "{n} ok, {m_n} warning{s}, {k_n} critical, {j_n} not known",
+   "ru": "в порядке — {n}, предупреждений — {m_n}, критических — {k_n}, неизвестно — {j_n}"
+  },
+  {
+   "en": "the role {a}, never more than its owner may do",
+   "ru": "роль {a}, никогда не больше, чем разрешено её владельцу"
+  },
+  {
+   "en": "To fix: {a}",
+   "ru": "Как исправить: {a}"
+  },
+  {
+   "en": "Revoke the token \"{a}\"? Scripts that use it stop working at once.",
+   "ru": "Отозвать токен «{a}»? Скрипты, которые его используют, сразу перестанут работать."
+  },
+  {
+   "en": "{n} other sessions ended.",
+   "plural": "n",
+   "ru": {
+    "one": "Завершён {n} другой сеанс.",
+    "few": "Завершено {n} других сеанса.",
+    "many": "Завершено {n} других сеансов.",
+    "other": "Завершено {n} других сеансов."
+   }
+  },
+  {
+   "en": "not less than {n}",
+   "ru": "не меньше {n}"
+  },
+  {
+   "en": "not more than {n}",
+   "ru": "не больше {n}"
+  },
+  {
+   "en": "{a} is not {b}",
+   "ru": "{a} — не {b}"
+  },
+  {
+   "en": "Used when {a}",
+   "ru": "Используется, когда {a}"
+  },
+  {
+   "en": "It touches {a}.",
+   "ru": "Затрагивает: {a}."
+  },
+  {
+   "en": "Remove the value of {a}?",
+   "ru": "Удалить значение {a}?"
+  },
+  {
+   "en": "All {n} settings of this category are advanced settings, hidden until you turn on Show advanced settings.",
+   "ru": "Все настройки этой категории ({n}) расширенные и скрыты, пока вы не включите «Показать расширенные настройки»."
+  },
+  {
+   "en": "{n} more matches among the advanced settings. Turn on Show advanced settings to see them.",
+   "plural": "n",
+   "ru": {
+    "one": "Ещё {n} совпадение среди расширенных настроек. Включите «Показать расширенные настройки», чтобы увидеть его.",
+    "few": "Ещё {n} совпадения среди расширенных настроек. Включите «Показать расширенные настройки», чтобы увидеть их.",
+    "many": "Ещё {n} совпадений среди расширенных настроек. Включите «Показать расширенные настройки», чтобы увидеть их.",
+    "other": "Ещё {n} совпадений среди расширенных настроек. Включите «Показать расширенные настройки», чтобы увидеть их."
+   }
+  },
+  {
+   "en": "Not used now. {a}.",
+   "ru": "Сейчас не используется. {a}."
+  },
+  {
+   "en": "a whole number from {n} to {m_n}",
+   "ru": "целое число от {n} до {m_n}"
+  },
+  {
+   "en": "Port {n} ({a}) is busy: {b}.",
+   "ru": "Порт {n} ({a}) занят: {b}."
+  },
+  {
+   "en": "The panels will be reachable from more than this machine ({a}). Continue?",
+   "ru": "Панели станут доступны не только с этой машины ({a}). Продолжить?"
+  },
+  {
+   "en": "Replace the staged changes with the profile {a}?",
+   "ru": "Заменить подготовленные изменения профилем {a}?"
+  },
+  {
+   "en": "Profile \"{a}\" loaded: 1 change staged, check them before applying.",
+   "ru": "Профиль «{a}» загружен: подготовлено изменений — 1, проверьте их перед применением."
+  },
+  {
+   "en": "Profile \"{a}\" loaded: {n} changes staged, check them before applying.",
+   "ru": "Профиль «{a}» загружен: подготовлено изменений — {n}, проверьте их перед применением."
+  },
+  {
+   "en": "Left out, not known here: {a}.",
+   "ru": "Пропущено, здесь не известно: {a}."
+  },
+  {
+   "en": "Replace the profile {a}?",
+   "ru": "Заменить профиль {a}?"
+  },
+  {
+   "en": "Delete the profile {a}?",
+   "ru": "Удалить профиль {a}?"
+  },
+  {
+   "en": "{n} new alert{s}",
+   "plural": "n",
+   "ru": {
+    "one": "{n} новое оповещение",
+    "few": "{n} новых оповещения",
+    "many": "{n} новых оповещений",
+    "other": "{n} новых оповещений"
+   }
+  },
+  {
+   "en": "{n} connections, {a} sent, {b} received, {m_n} other addresses, last seen {c}.",
+   "ru": "соединений — {n}, отправлено — {a}, получено — {b}, других адресов — {m_n}, последний раз замечен {c}."
+  },
+  {
+   "en": "Showing {n} of {m_n}; use the filter to narrow the list.",
+   "ru": "Показано {n} из {m_n}; сузьте список фильтром."
+  },
+  {
+   "en": "Update available: v{a}. Click to update.",
+   "ru": "Доступно обновление: v{a}. Нажмите, чтобы обновить."
+  },
+  {
+   "en": "dpistack {a} (update check: {b})",
+   "ru": "dpistack {a} (проверка обновлений: {b})"
+  },
+  {
+   "en": "Update dpistack from v{a} to v{b}? Your settings are kept. The panel restarts for a moment, then this page reloads.",
+   "ru": "Обновить dpistack с v{a} до v{b}? Ваши настройки сохранятся. Панель ненадолго перезапустится, затем страница загрузится заново."
+  },
+  {
+   "en": "Update check: {a}",
+   "ru": "Проверка обновлений: {a}"
+  },
+  {
+   "en": "The plan could not be read ({a}). The update itself is not affected.",
+   "ru": "План не удалось прочитать ({a}). Само обновление это не затрагивает."
+  },
+  {
+   "en": "{n} bytes",
+   "ru": "{n} байт"
+  },
+  {
+   "en": "{a} KiB",
+   "ru": "{a} КиБ"
+  },
+  {
+   "en": "{a} packets",
+   "ru": "Пакеты: {a}"
+  },
+  {
+   "en": "Token \"{a}\" revoked.",
+   "ru": "Токен «{a}» отозван."
+  },
+  {
+   "en": "Token \"{a}\" made.",
+   "ru": "Токен «{a}» создан."
+  },
+  {
+   "en": "{a} (owner {b})",
+   "ru": "{a} (владелец {b})"
+  },
+  {
+   "en": "+{n} advanced",
+   "ru": "+{n} расширенных"
+  },
+  {
+   "en": "{n} keys, by {a}",
+   "ru": "ключей: {n}, автор: {a}"
+  },
+  {
+   "en": "Profile \"{a}\" saved.",
+   "ru": "Профиль «{a}» сохранён."
+  },
+  {
+   "en": "Profile \"{a}\" deleted.",
+   "ru": "Профиль «{a}» удалён."
+  },
+  {
+   "en": "{n} h {m_n} min",
+   "ru": "{n} ч {m_n} мин"
+  },
+  {
+   "en": "{n} min",
+   "ru": "{n} мин"
+  },
+  {
+   "en": "{n} cores",
+   "plural": "n",
+   "ru": {
+    "one": "{n} ядро",
+    "few": "{n} ядра",
+    "many": "{n} ядер",
+    "other": "{n} ядер"
+   }
+  },
+  {
+   "en": "{a} / {b} (5 / 15 min)",
+   "ru": "{a} / {b} (5 / 15 мин)"
+  },
+  {
+   "en": "{a} of {b}",
+   "ru": "{a} из {b}"
+  },
+  {
+   "en": "Disk {a}",
+   "ru": "Диск {a}"
+  },
+  {
+   "en": "{a} free of {b}",
+   "ru": "свободно {a} из {b}"
+  },
+  {
+   "en": "{n} Mbit/s",
+   "ru": "{n} Мбит/с"
+  },
+  {
+   "en": "{a} on {b}",
+   "ru": "{a} на {b}"
+  },
+  {
+   "en": "Copy {a}",
+   "ru": "Копировать: {a}"
+  },
+  {
+   "en": "since {a}",
+   "ru": "с {a}"
+  },
+  {
+   "en": "days is 1 to {a}",
+   "ru": "days — от 1 до {a}"
+  },
+  {
+   "en": "limit is a number from 1 to {a}",
+   "ru": "limit — число от 1 до {a}"
+  },
+  {
+   "en": "limit: an integer from 1 to {a}",
+   "ru": "limit: целое число от 1 до {a}"
+  },
+  {
+   "en": "lines: an integer from 1 to {a}",
+   "ru": "lines: целое число от 1 до {a}"
+  },
+  {
+   "en": "range: one of {a}",
+   "ru": "range: одно из {a}"
+  },
+  {
+   "en": "the role is one of: {a}",
+   "ru": "Роль — одна из: {a}"
+  },
+  {
+   "en": "unknown permission: {a}",
+   "ru": "Неизвестное разрешение: {a}"
+  },
+  {
+   "en": "dpistack is unavailable: {a}",
+   "ru": "dpistack недоступен: {a}"
+  },
+  {
+   "en": "could not read eve.json: {a}",
+   "ru": "Не удалось прочитать eve.json: {a}"
+  },
+  {
+   "en": "could not read health.json: {a}",
+   "ru": "Не удалось прочитать health.json: {a}"
+  },
+  {
+   "en": "until {a}",
+   "ru": "до {a}"
+  }
+ ]
+}

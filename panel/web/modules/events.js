@@ -1,3 +1,4 @@
+import { dateLocale } from "./i18n.js";
 import { fromEvent, setDraft } from "./exceptions-model.js";
 import { blockTargets } from "./ips-model.js";
 import { activeFilters, exportName, filterEvents, groupBy, related, since, sidHistory, toCSV, toJSON } from "./events-model.js";
@@ -54,7 +55,7 @@ export function summarize(type, e) {
 function when(iso) {
   if (!iso) return "";
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("en-GB");
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(dateLocale());
 }
 
 export function start(api, els, onError) {
@@ -224,7 +225,12 @@ export function start(api, els, onError) {
   function render() {
     const shown = shownEvents();
     const n = activeFilters(filters());
-    els.status.textContent = `Showing ${shown.length} of ${loaded.length} loaded events` + (n ? `, ${n} ${n === 1 ? "filter" : "filters"} on the loaded events` : "") + ".";
+    const [s, l] = [shown.length, loaded.length];
+    els.status.textContent = !n
+      ? `Showing ${s} of ${l} loaded events.`
+      : n === 1
+        ? `Showing ${s} of ${l} loaded events, 1 filter on the loaded events.`
+        : `Showing ${s} of ${l} loaded events, ${n} filters on the loaded events.`;
     if (!loaded.length) return;
     if (!shown.length) {
       els.list.replaceChildren(el("p", "muted empty", "No loaded event passes these filters. They work on the newest events that were loaded; raise Show or widen the time."));

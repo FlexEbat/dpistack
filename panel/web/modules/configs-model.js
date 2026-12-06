@@ -78,8 +78,8 @@ export function diffLines(diff, context = 3) {
 }
 
 function sizeText(n) {
-  if (n < 1024) return n + " bytes";
-  return (n / 1024).toFixed(1) + " KiB";
+  if (n < 1024) return `${n} bytes`;
+  return `${(n / 1024).toFixed(1)} KiB`;
 }
 
 // versionLabel -> "2026-11-30 12:51:08, 40 lines, 1.5 KiB".

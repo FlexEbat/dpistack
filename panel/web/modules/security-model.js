@@ -3,6 +3,7 @@
 // the lists hold is what `dpistack security check`, the sessions of the panel,
 // `dpistack tokens` and the audit log say; nothing is computed here but words.
 
+import { dateLocale } from "./i18n.js";
 const LEVEL = { ok: "ok", warn: "warn", crit: "crit", na: "na" };
 const LEVEL_WORD = { ok: "ok", warn: "warning", crit: "critical", na: "not known" };
 
@@ -18,7 +19,7 @@ export const SCOPES = ["read", "viewer", "analyst", "operator", "admin"];
 
 export function scopeText(scope) {
   if (scope === "read") return "read only: what its owner may read, nothing else";
-  return "the role " + scope + ", never more than its owner may do";
+  return `the role ${scope}, never more than its owner may do`;
 }
 
 export const TOKEN_NAME_RE = /^[a-z0-9][a-z0-9 ._-]{0,31}$/;
@@ -34,7 +35,7 @@ export function tokenBody(name, scope, days) {
 
 const time = (iso) => {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? String(iso || "") : d.toLocaleString("en-GB");
+  return Number.isNaN(d.getTime()) ? String(iso || "") : d.toLocaleString(dateLocale());
 };
 export { time };
 

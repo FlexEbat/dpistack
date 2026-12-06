@@ -166,8 +166,8 @@ export function localProblem(k, value) {
     if (value === "") return k.default === "" ? "" : "a number is required";
     if (!/^[0-9]+$/.test(value)) return "an integer is required";
     const n = Number(value);
-    if (k.min !== null && n < k.min) return "not less than " + k.min;
-    if (k.max !== null && n > k.max) return "not more than " + k.max;
+    if (k.min !== null && n < k.min) return `not less than ${k.min}`;
+    if (k.max !== null && n > k.max) return `not more than ${k.max}`;
   }
   if (k.type === "enum" && !k.options.includes(value)) return "value is not in the list";
   if (k.type === "free" && value.length > 1024) return "value is too long";
@@ -234,7 +234,7 @@ export function dependencyText(k) {
     if (c.op === "!=") return `${c.key} is not ${c.values.join(" or ")}`;
     return `${c.key} has ${c.values[0]}`;
   });
-  return parts.length ? "Used when " + parts.join(" and ") : "";
+  return parts.length ? `Used when ${parts.join(" and ")}` : "";
 }
 
 // shown is a value for people: an empty one is the value in effect when the
@@ -282,7 +282,7 @@ export function stageSummary(rows) {
 
 export function stageText(sum) {
   if (!sum.count) return "No changes are staged.";
-  const what = sum.touches.length ? " It touches " + sum.touches.join(", ") + "." : "";
+  const what = sum.touches.length ? ` It touches ${sum.touches.join(", ")}.` : "";
   const how = sum.weight === "heavy" ? "A heavy change: it starts a reinstall or a rebuild." : "A light change: files are written again and the components restart.";
   return how + what;
 }

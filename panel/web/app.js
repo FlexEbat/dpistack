@@ -27,6 +27,7 @@ import * as security from "./modules/security.js";
 import { start as startAudit } from "./modules/audit.js";
 import { start as startBackups } from "./modules/backups.js";
 import * as shell from "./modules/shell.js";
+import * as i18n from "./modules/i18n.js";
 import { start as startVersion } from "./modules/version.js";
 import { menu, noteHeight, revealOnce, skipLink } from "./modules/chrome.js";
 
@@ -46,7 +47,7 @@ async function api(path, options = {}) {
   const res = await fetch(path, { ...options, headers });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const err = new Error(body.error || "Error " + res.status);
+    const err = new Error(body.error || `Error ${res.status}`);
     err.status = res.status;
     err.body = body; // a refusal carries the checker's words in body.output
     if (res.status === 403) err.message = account.refusal(body) || err.message;
@@ -484,11 +485,6 @@ async function showOverview() {
   for (const a of document.querySelectorAll("a[data-repo]")) {
     a.href = REPO_URL + (a.dataset.repo ? "/" + a.dataset.repo : "");
   }
-  const note = $("translate-note");
-  $("translate-btn").onclick = () => {
-    note.hidden = !note.hidden;
-    if (!note.hidden) setTimeout(() => (note.hidden = true), 2500);
-  };
   // The top bar: the name of the signed-in user, and the host, state and mode chips.
   $("user-name").textContent = me.name || "User";
   $("user-account").hidden = !account.visibleViews(["account"], me.perms).length;
@@ -524,7 +520,11 @@ function showLogin() {
   $("password").focus();
 }
 
+// The language switch is on the sign-in page and in the top bar; both flip it.
+for (const b of document.querySelectorAll("[data-lang-switch]")) b.onclick = () => i18n.toggle();
+
 async function boot() {
+  await i18n.init(); // the language is on before the first screen is shown
   try {
     await api("/api/status");
     showOverview();

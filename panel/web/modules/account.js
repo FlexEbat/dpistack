@@ -13,7 +13,7 @@ export function visibleViews(views, perms) {
 // The sentence for a refusal of the panel: it names the missing permission.
 export function refusal(body) {
   if (body && body.error === "forbidden") {
-    return "Your account may not do this" + (body.permission ? " (it needs the permission " + body.permission + ")" : "") + ".";
+    return body.permission ? `Your account may not do this (it needs the permission ${body.permission}).` : "Your account may not do this.";
   }
   return "";
 }
@@ -211,43 +211,43 @@ export function start(api, els, onError, me) {
     const role = document.createElement("select");
     role.append(...catalog.roles.map((r) => option(r, r)));
     role.value = u.role;
-    role.setAttribute("aria-label", "Role of " + u.name);
+    role.setAttribute("aria-label", `Role of ${u.name}`);
     const boxes = permBoxes(u.perms);
     boxes.hidden = u.role !== "custom";
     role.onchange = () => (boxes.hidden = role.value !== "custom");
     const save = el("button", "", "Save role");
     save.type = "button";
     save.onclick = async () => {
-      if (!confirm("Change the role of " + u.name + " to " + role.value + "? Their sessions end.")) return;
+      if (!confirm(`Change the role of ${u.name} to ${role.value}? Their sessions end.`)) return;
       if (await run(() => change(u.name, { role: role.value, perms: role.value === "custom" ? chosen(boxes) : [] }))) await load();
     };
     const toggle = el("button", "", u.disabled ? "Enable" : "Disable");
     toggle.type = "button";
     toggle.disabled = u.name === me.name;
     toggle.onclick = async () => {
-      if (!confirm((u.disabled ? "Enable " : "Disable ") + u.name + "?")) return;
+      if (!confirm(u.disabled ? `Enable ${u.name}?` : `Disable ${u.name}?`)) return;
       if (await run(() => change(u.name, { disabled: !u.disabled }))) await load();
     };
     const remove = el("button", "", "Remove");
     remove.type = "button";
     remove.disabled = u.name === me.name;
     remove.onclick = async () => {
-      if (!confirm("Remove the user " + u.name + "? This cannot be undone.")) return;
+      if (!confirm(`Remove the user ${u.name}? This cannot be undone.`)) return;
       if (await run(() => api("/api/users/" + encodeURIComponent(u.name), { method: "DELETE" }))) await load();
     };
     const pw = document.createElement("input");
     pw.type = "password";
     pw.autocomplete = "new-password";
     pw.placeholder = "new password";
-    pw.setAttribute("aria-label", "New password of " + u.name);
+    pw.setAttribute("aria-label", `New password of ${u.name}`);
     const setPw = el("button", "", "Set password");
     setPw.type = "button";
     setPw.onclick = async () => {
       if (!pw.value) return;
-      if (!confirm("Set a new password for " + u.name + "? Their sessions end.")) return;
+      if (!confirm(`Set a new password for ${u.name}? Their sessions end.`)) return;
       if (await run(() => change(u.name, { password: pw.value }))) {
         pw.value = "";
-        say("Password of " + u.name + " changed.", false);
+        say(`Password of ${u.name} changed.`, false);
       }
     };
     const tf = el("td", "", u.two_factor ? "on" : "off");
@@ -255,9 +255,9 @@ export function start(api, els, onError, me) {
     resetTf.type = "button";
     resetTf.hidden = !u.two_factor;
     resetTf.onclick = async () => {
-      if (!confirm("Turn off two factor sign in of " + u.name + "? Their sessions end; they can set it up again.")) return;
+      if (!confirm(`Turn off two factor sign in of ${u.name}? Their sessions end; they can set it up again.`)) return;
       if (await run(() => api("/api/users/" + encodeURIComponent(u.name) + "/totp/reset", { method: "POST" }))) {
-        say("Two factor sign in of " + u.name + " is off.", false);
+        say(`Two factor sign in of ${u.name} is off.`, false);
         await load();
       }
     };
@@ -315,14 +315,14 @@ export function start(api, els, onError, me) {
       perms: chosen(els.newPerms),
       password: els.newPassword.value,
     };
-    if (!confirm("Add the user " + body.name + " with the role " + body.role + "?")) return;
+    if (!confirm(`Add the user ${body.name} with the role ${body.role}?`)) return;
     const ok = await run(() =>
       api("/api/users", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
     );
     if (ok) {
       els.newName.value = "";
       els.newPassword.value = "";
-      say("User " + body.name + " added.", false);
+      say(`User ${body.name} added.`, false);
       await load();
     }
   };
