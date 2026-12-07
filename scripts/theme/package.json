@@ -1,0 +1,12 @@
+{
+  "name": "dpistack-theme",
+  "private": true,
+  "description": "Generates panel/web/theme.css (Material Design 3 colour roles, light and dark) from one seed colour. Development only: the panel itself loads no library.",
+  "scripts": {
+    "build": "esbuild gen-theme.mjs --bundle --platform=node --format=esm --log-level=error --outfile=.gen.mjs && node .gen.mjs > ../../panel/web/theme.css && rm -f .gen.mjs"
+  },
+  "devDependencies": {
+    "@material/material-color-utilities": "0.4.0",
+    "esbuild": "0.25.5"
+  }
+}

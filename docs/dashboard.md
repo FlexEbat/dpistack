@@ -8,7 +8,11 @@ The interface is responsive: on a wide screen the navigation is on the left, on 
 
 ## Look
 
-The panel is one dark console. A sidebar in groups (it collapses to icons), a top bar with the live state, and cards on a navy canvas. The Overview shows the health banner, four state cards, ring gauges for CPU, memory and disks, the interfaces, traffic charts, alerts by severity and the components. Charts show the values under the pointer, you can drag over a stretch to zoom and double click to reset. A quiet background of drifting points stops when the tab is hidden, and everything that moves stops under `prefers-reduced-motion`.
+The panel is one console in Material Design 3, in a light and a dark theme. A sidebar in groups (it collapses to icons), a top bar with the live state, and cards. The top bar and the sidebar are glass: a translucent fill that blurs what scrolls under it. The Overview shows the health banner, four state cards, ring gauges for CPU, memory and disks, the interfaces, traffic charts, alerts by severity and the components. Charts show the values under the pointer, you can drag over a stretch to zoom and double click to reset. Things move only as an answer to what you do (a screen cross fades, a dialog comes in), and nothing moves under `prefers-reduced-motion`.
+## Theme
+
+The button with the sun, the moon or the screen in the top bar, and on the sign-in page, goes through three themes: the system's (the first one, the panel follows the light or dark setting of the computer), light and dark. The choice is kept in the browser. Under `prefers-reduced-transparency` the glass becomes solid.
+
 ## Language
 
 The panel speaks English and Russian. The globe button in the top bar, and on the sign-in page, switches between them; the code beside the globe shows the language that is on. The choice is kept in the browser. On the first visit the language of the browser is used: a Russian browser gets Russian, anything else gets English. Dates and numbers follow the language too.

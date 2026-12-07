@@ -125,6 +125,20 @@ await page.reload({ waitUntil: "domcontentloaded" });
 await useNotice("after a reload");
 await new Promise((r) => setTimeout(r, 2500));
 
+// The glass of the top bar and the sidebar and the soft glow of the page are
+// expensive to paint without a graphics card, and the passes below look at
+// content and layout, so a constructable style sheet (the content security
+// policy lets it through) switches them off. The theme pass at the end looks
+// at the glass with the sheet removed.
+const quiet = (on) =>
+  page.evaluate((on) => {
+    if (!on) return void (document.adoptedStyleSheets = []);
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync("* { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; } body::before { display: none !important; }");
+    document.adoptedStyleSheets = [sheet];
+  }, on);
+await quiet(true);
+
 for (const [w, h] of WIDTHS) {
   await page.setViewport({ width: w, height: h });
   for (const v of VIEWS) {
@@ -314,6 +328,54 @@ for (const [w, h] of WIDTHS) {
     }
   }
 }
+// Themes: the globe of the theme goes system, light, dark. The system theme of
+// the headless browser is light, so one click is light and two are dark. Each
+// theme is looked at on every screen: no sideways scroll, the glass blurs,
+// the choice is kept.
+{
+  await quiet(false);
+  await page.setViewport({ width: 1440, height: 900 });
+  await page.evaluate(() => document.getElementById("translate-btn").click()); // back to English
+  await page.waitForFunction(() => document.documentElement.lang === "en", { timeout: 10000 }).catch(() => problems.push("theme: could not go back to English"));
+  for (const [step, want] of [[1, "light"], [2, "dark"]]) {
+    await page.evaluate(() => document.getElementById("theme-btn").click());
+    const got = await page.evaluate(() => document.documentElement.dataset.theme);
+    if (got !== want) problems.push(`theme: after ${step} click the theme is ${got}, not ${want}`);
+    const kept = await page.evaluate(() => localStorage.getItem("dpistack.theme"));
+    if (kept !== want) problems.push(`theme: the choice is not kept (${kept})`);
+    const surface = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--md-surface").trim());
+    const dark = surface < "#80";
+    if (dark !== (want === "dark")) problems.push(`theme: the ${want} theme has the surface ${surface}`);
+    const glass = await page.evaluate(() => {
+      const h = document.querySelector("#overview > header");
+      const n = document.querySelector("nav#nav");
+      return { header: getComputedStyle(h).backdropFilter, nav: getComputedStyle(n).backdropFilter };
+    });
+    if (!/blur/.test(glass.header) || !/blur/.test(glass.nav)) problems.push(`theme ${want}: the top bar and the sidebar are not glass (${JSON.stringify(glass)})`);
+    for (const [w, h] of WIDTHS.filter(([w]) => w !== 768)) { // the middle width adds no layout that the two ends do not have
+      await page.setViewport({ width: w, height: h });
+      for (const v of VIEWS) {
+        const found = await page.evaluate((v) => {
+          const b = document.querySelector(`button[data-view="${v}"]`);
+          if (b) b.click();
+          return !!b;
+        }, v);
+        if (!found) continue;
+        await new Promise((r) => setTimeout(r, 400));
+        const wide = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+        if (wide.sw > wide.cw) problems.push(`${want} ${v} at ${w}px: the page scrolls sideways (${wide.sw} > ${wide.cw})`);
+        // a screenshot is the slow part: a few screens, the others are only measured
+        if (v === "overview" || (w === 1440 && ["events", "settings", "components"].includes(v))) await page.screenshot({ path: `${out}/${want}-${v}-${w}.png` });
+      }
+    }
+    await page.setViewport({ width: 1440, height: 900 });
+  }
+  // dark -> system: data-theme is gone
+  await page.evaluate(() => document.getElementById("theme-btn").click());
+  const system = await page.evaluate(() => document.documentElement.dataset.theme ?? "none");
+  if (system !== "none") problems.push(`theme: the third click leaves data-theme=${system}`);
+}
+
 await browser.close();
 
 if (problems.length) {

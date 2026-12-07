@@ -28,6 +28,7 @@ import { start as startAudit } from "./modules/audit.js";
 import { start as startBackups } from "./modules/backups.js";
 import * as shell from "./modules/shell.js";
 import * as i18n from "./modules/i18n.js";
+import * as theme from "./modules/theme.js";
 import { start as startVersion } from "./modules/version.js";
 import { menu, noteHeight, revealOnce, skipLink } from "./modules/chrome.js";
 
@@ -449,13 +450,19 @@ function showView(name) {
   const btn = document.querySelector(`#nav button[data-view="${name}"]`);
   if (btn) $("page-title").textContent = btn.textContent.trim();
   show("overview"); // the signed-in page
-  stopView?.();
-  for (const v of VIEWS) $("view-" + v).hidden = v !== name;
-  for (const b of document.querySelectorAll("#nav button[data-view]")) {
-    if (b.dataset.view === name) b.setAttribute("aria-current", "page");
-    else b.removeAttribute("aria-current");
-  }
-  stopView = SCREENS[name]();
+  const swap = () => {
+    stopView?.();
+    for (const v of VIEWS) $("view-" + v).hidden = v !== name;
+    for (const b of document.querySelectorAll("#nav button[data-view]")) {
+      if (b.dataset.view === name) b.setAttribute("aria-current", "page");
+      else b.removeAttribute("aria-current");
+    }
+    stopView = SCREENS[name]();
+  };
+  // A change of screen is a cross fade where the browser can do it (the View
+  // Transitions API), and a plain swap where it cannot or motion is reduced.
+  if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(swap);
+  else swap();
 }
 
 let stopVersion = null;
@@ -522,6 +529,9 @@ function showLogin() {
 
 // The language switch is on the sign-in page and in the top bar; both flip it.
 for (const b of document.querySelectorAll("[data-lang-switch]")) b.onclick = () => i18n.toggle();
+// The theme switch, likewise: the system's theme, light, dark.
+for (const b of document.querySelectorAll("[data-theme-switch]")) b.onclick = () => theme.toggle();
+theme.init();
 
 async function boot() {
   await i18n.init(); // the language is on before the first screen is shown
