@@ -26,11 +26,16 @@ test("the mode chip: IDS is calm, IPS is a warning and a pending IPS says so", (
   assert.equal(modeChip(undefined), null);
 });
 
-test("the panel is dark by design: the stylesheet offers no light palette and no theme switch exists", () => {
-  const css = here("app.css");
-  assert.match(css, /color-scheme:\s*dark/);
-  assert.doesNotMatch(css, /data-theme|color-scheme:\s*light/);
-  assert.doesNotMatch(here("index.html"), /theme-btn/);
+test("the panel has a light and a dark theme and a switch for them", () => {
+  const theme = here("theme.css");
+  assert.match(theme, /color-scheme:\s*light/);
+  assert.match(theme, /color-scheme:\s*dark/);
+  assert.match(theme, /:root\[data-theme="dark"\]/);
+  assert.match(theme, /prefers-color-scheme:\s*dark/);
+  const html = here("index.html");
+  assert.match(html, /id="theme-btn"/);
+  assert.match(html, /id="login-theme"/);
+  assert.match(html, /theme-init\.js/);
 });
 
 test("the page has the chips, the user menu with Sign out", () => {
