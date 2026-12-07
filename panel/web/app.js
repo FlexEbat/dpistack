@@ -466,7 +466,6 @@ function showView(name) {
 }
 
 let stopVersion = null;
-let stopTop = null;
 
 const notice = httpsNotice.createNotice({
   dialog: $("https-notice"),
@@ -492,11 +491,9 @@ async function showOverview() {
   for (const a of document.querySelectorAll("a[data-repo]")) {
     a.href = REPO_URL + (a.dataset.repo ? "/" + a.dataset.repo : "");
   }
-  // The top bar: the name of the signed-in user, and the host, state and mode chips.
+  // The top bar: the name of the signed-in user.
   $("user-name").textContent = me.name || "User";
   $("user-account").hidden = !account.visibleViews(["account"], me.perms).length;
-  stopTop?.();
-  stopTop = topbar.start(api, { host: $("top-host"), state: $("top-state"), mode: $("top-mode"), bell: $("top-bell") }, showLogin);
   stopVersion?.();
   stopVersion = startVersion(api, {
     badge: $("version-badge"),
@@ -518,8 +515,6 @@ async function showOverview() {
 function showLogin() {
   stopVersion?.();
   stopVersion = null;
-  stopTop?.();
-  stopTop = null;
   stopView?.();
   stopView = null;
   show("login");
@@ -527,8 +522,9 @@ function showLogin() {
   $("password").focus();
 }
 
-// The language switch is on the sign-in page and in the top bar; both flip it.
-for (const b of document.querySelectorAll("[data-lang-switch]")) b.onclick = () => i18n.toggle();
+// The language menu is on the sign-in page and in the top bar; a click opens it
+// and a choice in it changes the language.
+topbar.langMenu(document, { options: i18n.LANG_OPTIONS, current: i18n.lang, select: (code) => i18n.setLang(code), onChange: i18n.onChange });
 // The theme switch, likewise: the system's theme, light, dark.
 for (const b of document.querySelectorAll("[data-theme-switch]")) b.onclick = () => theme.toggle();
 theme.init();

@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { actionsFor, query, summaryLine, stateDetail, seenText, decisions, bodyFor, stateWord, severityLevel, stateLevel, sourceWord, actionWord } from "../modules/alertcenter-model.js";
 import { start } from "../modules/alertcenter.js";
-import { bellChip, start as startTop } from "../modules/topbar.js";
 
 const here = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 
@@ -198,48 +197,17 @@ test("changing a filter reads the list again with the filter, and stop removes t
   assert.equal(areas.refresh.listeners.click, undefined);
 });
 
-test("the bell: red with a critical alert, yellow with others, green with none, hidden without data", () => {
-  assert.deepEqual(bellChip({ counts: { new: 3, new_crit: 1 } }), { text: "3 new alerts", level: "crit" });
-  assert.deepEqual(bellChip({ counts: { new: 1, new_crit: 0 } }), { text: "1 new alert", level: "warn" });
-  assert.deepEqual(bellChip({ counts: { new: 0, new_crit: 0 } }), { text: "No new alerts", level: "ok" });
-  assert.equal(bellChip(null), null);
-  assert.equal(bellChip({}), null);
-});
-
-test("the top bar paints the bell from /api/alert-center and survives its failure", async () => {
-  const chip = () => ({ hidden: true, textContent: "", dataset: {} });
-  const els = { host: chip(), state: chip(), mode: chip(), bell: chip() };
-  let fail = false;
-  const api = async (p) => {
-    if (p.startsWith("/api/alert-center")) { if (fail) throw Object.assign(new Error("x"), { status: 500 }); return { counts: { new: 2, new_crit: 0 } }; }
-    return {};
-  };
-  const stop = startTop(api, els, () => assert.fail());
-  await wait();
-  assert.equal(els.bell.textContent, "2 new alerts");
-  assert.equal(els.bell.hidden, false);
-  assert.equal(els.bell.dataset.level, "warn");
-  stop();
-  const els2 = { host: chip(), state: chip(), mode: chip(), bell: chip() };
-  fail = true;
-  const stop2 = startTop(api, els2, () => assert.fail());
-  await wait();
-  stop2();
-  assert.equal(els2.bell.hidden, true, "a failing source leaves the bell hidden");
-});
-
-test("the page has the Alert Center on the Alerts screen, the bell as a link, and the wiring", () => {
+test("the page has the Alert Center on the Alerts screen and the wiring", () => {
   const html = here("index.html");
   const app = here("app.js");
   assert.match(html, /<h2>Alert Center<\/h2>/);
   assert.match(html, /<h2>Status changes<\/h2>/);
   assert.match(html, /changes only what this page shows/);
-  assert.match(html, /<a id="top-bell" class="chip" href="#alerts" hidden>/);
+  assert.doesNotMatch(html, /id="top-bell"/, "the top bar has no bell");
   for (const id of ["ac-error", "ac-summary", "ac-state", "ac-source", "ac-severity", "ac-note", "ac-refresh", "ac-list", "ac-history"]) {
     assert.match(html, new RegExp(`id="${id}"`), id);
     assert.ok(app.includes(`$("${id}")`), id);
   }
-  assert.match(app, /bell: \$\("top-bell"\)/);
   assert.match(app, /me\.perms\.includes\("events\.ack"\)/);
   // the old feed keeps its own ids
   for (const id of ["alerts-error", "al-check", "al-limit", "al-refresh", "al-list"]) assert.match(html, new RegExp(`id="${id}"`), id);

@@ -289,17 +289,40 @@ for (const [w, h] of WIDTHS) {
   const missing = schema.filter((k) => !shown.has(k));
   if (missing.length) problems.push(`settings: not drawn in any category: ${missing.join(", ")}`);
 }
-// Russian: the globe switches the whole panel, the choice is kept, and no
+// The language menu of the top bar: the button opens a menu and changes
+// nothing, a choice in the menu changes the language.
+const chooseLanguage = async (code) => {
+  await page.evaluate(() => document.getElementById("translate-btn").click());
+  await page.evaluate((c) => document.querySelector(`#overview .lang-pop button[data-lang="${c}"]`).click(), code);
+};
+// Russian: the menu switches the whole panel, the choice is kept, and no
 // screen gets wider than the window. The English pass above has already
 // checked each screen's content, so here only the layout and the headings.
 {
   await page.setViewport({ width: 1440, height: 900 });
+  // the top bar holds the account menu, GitHub, the version, the language and the theme, and nothing else
+  const bar = await page.evaluate(() => [...document.querySelectorAll("#overview > header .corner > *")].filter((e) => e.offsetParent).map((e) => e.id || e.querySelector("button, a")?.id));
+  const allowed = new Set(["theme-btn", "translate-btn", "version-badge", "github-link", "user-btn"]);
+  const extra = bar.filter((id) => !allowed.has(id));
+  if (extra.length) problems.push(`top bar: unexpected controls ${JSON.stringify(extra)}`);
+  for (const need of ["theme-btn", "translate-btn", "github-link", "user-btn"]) if (!bar.includes(need)) problems.push(`top bar: ${need} is missing`);
   await page.evaluate(() => document.getElementById("translate-btn").click());
-  await page.waitForFunction(() => document.documentElement.lang === "ru", { timeout: 10000 }).catch(() => problems.push("language: the globe does not switch the page to Russian"));
+  const opened = await page.evaluate(() => {
+    const m = document.querySelector("#overview .lang-pop");
+    return { shown: !!m && !m.hidden && m.offsetParent !== null, lang: document.documentElement.lang, items: m ? [...m.querySelectorAll("button")].map((b) => b.textContent) : [] };
+  });
+  if (!opened.shown) problems.push("language: the button does not open the menu");
+  if (opened.lang !== "en") problems.push(`language: opening the menu changed the language to ${opened.lang}`);
+  if (opened.items.join("|") !== "GBEnglish|RUРусский") problems.push(`language: the menu lists ${JSON.stringify(opened.items)}`);
+  await page.screenshot({ path: `${out}/language-menu-1440.png` });
+  await page.evaluate(() => document.querySelector('#overview .lang-pop button[data-lang="ru"]').click());
+  await page.waitForFunction(() => document.documentElement.lang === "ru", { timeout: 10000 }).catch(() => problems.push("language: the menu does not switch the page to Russian"));
+  const closed = await page.evaluate(() => document.querySelector("#overview .lang-pop").hidden);
+  if (!closed) problems.push("language: the menu stays open after a choice");
   const kept = await page.evaluate(() => localStorage.getItem("dpistack.lang"));
   if (kept !== "ru") problems.push(`language: the choice is not kept (${kept})`);
   const code = await page.evaluate(() => document.querySelector("#translate-btn .lang-code")?.textContent);
-  if (code !== "RU") problems.push(`language: the globe shows ${code}, not RU`);
+  if (code !== "RU") problems.push(`language: the button shows ${code}, not RU`);
   const brands = new Set(["dpistack", "Suricata", "nDPI", "EveBox", "ntopng", "IDS", "IPS", "DNS", "TLS", "GitHub", "Grafana"]);
   for (const [w, h] of WIDTHS) {
     await page.setViewport({ width: w, height: h });
@@ -335,7 +358,7 @@ for (const [w, h] of WIDTHS) {
 {
   await quiet(false);
   await page.setViewport({ width: 1440, height: 900 });
-  await page.evaluate(() => document.getElementById("translate-btn").click()); // back to English
+  await chooseLanguage("en");
   await page.waitForFunction(() => document.documentElement.lang === "en", { timeout: 10000 }).catch(() => problems.push("theme: could not go back to English"));
   for (const [step, want] of [[1, "light"], [2, "dark"]]) {
     await page.evaluate(() => document.getElementById("theme-btn").click());

@@ -15,7 +15,14 @@
 //
 // No DOM work at import time, so node --test can load it.
 
-export const LANGS = ["en", "ru"];
+// The languages of the language menu: the code, the letters of the country
+// that the menu shows beside the name, and the name in the language itself.
+// A language is added here and in a dictionary file, nowhere else.
+export const LANG_OPTIONS = [
+  { code: "en", tag: "GB", name: "English" },
+  { code: "ru", tag: "RU", name: "Русский" },
+];
+export const LANGS = LANG_OPTIONS.map((o) => o.code);
 export const STORE_KEY = "dpistack.lang";
 
 const HOLE = /\{([a-z][a-z0-9_]*)\}/g;
@@ -350,20 +357,12 @@ export async function setLang(want, win = globalThis.window) {
   return current;
 }
 
-export function toggle(win = globalThis.window) {
-  return setLang(current === "en" ? "ru" : "en", win);
-}
-
-// The switch shows the language that is on, and says what a click does. The
-// label is set in English and goes through the same translation as the page.
+// The button of the language menu shows the code of the language that is on.
+// Its label ("Language") is plain page text and is translated with the rest.
 function paintSwitches(doc) {
   for (const b of doc.querySelectorAll("[data-lang-switch]")) {
     const code = b.querySelector(".lang-code");
     if (code && code.textContent !== current.toUpperCase()) code.textContent = current.toUpperCase();
-    const label = current === "en" ? "Switch to Russian" : "Switch to English";
-    b.setAttribute("aria-label", label);
-    b.setAttribute("title", label);
-    paintAttrs(b);
   }
 }
 

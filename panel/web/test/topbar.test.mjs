@@ -1,30 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { hostText, stateChip, modeChip, start, userMenu } from "../modules/topbar.js";
+import { moveIndex, langItems, langMenu, userMenu } from "../modules/topbar.js";
 
 const here = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
-
-test("the host chip shows the name the server read and nothing when it could not", () => {
-  assert.equal(hostText({ hostname: " ids-gw-01 " }), "ids-gw-01");
-  assert.equal(hostText({}), "");
-  assert.equal(hostText(null), "");
-});
-
-test("the state chip follows the watchdog and says no data for an unknown value", () => {
-  assert.deepEqual(stateChip({ health: { overall: "crit" } }), { text: "Faults", level: "crit" });
-  assert.deepEqual(stateChip({ health: { overall: "ok" } }), { text: "All good", level: "ok" });
-  assert.deepEqual(stateChip({}), { text: "No data", level: "na" });
-  assert.deepEqual(stateChip({ health: { overall: "weird" } }), { text: "No data", level: "na" });
-});
-
-test("the mode chip: IDS is calm, IPS is a warning and a pending IPS says so", () => {
-  assert.deepEqual(modeChip({ mode: "ids" }), { text: "IDS", level: "ok" });
-  assert.deepEqual(modeChip({ mode: "ips", pending: false }), { text: "IPS", level: "warn" });
-  assert.match(modeChip({ mode: "ips", pending: true }).text, /confirmation/);
-  assert.equal(modeChip({ mode: "nonsense" }), null);
-  assert.equal(modeChip(undefined), null);
-});
 
 test("the panel has a light and a dark theme and a switch for them", () => {
   const theme = here("theme.css");
@@ -38,57 +17,24 @@ test("the panel has a light and a dark theme and a switch for them", () => {
   assert.match(html, /theme-init\.js/);
 });
 
-test("the page has the chips, the user menu with Sign out", () => {
+test("the top bar holds the account menu, GitHub, the version, the language menu and the theme, and nothing else", () => {
   const html = here("index.html");
-  for (const id of ["top-host", "top-state", "top-mode", "user-btn", "user-menu", "user-account", "logout"]) {
-    assert.match(html, new RegExp(`id="${id}"`), id);
-  }
+  const bar = html.slice(html.indexOf('<div class="corner">'), html.indexOf("</header>"));
+  const ids = [...bar.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(ids.sort(), ["github-link", "logout", "theme-btn", "translate-btn", "user-account", "user-btn", "user-menu", "user-name", "version-badge", "version-text"]);
   assert.match(html, /id="user-menu"[^>]*hidden/);
+  assert.doesNotMatch(bar, /chip static/);
+  for (const gone of ["top-host", "top-state", "top-mode", "top-bell"]) assert.doesNotMatch(html, new RegExp(`id="${gone}"`), gone);
 });
 
-function chips() {
-  const node = () => ({ hidden: true, textContent: "", dataset: {} });
-  return { host: node(), state: node(), mode: node() };
-}
-
-test("start paints the three chips from the three answers", async () => {
-  const els = chips();
-  const answers = { "/api/status": { health: { overall: "warn" } }, "/api/system": { hostname: "ids-gw-01" }, "/api/mode": { mode: "ips", pending: false } };
-  const stop = start(async (path) => answers[path], els, () => assert.fail("no sign out"));
-  await new Promise((r) => setTimeout(r, 10));
-  stop();
-  assert.equal(els.host.textContent, "ids-gw-01");
-  assert.equal(els.host.hidden, false);
-  assert.equal(els.state.textContent, "Warnings");
-  assert.equal(els.state.dataset.level, "warn");
-  assert.equal(els.mode.textContent, "IPS");
-});
-
-test("a failing source leaves only its own chip out", async () => {
-  const els = chips();
-  const stop = start(
-    async (path) => {
-      if (path === "/api/system") throw Object.assign(new Error("not found"), { status: 404 });
-      return path === "/api/status" ? { health: { overall: "ok" } } : { mode: "ids" };
-    },
-    els,
-    () => assert.fail("a 404 is not a sign out"),
-  );
-  await new Promise((r) => setTimeout(r, 10));
-  stop();
-  assert.equal(els.host.hidden, true);
-  assert.equal(els.state.hidden, false);
-  assert.equal(els.mode.textContent, "IDS");
-});
-
-test("a 401 is passed on and paints nothing", async () => {
-  const els = chips();
-  let signedOut = 0;
-  const stop = start(async () => { throw Object.assign(new Error("no"), { status: 401 }); }, els, () => signedOut++);
-  await new Promise((r) => setTimeout(r, 10));
-  stop();
-  assert.equal(signedOut, 1);
-  assert.equal(els.state.hidden, true);
+test("the language button opens a menu and does not change the language itself", () => {
+  const html = here("index.html");
+  for (const id of ["translate-btn", "login-lang"]) {
+    const btn = html.match(new RegExp(`<button id="${id}"[^>]*>`))[0];
+    assert.match(btn, /aria-haspopup="menu"/, id);
+    assert.match(btn, /aria-expanded="false"/, id);
+    assert.match(html, new RegExp(`data-lang-anchor><button id="${id}"`), `${id} sits in a menu anchor`);
+  }
 });
 
 test("the user menu opens, and Escape and an outside click close it", () => {
@@ -113,4 +59,124 @@ test("the user menu opens, and Escape and an outside click close it", () => {
   btn.onclick();
   listeners.click[0]({ target: menu });
   assert.equal(menu.hidden, false);
+});
+
+test("arrow keys move through a menu and wrap", () => {
+  assert.equal(moveIndex(0, 2, "ArrowDown"), 1);
+  assert.equal(moveIndex(1, 2, "ArrowDown"), 0);
+  assert.equal(moveIndex(0, 2, "ArrowUp"), 1);
+  assert.equal(moveIndex(0, 3, "End"), 2);
+  assert.equal(moveIndex(2, 3, "Home"), 0);
+  assert.equal(moveIndex(1, 3, "a"), 1);
+  assert.equal(moveIndex(0, 0, "ArrowDown"), -1);
+});
+
+test("the menu marks the language that is on", () => {
+  const options = [{ code: "en", tag: "GB", name: "English" }, { code: "ru", tag: "RU", name: "Русский" }];
+  assert.deepEqual(langItems(options, "ru").map((i) => [i.code, i.checked]), [["en", false], ["ru", true]]);
+});
+
+// A small stand in for the page: elements with attributes, children, focus and listeners.
+function dom() {
+  const listeners = { click: [], keydown: [] };
+  let active = null;
+  const el = (tag) => ({
+    tag, hidden: false, className: "", textContent: "", attrs: {}, dataset: {}, children: [], on: {},
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    addEventListener(t, f) { (this.on[t] ||= []).push(f); },
+    append(...n) { this.children.push(...n); },
+    appendChild(n) { this.children.push(n); return n; },
+    contains(n) { return n === this || this.children.some((c) => c.contains && c.contains(n)); },
+    focus() { active = this; },
+  });
+  const btn = el("button");
+  const anchor = el("div");
+  anchor.querySelector = () => btn;
+  anchor.children.push(btn);
+  const doc = {
+    createElement: el,
+    querySelectorAll: () => [anchor],
+    addEventListener: (t, f) => listeners[t].push(f),
+    get activeElement() { return active; },
+  };
+  return { doc, btn, anchor, listeners, active: () => active, menu: () => anchor.children[1] };
+}
+
+function language() {
+  let now = "en";
+  const seen = [];
+  const changed = [];
+  return {
+    options: [{ code: "en", tag: "GB", name: "English" }, { code: "ru", tag: "RU", name: "Русский" }],
+    current: () => now,
+    select: async (c) => { now = c; seen.push(c); changed.forEach((f) => f(c)); },
+    onChange: (f) => changed.push(f),
+    seen,
+  };
+}
+
+test("a click on the language button opens the menu and changes nothing", () => {
+  const d = dom();
+  const lang = language();
+  langMenu(d.doc, lang);
+  const menu = d.menu();
+  assert.equal(menu.hidden, true);
+  assert.equal(menu.attrs.role, "menu");
+  assert.ok("data-no-i18n" in menu.attrs, "the names are not translated");
+  assert.deepEqual(menu.children.map((r) => r.children.map((c) => c.textContent)), [["GB", "English"], ["RU", "Русский"]]);
+  d.btn.on.click[0]();
+  assert.equal(menu.hidden, false);
+  assert.equal(d.btn.attrs["aria-expanded"], "true");
+  assert.deepEqual(lang.seen, [], "opening the menu does not choose a language");
+  assert.equal(menu.children[0].attrs["aria-checked"], "true");
+  assert.equal(menu.children[1].attrs["aria-checked"], "false");
+  assert.equal(d.active(), menu.children[0], "the focus goes to the language that is on");
+});
+
+test("choosing a language changes it, closes the menu and returns the focus to the button", async () => {
+  const d = dom();
+  const lang = language();
+  langMenu(d.doc, lang);
+  const menu = d.menu();
+  d.btn.on.click[0]();
+  await menu.children[1].on.click[0]();
+  assert.deepEqual(lang.seen, ["ru"]);
+  assert.equal(menu.hidden, true);
+  assert.equal(d.btn.attrs["aria-expanded"], "false");
+  assert.equal(d.active(), d.btn);
+  assert.equal(menu.children[1].attrs["aria-checked"], "true", "the mark follows the choice");
+});
+
+test("Escape and a click outside close the language menu, a click inside does not", () => {
+  const d = dom();
+  langMenu(d.doc, language());
+  const menu = d.menu();
+  d.btn.on.click[0]();
+  d.listeners.keydown[0]({ key: "Escape" });
+  assert.equal(menu.hidden, true);
+  assert.equal(d.active(), d.btn);
+  d.btn.on.click[0]();
+  d.listeners.click[0]({ target: {} });
+  assert.equal(menu.hidden, true);
+  d.btn.on.click[0]();
+  d.listeners.click[0]({ target: menu.children[0] });
+  assert.equal(menu.hidden, false);
+  d.btn.on.click[0]();
+  assert.equal(menu.hidden, true, "the button closes an open menu");
+});
+
+test("arrow keys move the focus between the languages", () => {
+  const d = dom();
+  langMenu(d.doc, language());
+  const menu = d.menu();
+  d.btn.on.click[0]();
+  let stopped = 0;
+  menu.on.keydown[0]({ key: "ArrowDown", preventDefault: () => stopped++ });
+  assert.equal(d.active(), menu.children[1]);
+  menu.on.keydown[0]({ key: "ArrowDown", preventDefault: () => stopped++ });
+  assert.equal(d.active(), menu.children[0], "it wraps");
+  assert.equal(stopped, 2);
+  menu.hidden = true;
+  d.btn.on.keydown[0]({ key: "ArrowDown", preventDefault: () => stopped++ });
+  assert.equal(menu.hidden, false, "ArrowDown on the button opens the menu");
 });

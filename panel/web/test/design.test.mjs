@@ -143,7 +143,7 @@ test("the sheets load nothing from the network", () => {
 test("the page and the scripts use only classes that the stylesheet knows", () => {
   const known = classesOf(SHEETS["app.css"]);
   // names that mark state or behaviour for scripts, or are set by the models
-  const plain = new Set(["fill", "in", "js-reveal", "static", "bad", "inactive", "na", "ok", "warn", "crit", "wide", "ico", "editor", "result", "log", "has-update", "bar-a", "bar-b", "bar-c", "mark", "version", "primary", "small", "clickable", "switch", "actions", "live"]);
+  const plain = new Set(["fill", "in", "js-reveal", "bad", "inactive", "na", "ok", "warn", "crit", "wide", "ico", "editor", "result", "log", "has-update", "bar-a", "bar-b", "bar-c", "mark", "version", "primary", "small", "clickable", "switch", "actions"]);
   const html = read("index.html");
   for (const m of html.matchAll(/class="([^"]+)"/g)) for (const c of m[1].split(/\s+/)) assert.ok(known.has(c) || plain.has(c), `index.html: .${c} has no style`);
 });

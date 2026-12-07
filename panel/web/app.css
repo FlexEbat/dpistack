@@ -161,12 +161,8 @@ textarea, .editor { width: 100%; min-height: 320px; resize: vertical; line-heigh
 .corner { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
 .chip { display: inline-flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s3); min-height: 34px; background: var(--card); border: 1px solid var(--edge); border-radius: var(--r-full); font-size: var(--t-sm); font-weight: 500; color: var(--text); cursor: pointer; text-decoration: none; white-space: nowrap; transition: background-color 300ms var(--ease), border-color 300ms var(--ease); }
 .chip:hover { background: var(--hover); border-color: var(--edge-strong); text-decoration: none; }
-.chip.static { cursor: default; }
 .chip svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .chip svg.fill { fill: currentColor; stroke: none; }
-.chip[data-level="ok"] { color: var(--green); border-color: color-mix(in srgb, var(--green) 34%, transparent); }
-.chip[data-level="warn"] { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 38%, transparent); }
-.chip[data-level="crit"] { color: var(--red); border-color: color-mix(in srgb, var(--red) 42%, transparent); }
 .chip.version.has-update { color: var(--accent); border-color: var(--accent); }
 .note-anchor { position: relative; }
 .note, .menu-pop { position: absolute; right: 0; top: calc(100% + var(--s2)); z-index: 40; min-width: 220px; padding: var(--s3); background: var(--card); border: 1px solid var(--edge-strong); border-radius: var(--r-md); box-shadow: var(--shadow); font-size: var(--t-sm); }
@@ -569,6 +565,12 @@ tr.sev-1 .sev-text { --tone: var(--sev-1); } tr.sev-2 .sev-text { --tone: var(--
 .chip.lang { gap: var(--s1); }
 .chip.lang svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .lang-code { font-size: var(--t-xs); font-weight: 600; letter-spacing: 0.04em; }
+.lang-pop { min-width: 180px; }
+.corner .lang-pop { right: auto; left: 0; }
+.lang-pop button { gap: var(--s3); }
+.lang-pop button[aria-checked="true"] { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.lang-tag { min-width: 2em; font-size: var(--t-xs); font-weight: 600; letter-spacing: 0.06em; color: var(--muted); text-align: left; }
+.lang-pop button[aria-checked="true"] .lang-tag { color: inherit; }
 .login-tools { display: flex; justify-content: flex-end; gap: var(--s2); }
 
 /* the theme switch: the icon of the theme that is chosen */
