@@ -1,78 +1,22 @@
-// The top bar: the host name, the overall state, the mode (IDS or
-// IPS), the user menu and the theme. The chips only show what the server
-// says; they have no controls, because the switches live on their screens.
-// No DOM work at import time, so node --test can load it.
+// The menus of the top bar. The bar itself carries five controls: the user
+// menu, the link to GitHub, the version, the language menu and the theme
+// switch; what the host, the state and the mode say is on the screens that
+// own them. No DOM work at import time, so node --test can load it.
 
-const OVERALL = { ok: "All good", warn: "Warnings", crit: "Faults", na: "No data" };
-const POLL_MS = 15000;
-
-// hostText is the name of the host, or "" when the server could not read it.
-export function hostText(info) {
-  return info && typeof info.hostname === "string" ? info.hostname.trim() : "";
+// moveIndex is the item that an arrow key reaches in a menu of n items.
+export function moveIndex(index, n, key) {
+  if (n <= 0) return -1;
+  if (key === "Home") return 0;
+  if (key === "End") return n - 1;
+  if (key === "ArrowDown") return (index + 1) % n;
+  if (key === "ArrowUp") return (index - 1 + n) % n;
+  return index;
 }
 
-// stateChip is the overall state of the watchdog; level is the class of the chip.
-export function stateChip(status) {
-  const overall = status && status.health ? status.health.overall : "na";
-  return { text: OVERALL[overall] || OVERALL.na, level: OVERALL[overall] ? overall : "na" };
-}
-
-// modeChip is IDS or IPS; IPS is a warning level, because it can drop traffic.
-export function modeChip(mode) {
-  if (!mode || (mode.mode !== "ids" && mode.mode !== "ips")) return null;
-  const ips = mode.mode === "ips";
-  return { text: ips ? (mode.pending ? "IPS, waiting for confirmation" : "IPS") : "IDS", level: ips ? "warn" : "ok" };
-}
-
-// bellChip is the count of new alerts of the Alert Center; critical ones make
-// it red, others yellow, none green. It is a link to the Alerts screen.
-export function bellChip(list) {
-  const c = list && list.counts;
-  if (!c || typeof c.new !== "number") return null;
-  const text = c.new === 0 ? "No new alerts" : `${c.new} new alert${c.new === 1 ? "" : "s"}`;
-  return { text, level: c.new_crit > 0 ? "crit" : c.new > 0 ? "warn" : "ok" };
-}
-
-function paintChip(node, chip) {
-  if (!node) return;
-  node.hidden = !chip || !chip.text;
-  if (!chip) return;
-  node.textContent = chip.text;
-  node.dataset.level = chip.level || "";
-}
-
-// start polls the four sources and paints the chips. An answer that fails
-// leaves its chip as it was, or hidden when it never had one; only a 401 is
-// passed on (the session ended).
-export function start(api, els, onError) {
-  let running = true;
-  let timer = null;
-  let busy = false;
-
-  async function once() {
-    if (busy) return;
-    busy = true;
-    const [status, system, mode, bell] = await Promise.allSettled([api("/api/status"), api("/api/system"), api("/api/mode"), api("/api/alert-center?state=new")]);
-    busy = false;
-    if (!running) return;
-    for (const r of [status, system, mode, bell]) {
-      if (r.status === "rejected" && r.reason && r.reason.status === 401) return onError(r.reason);
-    }
-    if (status.status === "fulfilled") paintChip(els.state, stateChip(status.value));
-    if (system.status === "fulfilled") {
-      const host = hostText(system.value);
-      paintChip(els.host, host ? { text: host, level: "" } : null);
-    }
-    if (mode.status === "fulfilled") paintChip(els.mode, modeChip(mode.value));
-    if (bell.status === "fulfilled") paintChip(els.bell, bellChip(bell.value));
-  }
-
-  once();
-  timer = setInterval(once, POLL_MS);
-  return () => {
-    running = false;
-    if (timer !== null) clearInterval(timer);
-  };
+// langItems is what the language menu draws: one row for each language, the
+// one that is on marked.
+export function langItems(options, current) {
+  return options.map((o) => ({ code: o.code, tag: o.tag, name: o.name, checked: o.code === current }));
 }
 
 // userMenu wires the button of the user menu: open and close, Escape and a
@@ -96,4 +40,89 @@ export function userMenu(doc = document) {
     if (!menu.hidden && !menu.contains(event.target) && !btn.contains(event.target)) set(false);
   });
   return { close: () => set(false) };
+}
+
+// langMenu turns each [data-lang-anchor] (a language button and room for its
+// menu) into a menu of languages. A click on the button opens the menu and
+// changes nothing; a click on a language changes it, closes the menu and gives
+// the focus back to the button. The names are written in their own language and
+// are not translated (data-no-i18n). lang is { options, current(), select(code),
+// onChange(fn) }, which i18n.js provides.
+export function langMenu(doc, lang) {
+  const parts = [];
+  for (const anchor of doc.querySelectorAll("[data-lang-anchor]")) {
+    const btn = anchor.querySelector("[data-lang-switch]");
+    if (!btn) continue;
+    const menu = doc.createElement("div");
+    menu.className = "menu-pop lang-pop";
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", "Language");
+    menu.setAttribute("data-no-i18n", "");
+    menu.hidden = true;
+    const rows = [];
+    for (const item of langItems(lang.options, lang.current())) {
+      const row = doc.createElement("button");
+      row.type = "button";
+      row.setAttribute("role", "menuitemradio");
+      row.dataset.lang = item.code;
+      const tag = doc.createElement("span");
+      tag.className = "lang-tag";
+      tag.textContent = item.tag;
+      const name = doc.createElement("span");
+      name.textContent = item.name;
+      row.append(tag, name);
+      row.addEventListener("click", async () => {
+        await lang.select(item.code);
+        set(false);
+        btn.focus();
+      });
+      menu.appendChild(row);
+      rows.push({ row, code: item.code });
+    }
+    anchor.appendChild(menu);
+    const mark = () => {
+      for (const r of rows) r.row.setAttribute("aria-checked", String(r.code === lang.current()));
+    };
+    const set = (open) => {
+      menu.hidden = !open;
+      btn.setAttribute("aria-expanded", String(open));
+      if (open) {
+        mark();
+        const on = rows.find((r) => r.code === lang.current());
+        (on || rows[0]).row.focus();
+      }
+    };
+    btn.addEventListener("click", () => set(menu.hidden));
+    btn.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowDown" && menu.hidden) {
+        event.preventDefault();
+        set(true);
+      }
+    });
+    menu.addEventListener("keydown", (event) => {
+      const at = rows.findIndex((r) => r.row === doc.activeElement);
+      const to = moveIndex(at, rows.length, event.key);
+      if (to !== at && to >= 0) {
+        event.preventDefault();
+        rows[to].row.focus();
+      }
+    });
+    parts.push({ btn, menu, set, mark });
+  }
+  doc.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    for (const p of parts) {
+      if (!p.menu.hidden) {
+        p.set(false);
+        p.btn.focus();
+      }
+    }
+  });
+  doc.addEventListener("click", (event) => {
+    for (const p of parts) {
+      if (!p.menu.hidden && !p.menu.contains(event.target) && !p.btn.contains(event.target)) p.set(false);
+    }
+  });
+  lang.onChange(() => parts.forEach((p) => p.mark()));
+  return { close: () => parts.forEach((p) => p.set(false)) };
 }

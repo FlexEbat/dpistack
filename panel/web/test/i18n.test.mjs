@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { pickLang, pluralForm, holes, makeTranslator, locales, init, setLang, toggle, lang, t } from "../modules/i18n.js";
+import { pickLang, pluralForm, holes, makeTranslator, locales, init, setLang, lang, t, LANG_OPTIONS, LANGS } from "../modules/i18n.js";
 import { collect, loadDictionary, loadIgnore, scanScript, looksLikeText } from "./i18n-scan.mjs";
 
 const dict = loadDictionary();
@@ -252,7 +252,7 @@ function page(language = "en") {
   const cText = code.add(new Text("Save", code));
   const user = body.add(new El("span", { "data-no-i18n": "" }));
   const uText = user.add(new Text("Settings", user));
-  const sw = body.add(new El("button", { "data-lang-switch": "" }));
+  const sw = body.add(new El("button", { "data-lang-switch": "", "aria-label": "Language", title: "Language" }));
   const swCode = sw.add(new El("span"));
   swCode.cls = "lang-code";
   const swText = swCode.add(new Text("EN", swCode));
@@ -274,7 +274,7 @@ function page(language = "en") {
   return { win, doc, hText, bText, cText, uText, btn, sw, swText, store };
 }
 
-test("the page starts in the saved language and the switch flips it and back", async () => {
+test("the page starts in the saved language and a choice of language changes it and back", async () => {
   const p = page("ru");
   assert.equal(await init(p.win), "ru");
   assert.equal(p.hText.data, "Войти");
@@ -286,18 +286,19 @@ test("the page starts in the saved language and the switch flips it and back", a
   assert.equal(p.doc.title, "Настройки");
   assert.equal(p.doc.documentElement.lang, "ru");
   assert.equal(p.swText.data, "RU");
-  assert.equal(p.sw.attrs["aria-label"], "Переключить на английский");
+  assert.equal(p.sw.attrs["aria-label"], "Язык");
+  assert.equal(p.sw.attrs.title, "Язык");
 
-  await toggle(p.win);
+  await setLang("en", p.win);
   assert.equal(lang(), "en");
   assert.equal(p.hText.data, "Sign in");
   assert.equal(p.btn.attrs["aria-label"], "Close");
   assert.equal(p.doc.title, "Settings");
   assert.equal(p.doc.documentElement.lang, "en");
   assert.equal(p.store.get("dpistack.lang"), "en");
-  assert.equal(p.sw.attrs["aria-label"], "Switch to Russian");
+  assert.equal(p.sw.attrs["aria-label"], "Language");
 
-  await toggle(p.win);
+  await setLang("ru", p.win);
   assert.equal(p.hText.data, "Войти");
   assert.equal(p.store.get("dpistack.lang"), "ru");
 });
@@ -336,4 +337,14 @@ test("confirm and alert show the Russian text, and t() translates a script text"
 test("the files of the dictionary are embedded in the binary", () => {
   const embed = readFileSync(new URL("../embed.go", import.meta.url), "utf8");
   assert.match(embed, /go:embed [^\n]*\bi18n\b/);
+});
+
+test("the language menu lists every language that has a dictionary, once, with its own name", () => {
+  assert.deepEqual(LANGS, LANG_OPTIONS.map((o) => o.code));
+  assert.equal(new Set(LANGS).size, LANGS.length);
+  for (const o of LANG_OPTIONS) {
+    assert.match(o.tag, /^[A-Z]{2}$/, o.code);
+    assert.ok(o.name.trim(), o.code);
+    if (o.code !== "en") assert.ok(readdirSync(new URL("../i18n/", import.meta.url)).includes(o.code + ".json"), `no dictionary for ${o.code}`);
+  }
 });
