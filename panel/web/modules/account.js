@@ -261,13 +261,24 @@ export function start(api, els, onError, me) {
         await load();
       }
     };
+    const unlock = el("button", "", "Unlock");
+    unlock.type = "button";
+    unlock.hidden = !u.locked_until;
+    unlock.onclick = async () => {
+      if (!confirm(`Unlock ${u.name}? They can sign in again at once.`)) return;
+      if (await run(() => api("/api/users/" + encodeURIComponent(u.name) + "/unlock", { method: "POST" }))) {
+        say(`Account ${u.name} unlocked.`, false);
+        await load();
+      }
+    };
     const name = el("td", "", u.name + (u.disabled ? " (disabled)" : ""));
+    if (u.locked_until) name.append(" ", el("span", "badge", "locked"));
     const rcell = el("td");
     rcell.append(role, boxes);
     const pcell = el("td");
     pcell.append(pw, setPw);
     const acell = el("td");
-    acell.append(save, toggle, resetTf, remove);
+    acell.append(save, toggle, resetTf, unlock, remove);
     tr.append(name, rcell, pcell, tf, acell);
     return tr;
   }

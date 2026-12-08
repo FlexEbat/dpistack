@@ -56,6 +56,9 @@ type userView struct {
 	Created  string   `json:"created,omitempty"`
 	// TwoFactor says whether the account has a second factor; never what it is.
 	TwoFactor bool `json:"two_factor"`
+	// LockedUntil is set while too many wrong passwords or codes keep the
+	// account from signing in (RFC 3339, UTC); a manager can unlock it.
+	LockedUntil string `json:"locked_until,omitempty"`
 	// TwoFactorRequired is set on /api/me only: the settings require every
 	// account to have a second factor, so it cannot be turned off.
 	TwoFactorRequired bool `json:"two_factor_required,omitempty"`
@@ -87,7 +90,11 @@ func (s *server) usersList(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]userView, 0, len(list))
 	for _, u := range list {
-		out = append(out, viewOf(u))
+		v := viewOf(u)
+		if until, locked := s.lockout.Until(u.Name); locked {
+			v.LockedUntil = until.UTC().Format(time.RFC3339)
+		}
+		out = append(out, v)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"users": out, "roles": userRoles, "permissions": auth.AllPerms,
@@ -255,10 +262,21 @@ func (s *server) mePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	me := who(r)
+	// A stolen session must not become a way to guess the password: the
+	// wrong ones count against the account like a wrong sign-in does.
+	if locked, wait := s.lockout.Locked(me.Name); locked {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		writeError(w, http.StatusTooManyRequests, "too many wrong passwords for this account, try again later or ask an administrator to unlock it")
+		return
+	}
 	if _, good, err := s.users.Login(me.Name, b.Current); err != nil || !good {
+		if s.lockout.Fail(me.Name) {
+			auditDetail(r, "wrong current password, account locked")
+		}
 		writeError(w, http.StatusForbidden, "the current password is wrong")
 		return
 	}
+	s.lockout.Reset(me.Name)
 	if _, err := s.cfg.Ctl.UsersPasswd(r.Context(), me.Name, b.New); err != nil {
 		ctlError(w, err)
 		return
@@ -280,4 +298,21 @@ func auditChanges(b userBody) string {
 		s += " disabled=" + strconv.FormatBool(*b.Disabled)
 	}
 	return s
+}
+
+// usersUnlock handles POST /api/users/{name}/unlock: a manager clears the
+// lock that wrong passwords put on an account, without waiting for it to end.
+func (s *server) usersUnlock(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if !userName.MatchString(name) {
+		writeError(w, http.StatusBadRequest, "bad user name")
+		return
+	}
+	if _, locked := s.lockout.Until(name); !locked {
+		writeError(w, http.StatusConflict, "the account is not locked")
+		return
+	}
+	s.lockout.Reset(name)
+	auditDetail(r, "user="+name+" unlocked")
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

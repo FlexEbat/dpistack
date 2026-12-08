@@ -112,6 +112,12 @@ func (s *server) loginTOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	auditUser(r, name)
+	if locked, wait := s.lockout.Locked(name); locked {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		auditDetail(r, "account locked")
+		writeError(w, http.StatusTooManyRequests, "too many failed sign-ins for this account, try again later or ask an administrator to unlock it")
+		return
+	}
 	u, found, err := s.users.Find(name)
 	if err != nil {
 		log.Printf("login: %v", err)
@@ -145,12 +151,16 @@ func (s *server) loginTOTP(w http.ResponseWriter, r *http.Request) {
 	if !good {
 		s.totp.tickets.Fail(body.Ticket)
 		log.Printf("login: wrong second factor for %s from %s", name, o.client)
+		if s.lockout.Fail(name) {
+			auditDetail(r, "wrong second factor, account locked")
+		}
 		writeError(w, http.StatusUnauthorized, "wrong code")
 		return
 	}
 
 	s.totp.tickets.Done(body.Ticket)
 	s.totp.limiter.Reset(o.client)
+	s.lockout.Reset(name)
 	id, csrf := s.sessions.CreateMeta(u.Name, o.client.String(), r.UserAgent())
 	secure := r.TLS != nil || (o.peer.IsLoopback() && r.Header.Get("X-Forwarded-Proto") == "https")
 	setCookie(w, sessionCookie, id, true, secure)
@@ -470,6 +480,12 @@ func (s *server) loginTOTPEnable(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if locked, wait := s.lockout.Locked(u.Name); locked {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		auditDetail(r, "account locked")
+		writeError(w, http.StatusTooManyRequests, "too many failed sign-ins for this account, try again later or ask an administrator to unlock it")
+		return
+	}
 	secret, ok := s.totp.takePending(u.Name, s.cfg.Now())
 	if !ok {
 		writeError(w, http.StatusConflict, "start again: the secret was not asked for or it is too old")
@@ -477,6 +493,9 @@ func (s *server) loginTOTPEnable(w http.ResponseWriter, r *http.Request) {
 	}
 	if !s.totp.guard.Valid(secret, body.Code) {
 		s.totp.enrol.Fail(body.Ticket)
+		if s.lockout.Fail(u.Name) {
+			auditDetail(r, "wrong code, account locked")
+		}
 		log.Printf("login: wrong code while setting up the second factor for %s from %s", u.Name, o.client)
 		writeError(w, http.StatusUnauthorized, "wrong code: check the clock of the phone and try the next code")
 		return
@@ -493,6 +512,7 @@ func (s *server) loginTOTPEnable(w http.ResponseWriter, r *http.Request) {
 	s.totp.enrol.Done(body.Ticket)
 	s.totp.dropPending(u.Name)
 	s.totp.limiter.Reset(o.client)
+	s.lockout.Reset(u.Name)
 	auditDetail(r, "two factor sign in on")
 	id, csrf := s.sessions.CreateMeta(u.Name, o.client.String(), r.UserAgent())
 	secure := r.TLS != nil || (o.peer.IsLoopback() && r.Header.Get("X-Forwarded-Proto") == "https")
