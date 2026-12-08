@@ -525,9 +525,9 @@ function showLogin() {
 // The language menu is on the sign-in page and in the top bar; a click opens it
 // and a choice in it changes the language.
 topbar.langMenu(document, { options: i18n.LANG_OPTIONS, current: i18n.lang, select: (code) => i18n.setLang(code), onChange: i18n.onChange });
-// The theme switch, likewise: the system's theme, light, dark.
-for (const b of document.querySelectorAll("[data-theme-switch]")) b.onclick = () => theme.toggle();
+// The theme menu, likewise: the system's theme, light, dark.
 theme.init();
+topbar.themeMenu(document, { options: theme.THEME_OPTIONS, current: theme.pref, select: (code) => theme.set(code) });
 
 async function boot() {
   await i18n.init(); // the language is on before the first screen is shown

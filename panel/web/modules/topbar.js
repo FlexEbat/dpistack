@@ -42,37 +42,45 @@ export function userMenu(doc = document) {
   return { close: () => set(false) };
 }
 
-// langMenu turns each [data-lang-anchor] (a language button and room for its
-// menu) into a menu of languages. A click on the button opens the menu and
-// changes nothing; a click on a language changes it, closes the menu and gives
-// the focus back to the button. The names are written in their own language and
-// are not translated (data-no-i18n). lang is { options, current(), select(code),
-// onChange(fn) }, which i18n.js provides.
-export function langMenu(doc, lang) {
+// choiceMenu turns each anchor (a button and room for its menu) into a menu of
+// choices. A click on the button opens the menu and changes nothing; a click on
+// a row makes the choice, closes the menu and gives the focus back to the
+// button. Escape and a click outside close it; ArrowDown opens it from the
+// button; arrow keys, Home and End move between the rows.
+//   anchor   selector of the element that holds the button
+//   button   selector of the button inside it
+//   cls      the class of the menu, beside menu-pop
+//   label    the accessible name of the menu (English, translated with the page)
+//   rows     [{ code, parts: [text, ...] }]; each part is one span of the row
+//   noI18n   true when the texts are names in their own language
+//   current() the code that is on; select(code) makes the choice
+//   onChange(fn) calls fn when the choice is changed from elsewhere
+export function choiceMenu(doc, cfg) {
   const parts = [];
-  for (const anchor of doc.querySelectorAll("[data-lang-anchor]")) {
-    const btn = anchor.querySelector("[data-lang-switch]");
+  for (const anchor of doc.querySelectorAll(cfg.anchor)) {
+    const btn = anchor.querySelector(cfg.button);
     if (!btn) continue;
     const menu = doc.createElement("div");
-    menu.className = "menu-pop lang-pop";
+    menu.className = "menu-pop choice-pop " + cfg.cls;
     menu.setAttribute("role", "menu");
-    menu.setAttribute("aria-label", "Language");
-    menu.setAttribute("data-no-i18n", "");
+    menu.setAttribute("aria-label", cfg.label);
+    if (cfg.noI18n) menu.setAttribute("data-no-i18n", "");
     menu.hidden = true;
     const rows = [];
-    for (const item of langItems(lang.options, lang.current())) {
+    for (const item of cfg.rows) {
       const row = doc.createElement("button");
       row.type = "button";
       row.setAttribute("role", "menuitemradio");
-      row.dataset.lang = item.code;
-      const tag = doc.createElement("span");
-      tag.className = "lang-tag";
-      tag.textContent = item.tag;
-      const name = doc.createElement("span");
-      name.textContent = item.name;
-      row.append(tag, name);
+      row.dataset.choice = item.code;
+      for (const [n, text] of item.parts.entries()) {
+        const span = doc.createElement("span");
+        if (item.parts.length > 1 && n === 0) span.className = "choice-tag";
+        span.textContent = text;
+        row.appendChild(span);
+      }
       row.addEventListener("click", async () => {
-        await lang.select(item.code);
+        await cfg.select(item.code);
+        mark();
         set(false);
         btn.focus();
       });
@@ -81,14 +89,14 @@ export function langMenu(doc, lang) {
     }
     anchor.appendChild(menu);
     const mark = () => {
-      for (const r of rows) r.row.setAttribute("aria-checked", String(r.code === lang.current()));
+      for (const r of rows) r.row.setAttribute("aria-checked", String(r.code === cfg.current()));
     };
     const set = (open) => {
       menu.hidden = !open;
       btn.setAttribute("aria-expanded", String(open));
       if (open) {
         mark();
-        const on = rows.find((r) => r.code === lang.current());
+        const on = rows.find((r) => r.code === cfg.current());
         (on || rows[0]).row.focus();
       }
     };
@@ -123,6 +131,37 @@ export function langMenu(doc, lang) {
       if (!p.menu.hidden && !p.menu.contains(event.target) && !p.btn.contains(event.target)) p.set(false);
     }
   });
-  lang.onChange(() => parts.forEach((p) => p.mark()));
+  if (cfg.onChange) cfg.onChange(() => parts.forEach((p) => p.mark()));
   return { close: () => parts.forEach((p) => p.set(false)) };
+}
+
+// langMenu is the menu of languages: the country letters and the name of each
+// language in its own language (not translated). lang is { options, current(),
+// select(code), onChange(fn) }, which i18n.js provides.
+export function langMenu(doc, lang) {
+  return choiceMenu(doc, {
+    anchor: "[data-lang-anchor]",
+    button: "[data-lang-switch]",
+    cls: "lang-pop",
+    label: "Language",
+    noI18n: true,
+    rows: langItems(lang.options, lang.current()).map((o) => ({ code: o.code, parts: [o.tag, o.name] })),
+    current: lang.current,
+    select: lang.select,
+    onChange: lang.onChange,
+  });
+}
+
+// themeMenu is the menu of themes: the system's, light and dark. The names are
+// plain page text and are translated. theme is { options, current(), select(code) }.
+export function themeMenu(doc, theme) {
+  return choiceMenu(doc, {
+    anchor: "[data-theme-anchor]",
+    button: "[data-theme-switch]",
+    cls: "theme-pop",
+    label: "Theme",
+    rows: theme.options.map((o) => ({ code: o.code, parts: [o.name] })),
+    current: theme.current,
+    select: theme.select,
+  });
 }
