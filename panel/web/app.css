@@ -565,12 +565,12 @@ tr.sev-1 .sev-text { --tone: var(--sev-1); } tr.sev-2 .sev-text { --tone: var(--
 .chip.lang { gap: var(--s1); }
 .chip.lang svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .lang-code { font-size: var(--t-xs); font-weight: 600; letter-spacing: 0.04em; }
-.lang-pop { min-width: 180px; }
-.corner .lang-pop { right: auto; left: 0; }
-.lang-pop button { gap: var(--s3); }
-.lang-pop button[aria-checked="true"] { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
-.lang-tag { min-width: 2em; font-size: var(--t-xs); font-weight: 600; letter-spacing: 0.06em; color: var(--muted); text-align: left; }
-.lang-pop button[aria-checked="true"] .lang-tag { color: inherit; }
+.choice-pop { min-width: 180px; }
+.corner .choice-pop { right: auto; left: 0; }
+.choice-pop button { gap: var(--s3); }
+.choice-pop button[aria-checked="true"] { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.choice-tag { min-width: 2em; font-size: var(--t-xs); font-weight: 600; letter-spacing: 0.06em; color: var(--muted); text-align: left; }
+.choice-pop button[aria-checked="true"] .choice-tag { color: inherit; }
 .login-tools { display: flex; justify-content: flex-end; gap: var(--s2); }
 
 /* the theme switch: the icon of the theme that is chosen */

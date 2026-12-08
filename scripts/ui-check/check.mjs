@@ -293,7 +293,11 @@ for (const [w, h] of WIDTHS) {
 // nothing, a choice in the menu changes the language.
 const chooseLanguage = async (code) => {
   await page.evaluate(() => document.getElementById("translate-btn").click());
-  await page.evaluate((c) => document.querySelector(`#overview .lang-pop button[data-lang="${c}"]`).click(), code);
+  await page.evaluate((c) => document.querySelector(`#overview .lang-pop button[data-choice="${c}"]`).click(), code);
+};
+const chooseTheme = async (code) => {
+  await page.evaluate(() => document.getElementById("theme-btn").click());
+  await page.evaluate((c) => document.querySelector(`#overview .theme-pop button[data-choice="${c}"]`).click(), code);
 };
 // Russian: the menu switches the whole panel, the choice is kept, and no
 // screen gets wider than the window. The English pass above has already
@@ -315,7 +319,7 @@ const chooseLanguage = async (code) => {
   if (opened.lang !== "en") problems.push(`language: opening the menu changed the language to ${opened.lang}`);
   if (opened.items.join("|") !== "GBEnglish|RUРусский") problems.push(`language: the menu lists ${JSON.stringify(opened.items)}`);
   await page.screenshot({ path: `${out}/language-menu-1440.png` });
-  await page.evaluate(() => document.querySelector('#overview .lang-pop button[data-lang="ru"]').click());
+  await page.evaluate(() => document.querySelector('#overview .lang-pop button[data-choice="ru"]').click());
   await page.waitForFunction(() => document.documentElement.lang === "ru", { timeout: 10000 }).catch(() => problems.push("language: the menu does not switch the page to Russian"));
   const closed = await page.evaluate(() => document.querySelector("#overview .lang-pop").hidden);
   if (!closed) problems.push("language: the menu stays open after a choice");
@@ -351,8 +355,8 @@ const chooseLanguage = async (code) => {
     }
   }
 }
-// Themes: the globe of the theme goes system, light, dark. The system theme of
-// the headless browser is light, so one click is light and two are dark. Each
+// Themes: the button of the theme opens a menu of the system's theme, light and
+// dark, and changes nothing until a row is chosen. Each
 // theme is looked at on every screen: no sideways scroll, the glass blurs,
 // the choice is kept.
 {
@@ -360,10 +364,20 @@ const chooseLanguage = async (code) => {
   await page.setViewport({ width: 1440, height: 900 });
   await chooseLanguage("en");
   await page.waitForFunction(() => document.documentElement.lang === "en", { timeout: 10000 }).catch(() => problems.push("theme: could not go back to English"));
+  await page.evaluate(() => document.getElementById("theme-btn").click());
+  const menu = await page.evaluate(() => {
+    const m = document.querySelector("#overview .theme-pop");
+    return { shown: !!m && !m.hidden && m.offsetParent !== null, theme: document.documentElement.dataset.theme ?? "none", rows: m ? [...m.querySelectorAll("button")].map((b) => b.textContent) : [] };
+  });
+  if (!menu.shown) problems.push("theme: the button does not open the menu");
+  if (menu.theme !== "none") problems.push(`theme: opening the menu changed the theme to ${menu.theme}`);
+  if (menu.rows.join("|") !== "System default|Light|Dark") problems.push(`theme: the menu lists ${JSON.stringify(menu.rows)}`);
+  await page.screenshot({ path: `${out}/theme-menu-1440.png` });
+  await page.keyboard.press("Escape");
   for (const [step, want] of [[1, "light"], [2, "dark"]]) {
-    await page.evaluate(() => document.getElementById("theme-btn").click());
+    await chooseTheme(want);
     const got = await page.evaluate(() => document.documentElement.dataset.theme);
-    if (got !== want) problems.push(`theme: after ${step} click the theme is ${got}, not ${want}`);
+    if (got !== want) problems.push(`theme: choosing ${want} gives ${got}`);
     const kept = await page.evaluate(() => localStorage.getItem("dpistack.theme"));
     if (kept !== want) problems.push(`theme: the choice is not kept (${kept})`);
     const surface = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--md-surface").trim());
@@ -393,10 +407,10 @@ const chooseLanguage = async (code) => {
     }
     await page.setViewport({ width: 1440, height: 900 });
   }
-  // dark -> system: data-theme is gone
-  await page.evaluate(() => document.getElementById("theme-btn").click());
+  // the system's theme: data-theme is gone
+  await chooseTheme("system");
   const system = await page.evaluate(() => document.documentElement.dataset.theme ?? "none");
-  if (system !== "none") problems.push(`theme: the third click leaves data-theme=${system}`);
+  if (system !== "none") problems.push(`theme: choosing the system's theme leaves data-theme=${system}`);
 }
 
 await browser.close();

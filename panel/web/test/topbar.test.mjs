@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { moveIndex, langItems, langMenu, userMenu } from "../modules/topbar.js";
+import { moveIndex, langItems, langMenu, themeMenu, userMenu } from "../modules/topbar.js";
 
 const here = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 
@@ -14,6 +14,12 @@ test("the panel has a light and a dark theme and a switch for them", () => {
   const html = here("index.html");
   assert.match(html, /id="theme-btn"/);
   assert.match(html, /id="login-theme"/);
+  for (const id of ["theme-btn", "login-theme"]) {
+    const btn = html.match(new RegExp(`<button id="${id}"[^>]*>`))[0];
+    assert.match(btn, /aria-haspopup="menu"/, id);
+    assert.match(btn, /aria-expanded="false"/, id);
+    assert.match(html, new RegExp(`data-theme-anchor><button id="${id}"`), `${id} sits in a menu anchor`);
+  }
   assert.match(html, /theme-init\.js/);
 });
 
@@ -27,7 +33,7 @@ test("the top bar holds the account menu, GitHub, the version, the language menu
   for (const gone of ["top-host", "top-state", "top-mode", "top-bell"]) assert.doesNotMatch(html, new RegExp(`id="${gone}"`), gone);
 });
 
-test("the language button opens a menu and does not change the language itself", () => {
+test("the language button opens a menu and does not change the language itself (the theme button is a menu button too)", () => {
   const html = here("index.html");
   for (const id of ["translate-btn", "login-lang"]) {
     const btn = html.match(new RegExp(`<button id="${id}"[^>]*>`))[0];
@@ -179,4 +185,25 @@ test("arrow keys move the focus between the languages", () => {
   menu.hidden = true;
   d.btn.on.keydown[0]({ key: "ArrowDown", preventDefault: () => stopped++ });
   assert.equal(menu.hidden, false, "ArrowDown on the button opens the menu");
+});
+
+test("the theme menu lists the three themes, opens without choosing and marks the one that is on", async () => {
+  const d = dom();
+  let now = "system";
+  const chosen = [];
+  themeMenu(d.doc, { options: [{ code: "system", name: "System default" }, { code: "light", name: "Light" }, { code: "dark", name: "Dark" }], current: () => now, select: (c) => { now = c; chosen.push(c); } });
+  const menu = d.menu();
+  assert.equal(menu.attrs["aria-label"], "Theme");
+  assert.equal("data-no-i18n" in menu.attrs, false, "the names of themes are translated");
+  assert.deepEqual(menu.children.map((r) => r.children.map((c) => c.textContent)), [["System default"], ["Light"], ["Dark"]]);
+  d.btn.on.click[0]();
+  assert.deepEqual(chosen, []);
+  assert.equal(menu.children[0].attrs["aria-checked"], "true");
+  await menu.children[2].on.click[0]();
+  assert.deepEqual(chosen, ["dark"]);
+  assert.equal(menu.hidden, true);
+  assert.equal(d.active(), d.btn);
+  d.btn.on.click[0]();
+  assert.equal(menu.children[2].attrs["aria-checked"], "true");
+  assert.equal(menu.children[0].attrs["aria-checked"], "false");
 });

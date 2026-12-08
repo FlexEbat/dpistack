@@ -11,7 +11,7 @@ The interface is responsive: on a wide screen the navigation is on the left, on 
 The panel is one console in Material Design 3, in a light and a dark theme. A sidebar in groups (it collapses to icons), a top bar with five controls (the account menu, the GitHub link, the version, the language menu and the theme switch), and cards. The top bar and the sidebar are glass: a translucent fill that blurs what scrolls under it. The Overview shows the health banner, four state cards, ring gauges for CPU, memory and disks, the interfaces, traffic charts, alerts by severity and the components. Charts show the values under the pointer, you can drag over a stretch to zoom and double click to reset. Things move only as an answer to what you do (a screen cross fades, a dialog comes in), and nothing moves under `prefers-reduced-motion`.
 ## Theme
 
-The button with the sun, the moon or the screen in the top bar, and on the sign-in page, goes through three themes: the system's (the first one, the panel follows the light or dark setting of the computer), light and dark. The choice is kept in the browser. Under `prefers-reduced-transparency` the glass becomes solid.
+The button with the sun, the moon or the screen in the top bar, and on the sign-in page, opens a small menu of three themes: the system's (the default: the panel follows the light or dark setting of the computer), light and dark. A click on the button only opens the menu; the theme changes when one is chosen. The choice is kept in the browser. Under `prefers-reduced-transparency` the glass becomes solid.
 
 ## Language
 

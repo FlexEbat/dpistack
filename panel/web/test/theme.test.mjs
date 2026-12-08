@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import { PREFS, nextPref, readPref, label, init, set, toggle, pref } from "../modules/theme.js";
+import { PREFS, THEME_OPTIONS, readPref, init, set, pref } from "../modules/theme.js";
 
 const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 const css = read("theme.css");
@@ -158,33 +158,24 @@ function win(saved) {
   };
 }
 
-test("the themes go system, light, dark, system", () => {
+test("the themes are the system's, light and dark, and the menu lists each once", () => {
   assert.deepEqual(PREFS, ["system", "light", "dark"]);
-  assert.equal(nextPref("system"), "light");
-  assert.equal(nextPref("light"), "dark");
-  assert.equal(nextPref("dark"), "system");
+  assert.deepEqual(THEME_OPTIONS.map((o) => o.code), PREFS);
   assert.equal(readPref("blue"), "system");
   assert.equal(readPref(null), "system");
 });
 
-test("each theme has its own label, in whole sentences", () => {
-  assert.equal(label("system"), "Theme: system, click for light");
-  assert.equal(label("light"), "Theme: light, click for dark");
-  assert.equal(label("dark"), "Theme: dark, click for system");
-});
-
-test("the saved theme is applied, a click moves on and is kept, system removes data-theme", () => {
+test("the saved theme is applied, a choice is kept, system removes data-theme", () => {
   const w = win("dark");
   assert.equal(init(w), "dark");
   assert.equal(w.document.documentElement.dataset.theme, "dark");
   assert.equal(w.document.switches[0].dataset.mode, "dark");
-  assert.equal(w.document.switches[1].attrs["aria-label"], "Theme: dark, click for system");
   assert.equal(w.document.meta["content"], "#0e1415");
 
-  assert.equal(toggle(w), "system");
+  assert.equal(set("system", w), "system");
   assert.equal("theme" in w.document.documentElement.dataset, false);
   assert.equal(w.store.get("dpistack.theme"), "system");
-  assert.equal(toggle(w), "light");
+  assert.equal(set("light", w), "light");
   assert.equal(w.document.documentElement.dataset.theme, "light");
   assert.equal(pref(), "light");
   assert.equal(set("nonsense", w), "system");
@@ -194,7 +185,7 @@ test("a page without storage still works", () => {
   const w = win(null);
   w.localStorage = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } };
   assert.equal(init(w), "system");
-  assert.equal(toggle(w), "light");
+  assert.equal(set("light", w), "light");
 });
 
 test("the early script sets the saved theme and ignores anything else", () => {
