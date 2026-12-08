@@ -120,3 +120,10 @@ test("marksFrom: the real failure of a rule is marked in local.rules and not in 
 test("marksFrom: a message that names no file is about the file being checked", () => {
   assert.deepEqual(marksFrom(REAL_YAML_FAILURE, "local.rules").map((m) => m.line), [40]);
 });
+
+test("a save from the Configs screen sends the version it opened, and a 409 offers the new version", () => {
+  const src = here("modules/configs.js");
+  assert.match(src, /loadedVersion = res\.version/);
+  assert.match(src, /headers\["If-Match"\] = `"\$\{loadedVersion\}"`/);
+  assert.match(src, /err\.status === 409 && err\.body\?\.current_version/);
+});

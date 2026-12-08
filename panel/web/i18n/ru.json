@@ -1119,7 +1119,9 @@
   "locked": "заблокирована",
   "too many failed sign-ins for this account, try again later or ask an administrator to unlock it": "слишком много неудачных попыток входа в эту учётную запись: повторите позже или попросите администратора её разблокировать",
   "too many wrong passwords for this account, try again later or ask an administrator to unlock it": "слишком много неверных паролей для этой учётной записи: повторите позже или попросите администратора её разблокировать",
-  "the account is not locked": "учётная запись не заблокирована"
+  "the account is not locked": "учётная запись не заблокирована",
+  "the file changed since you opened it: reload it, then make your change again": "файл изменился с тех пор, как вы его открыли: загрузите его заново и повторите правку",
+  "The file changed since you opened it. Load the new version? Your edits will be lost; press Cancel to keep editing and copy them first.": "Файл изменился с тех пор, как вы его открыли. Загрузить новую версию? Ваши правки пропадут; нажмите «Отмена», чтобы продолжить правку и сначала скопировать их."
  },
  "patterns": [
   {

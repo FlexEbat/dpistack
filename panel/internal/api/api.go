@@ -141,8 +141,10 @@ type server struct {
 	limiter  *auth.Limiter
 	// lockout counts failures per account name (the limiter counts per address).
 	lockout *auth.Lockout
-	totp    *totpState
-	tokens  *auth.Tokens
+	// configMu serialises config saves, see configWrite.
+	configMu sync.Mutex
+	totp     *totpState
+	tokens   *auth.Tokens
 	// tokenLimiter counts wrong API tokens per address (a right one is not
 	// counted), lastUsed is when each token was last used since this panel
 	// started; the panel never writes a file, so that is all it can know.

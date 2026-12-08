@@ -53,6 +53,7 @@ const resultBadge = (r) => {
 export function start(api, els, onError) {
   let running = true;
   let saved = ""; // local.rules as the server has it
+  let savedVersion = ""; // its version, sent back as If-Match
   let checked = null; // { text, canSave } of the last check
   let canEdit = true;
 
@@ -157,6 +158,7 @@ export function start(api, els, onError) {
     try {
       const res = await api("/api/config/local.rules");
       saved = res.content;
+      savedVersion = res.version || "";
     } catch (err) {
       if (err.status === 403) {
         canEdit = false;
@@ -165,7 +167,10 @@ export function start(api, els, onError) {
         syncButtons();
         return;
       }
-      if (/file missing/.test(String(err && err.message))) saved = "";
+      if (/file missing/.test(String(err && err.message))) {
+        saved = "";
+        savedVersion = "";
+      }
       else return fail(err);
     }
     if (!running) return;
@@ -250,7 +255,10 @@ export function start(api, els, onError) {
     if (apply && !confirm("Save local.rules and apply? The rules will be reloaded.")) return;
     els.save.disabled = els.apply.disabled = true;
     try {
-      await api(`/api/config/local.rules?apply=${apply ? 1 : 0}`, { method: "PUT", headers: { "Content-Type": "text/plain" }, body: els.editor.value });
+      const headers = { "Content-Type": "text/plain" };
+      if (savedVersion) headers["If-Match"] = `"${savedVersion}"`;
+      const done = await api(`/api/config/local.rules?apply=${apply ? 1 : 0}`, { method: "PUT", headers, body: els.editor.value });
+      savedVersion = (done && done.version) || "";
       if (!running) return;
       saved = els.editor.value;
       say(apply ? "Saved and applied." : "Saved.");
