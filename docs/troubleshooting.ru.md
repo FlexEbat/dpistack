@@ -18,6 +18,7 @@
 | IPS вернулся в IDS | переключение не подтверждено за отведённое время: `dpistack mode ips`, затем `dpistack mode-confirm` |
 | панель не открывается | `dpistack status`, затем `dpistack logs panel`; проверьте `ACCESS_MODE` и порт панели |
 | нет событий | `dpistack status` (Suricata, `eve.json`), `dpistack logs suricata`, интерфейс в `IFACES` и фильтр `BPF_FILTER` |
+| обнаружение торрентов не видит нового | `dpistack torrent-lists status` показывает, когда обновлялись списки; `dpistack torrent-lists update` печатает причину, если загрузка не удалась, последняя удачная копия остаётся в работе |
 | правила не обновляются | `dpistack rules-update` печатает причину; прежний набор при ошибке возвращается |
 
 Журналы служб: `dpistack logs <компонент> -n 200`. Один прогон проверок watchdog: `dpistack health`. Проверка, что обнаружение работает: `dpistack test all`.

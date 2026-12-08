@@ -18,6 +18,7 @@ Start with the report: `sudo dpistack diag`. It collects the platform, versions,
 | IPS went back to IDS | the switch was not confirmed in time: `dpistack mode ips`, then `dpistack mode-confirm` |
 | the panel does not open | `dpistack status`, then `dpistack logs panel`; check `ACCESS_MODE` and the panel port |
 | no events | `dpistack status` (Suricata, `eve.json`), `dpistack logs suricata`, the interface in `IFACES` and the `BPF_FILTER` filter |
+| torrent detection finds nothing new | `dpistack torrent-lists status` shows when the lists were renewed; `dpistack torrent-lists update` prints the reason when a download fails, the last good copy stays in use |
 | rules do not update | `dpistack rules-update` prints the reason; the previous set is restored on an error |
 
 Service logs: `dpistack logs <component> -n 200`. One run of the watchdog checks: `dpistack health`. To check that detection works: `dpistack test all`.

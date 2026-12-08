@@ -22,7 +22,7 @@ RULES_SEARCH_MAX=50
 # Every verb that ctl_dispatch knows, for "did you mean" and for completion.
 CTL_ALL_VERBS=(status start stop restart reload logs config-read config-write config-revert config-history
 	settings self-update update migrate reconfigure rules-update rules-sources rules-group rules-sid rules-search rules-stats
-	rules-history rules-describe rules-find rules-facets rules-local exceptions alerts tokens security iface mode
+	torrent-lists rules-history rules-describe rules-find rules-facets rules-local exceptions alerts tokens security iface mode
 	mode-confirm ips fw panel-passwd test health diagnose runtime users backup version help rules config info)
 
 ctl_usage() {
@@ -41,6 +41,8 @@ Usage: dpistack <command> [arguments]
   config-revert <name>               restores the latest backup
   reconfigure [--dry-run]            applies the current dpistack.conf
   rules-update                       update the rules, roll back on error
+  torrent-lists status [--json]      the torrent (DHT and tracker) lists: when they were renewed, how many entries
+  torrent-lists update               download the torrent lists now and reload the rules, roll back on error
   rules-sources list [--enabled]|enable|disable|add-url|remove [arg]
   rules-group enable|disable|drop|alert <group>   drop: the group's rules drop (IPS), alert: back to the shipped action
   rules-sid enable|disable|drop|alert <sid>       drop: this rule drops (IPS), alert: back to the shipped action
@@ -3171,6 +3173,7 @@ audit_wanted() {
 	start | stop | restart | reload | config-write | config-revert | self-update | update | reconfigure | rules-update | rules-group | rules-sid | mode-confirm | mode-rollback | fw | panel-passwd | test) return 0 ;;
 	settings) [[ "$sub" == set || "$sub" == secret || ("$sub" == profile && "${3:-}" =~ ^(save|delete|apply)$) ]] ;;
 	rules-sources | iface | users) [[ -n "$sub" && "$sub" != list ]] ;;
+	torrent-lists) [[ "$sub" == update ]] ;;
 	# prune is not listed: the watchdog runs it every tick and writes its own
 	# line, only when it removed something (exc_prune).
 	exceptions) [[ "$sub" == add || "$sub" == remove ]] ;;
@@ -3454,6 +3457,7 @@ ctl_dispatch() {
 	migrate) cmd_migrate "$@" ;;
 	reconfigure) ctl_cmd_reconfigure "$@" ;;
 	rules-update) cmd_rules_update "$@" ;;
+	torrent-lists) cmd_torrent_lists "$@" ;;
 	rules-sources) cmd_rules_sources "$@" ;;
 	rules-group) cmd_rules_group "$@" ;;
 	rules-sid) cmd_rules_sid "$@" ;;
@@ -3519,4 +3523,24 @@ ctl_main() {
 		ctl_verb_help "${CTL_ARGS[0]}" && exit 0
 	fi
 	audit_run "${CTL_ARGS[@]}"
+}
+
+# cmd_torrent_lists status [--json] | update (task 89, lib/torrent.sh)
+cmd_torrent_lists() {
+	local sub="${1:-status}"
+	[[ $# -eq 0 ]] || shift
+	case "$sub" in
+	status)
+		[[ $# -eq 0 || ($# -eq 1 && "$1" == "--json") ]] || fail 2 "torrent-lists status: only --json is accepted"
+		torrent_status "$@"
+		;;
+	update)
+		[[ $# -eq 0 ]] || fail 2 "torrent-lists update: no arguments"
+		command -v curl >/dev/null 2>&1 || fail 4 "curl is not installed"
+		local rc=0
+		torrent_update || rc=$?
+		((rc == 0)) || exit "$rc"
+		;;
+	*) fail 2 "torrent-lists: status [--json] | update" ;;
+	esac
 }

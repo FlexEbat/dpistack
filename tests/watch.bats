@@ -212,6 +212,34 @@ stats_line() {
 	[ "$(field rules.age status)" = "na" ]
 }
 
+@test "task 89: torrent_lists.age follows the calendar and is na when the lists are off" {
+	day=86400
+	mark="$DPISTACK_ROOT/var/lib/dpistack/torrent/updated"
+	mkdir -p "$(dirname "$mark")"
+	for case in "$((3 * day - 1)) ok" "$((3 * day)) warn" "$((10 * day)) crit"; do
+		set -- $case
+		touch -d "@$((NOW - $1))" "$mark"
+		run "$WATCH"
+		[ "$(field torrent_lists.age status)" = "$2" ]
+	done
+	echo 'TORRENT_LISTS_CALENDAR=weekly' >"$CONF_FILE"
+	touch -d "@$((NOW - 10 * day))" "$mark"
+	run "$WATCH"
+	[ "$(field torrent_lists.age status)" = "ok" ]
+	rm -f "$mark"
+	run "$WATCH"
+	[ "$(field torrent_lists.age status)" = "na" ]
+	# never downloaded, but the timer is there: it ages from the timer
+	mkdir -p "$DPISTACK_ROOT/etc/systemd/system"
+	touch -d "@$((NOW - 4 * day))" "$DPISTACK_ROOT/etc/systemd/system/dpistack-torrent.timer"
+	echo 'TORRENT_LISTS_CALENDAR=daily' >"$CONF_FILE"
+	run "$WATCH"
+	[ "$(field torrent_lists.age status)" = "warn" ]
+	echo 'TORRENT_LISTS=off' >"$CONF_FILE"
+	run "$WATCH"
+	[ "$(field torrent_lists.age status)" = "na" ]
+}
+
 @test "criterion 6: health.json is valid, atomic, and since moves only when the status changes" {
 	run "$WATCH"
 	[ "$status" -eq 0 ]

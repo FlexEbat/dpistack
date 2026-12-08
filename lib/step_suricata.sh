@@ -230,7 +230,26 @@ RULES
 
 suricata_render_rule_files_extra() {
 	suricata_test_rules_wanted && echo "  - dpistack-test.rules"
+	suricata_torrent_rules_wanted && echo "  - dpistack-torrent.rules"
 	return 0
+}
+
+# The torrent rules (task 89) are listed while TORRENT_LISTS is on. The file
+# is made by `dpistack torrent-lists update`; until the first run the file
+# holds the rules that need no list, so suricata -T finds it.
+suricata_torrent_rules_wanted() {
+	[[ "${CONF[TORRENT_LISTS]:-on}" == "on" ]]
+}
+
+suricata_write_torrent_rules() {
+	suricata_torrent_rules_wanted || return 0
+	[[ -f "$(path_torrent_rules)" ]] && return 0
+	if [[ "${DRY_RUN:-0}" == "1" ]]; then
+		printf '+ write %s\n' "$(path_torrent_rules)"
+		return 0
+	fi
+	mkdir -p "$(dirname "$(path_torrent_rules)")" || return 1
+	torrent_render_rules /dev/null /dev/null 0 >"$(path_torrent_rules)"
 }
 
 # suricata_write_test_rules - writes the file before suricata -T looks at the
@@ -597,6 +616,10 @@ step_suricata_check() {
 		[[ "$(suricata_render_test_rules | state_hash_content)" == "$(state_hash_content <"$(path_suricata_test_rules)")" ]] || return 1
 	fi
 
+	if suricata_torrent_rules_wanted; then
+		[[ -f "$(path_torrent_rules)" ]] || return 1
+	fi
+
 	[[ -f "$logrotate_path" ]] || return 1
 	local expected_lr_hash actual_lr_hash
 	expected_lr_hash=$(suricata_render_logrotate | state_hash_content)
@@ -737,6 +760,7 @@ step_suricata_apply() {
 	# own words, and not at the first start of the service.
 	suricata_ensure_threshold || return 1
 	suricata_write_test_rules || return 1
+	suricata_write_torrent_rules || return 1
 	local rendered_yaml
 	rendered_yaml=$(suricata_render_yaml) || return 1
 	if [[ "${DRY_RUN:-0}" != "1" ]]; then

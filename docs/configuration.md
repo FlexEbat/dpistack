@@ -80,6 +80,9 @@ The file is made by `scripts/gen-config-doc.sh` from the key schema; do not edit
 | `RULES_UPDATE` | on \| off | `on` | light | Update the rules on a schedule. (advanced) |
 | `RULES_UPDATE_CALENDAR` | string | `weekly` | light | When to update: daily, weekly or a systemd expression. (advanced) |
 | `EXCEPTIONS_DEFAULT_DAYS` | integer 0..3650 | `30` | light | Days a new exception lasts when none is given; 0 means it never expires. (advanced) |
+| `TORRENT_LISTS` | on \| off | `on` | light | Find BitTorrent traffic and keep its lists (DHT starting servers and public trackers) up to date by itself. On is right for most people. |
+| `TORRENT_LISTS_CALENDAR` | daily \| weekly \| monthly | `daily` | light | How often the torrent lists are refreshed: daily (best), weekly or monthly. (advanced) |
+| `TORRENT_LISTS_URLS` | string | empty | light | More torrent lists to download, space separated; each list has one tracker address per line. Empty: only the standard lists are used. (advanced) |
 
 ## Access and ports
 

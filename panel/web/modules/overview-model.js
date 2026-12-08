@@ -111,6 +111,7 @@ export const WARNING_KINDS = {
   // checks are left out: the screen says those from its own data). A pending
   // migration is run from the command line, and no screen does it.
   "watch.rules.age": { tone: "warn", link: { href: "#rules", label: "Update rules" } },
+  "watch.torrent_lists.age": { tone: "warn", link: { href: "#settings", label: "Torrent lists" } },
   "watch.suricata.eve_fresh": { tone: "warn", link: { href: "#logs", label: "Logs" } },
   "watch.redis.eve_stream": { tone: "warn", link: { href: "#components", label: "Why?" } },
   "watch.migrate.pending": { tone: "warn", link: null },

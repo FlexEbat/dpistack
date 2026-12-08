@@ -77,6 +77,8 @@ source "$LIB_DIR/tokens.sh"
 source "$LIB_DIR/security.sh"
 # shellcheck source=lib/rules_stats.sh
 source "$LIB_DIR/rules_stats.sh"
+# shellcheck source=lib/torrent.sh
+source "$LIB_DIR/torrent.sh"
 # shellcheck source=lib/ctl.sh
 source "$LIB_DIR/ctl.sh"
 
@@ -692,6 +694,8 @@ cmd_uninstall() {
 
 	run systemctl disable --now "$RULES_TIMER" 2>/dev/null || true
 	rm -f "$(path_rules_timer_unit)" "$(path_rules_service_unit)"
+	run systemctl disable --now dpistack-torrent.timer 2>/dev/null || true
+	rm -f "$(path_torrent_timer_unit)" "$(path_torrent_service_unit)"
 	run systemctl daemon-reload
 
 	# The DPISTACK chain and the boot unit that restores it are dpistack's

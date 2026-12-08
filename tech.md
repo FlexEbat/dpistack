@@ -1,11 +1,12 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
 **Document version: v134** (2026-12-05)
-**Program version: v0.81.0** (task 85: a Material Design 3 look with light, dark and system themes and liquid glass (18.101); task 84: the panel speaks Russian, a globe button switches the language (18.100); task 83: the interface history survives a restart, and a stop of the panel waits for every history to be saved (18.99); task 82: the stored traffic history by device, with the applications of one device (18.98); task 81: the traffic history gets a directory the panel owns, a warning on the Overview is made only for a kind that has its link and tone, the marks of the config editor are checked against the real output of Suricata and drawn only for the file in the editor (18.97); task 80: Rules, Audit and Security with data, the sign-in steps, a history of the interface counters and a stored traffic history by application (18.96); task 79: IPS counters as cards, readable times and severity words on IPS and History, fixtures for IPS and History (18.95); task 78: Logs coloured by level, a tidy Settings list, one accent action on a screen, fixtures for more screens (18.94); task 77: a way out from each warning, bars and state on Network (18.93); task 76: the Alert Center reads by severity, the traffic chart fits a phone (18.92); task 75: severity on the Events rows, bars and chips on Traffic, the panel's own charts folded on Metrics (18.91); task 74: a graphite design for the whole panel, a new Overview with traffic by application, a new sign-in page and a code editor for Configs (18.90); task 73: "Why?" for a part that does not run (18.89); a screen-by-screen review of the panel (18.88); task 72: a grace period for the second factor policy (18.87); a review pass: one writer of users.json at a time (18.86); tasks 0-56 are done (18.58), 57 to 68 are all done (18.73, 18.81); two-factor sign-in can be required for all or for the privileged accounts (18.81, 18.82) and the security check names who has none (18.83); two-factor sign-in (18.80); Caddy as the other reverse proxy (18.79); a certificate is mandatory (18.78); the panel serves HTTPS itself (18.77); scheduled, retained and encrypted backups (18.76); settings that an update brings are asked for (18.75); the index of tasks, with what is done and what remains, is 18.0; the assumptions are in section 17)
+**Program version: v0.82.0** (task 89: torrent lists that renew themselves and rules that find BitTorrent by what it does (18.105); task 85: a Material Design 3 look with light, dark and system themes and liquid glass (18.101); task 84: the panel speaks Russian, a globe button switches the language (18.100); task 83: the interface history survives a restart, and a stop of the panel waits for every history to be saved (18.99); task 82: the stored traffic history by device, with the applications of one device (18.98); task 81: the traffic history gets a directory the panel owns, a warning on the Overview is made only for a kind that has its link and tone, the marks of the config editor are checked against the real output of Suricata and drawn only for the file in the editor (18.97); task 80: Rules, Audit and Security with data, the sign-in steps, a history of the interface counters and a stored traffic history by application (18.96); task 79: IPS counters as cards, readable times and severity words on IPS and History, fixtures for IPS and History (18.95); task 78: Logs coloured by level, a tidy Settings list, one accent action on a screen, fixtures for more screens (18.94); task 77: a way out from each warning, bars and state on Network (18.93); task 76: the Alert Center reads by severity, the traffic chart fits a phone (18.92); task 75: severity on the Events rows, bars and chips on Traffic, the panel's own charts folded on Metrics (18.91); task 74: a graphite design for the whole panel, a new Overview with traffic by application, a new sign-in page and a code editor for Configs (18.90); task 73: "Why?" for a part that does not run (18.89); a screen-by-screen review of the panel (18.88); task 72: a grace period for the second factor policy (18.87); a review pass: one writer of users.json at a time (18.86); tasks 0-56 are done (18.58), 57 to 68 are all done (18.73, 18.81); two-factor sign-in can be required for all or for the privileged accounts (18.81, 18.82) and the security check names who has none (18.83); two-factor sign-in (18.80); Caddy as the other reverse proxy (18.79); a certificate is mandatory (18.78); the panel serves HTTPS itself (18.77); scheduled, retained and encrypted backups (18.76); settings that an update brings are asked for (18.75); the index of tasks, with what is done and what remains, is 18.0; the assumptions are in section 17)
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
+- v0.82.0: task 89 (18.105). `TORRENT_LISTS`, `TORRENT_LISTS_CALENDAR` and `TORRENT_LISTS_URLS`; `dpistack torrent-lists status|update`; `dpistack-torrent.timer`; the watchdog check `torrent_lists.age`; one generated rule file `dpistack-torrent.rules` with rules for the BitTorrent handshake, the UDP tracker request, an HTTP announce, the nDPI verdict and the DHT and tracker names and addresses from lists that are downloaded every day.
 - v0.81.0: task 85 (18.101). A new look on Material Design 3: a light, a dark and the system's theme with a switch in the top bar and on the sign-in page, liquid glass on the top bar, the sidebar, dialogs and menus, buttons as pills, motion with a cause (a dialog comes in, a screen cross fades), a contrast test for every text pair of both themes. The live dot no longer pulses.
 - v0.80.0: task 84 (18.100). The panel interface is in English and Russian: the globe button in the top bar and on the sign-in page switches the language and the choice is kept; the texts are translated where they meet the page, dates and numbers follow the language, and a test fails for a text with no Russian one.
 - v0.79.0: task 83 (18.99). The history of the interface counters is saved and read again after a restart, the downtime shows as a gap, and the panel waits for the traffic and interface histories to be saved when it stops.
@@ -27,6 +28,7 @@ Program changelog. Only the last five entries are kept; older ones are deleted (
 - v0.65.0: 18.82. `PANEL_2FA_REQUIRED=privileged` asks for a second factor only the accounts that may change the system; `-require-2fa` takes yes, privileged or no (bare means yes).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v135: v0.82.0. Task 89 done (18.105, decisions D321 to D327); 4.3, 4.5, the watchdog table and section 7 name the torrent lists.
 - v134: v0.81.0. Task 85 done, 18.101 rewritten as done (decisions D305 and D307 revised, D317 to D320 new); 9.1 and the interface paragraph say that the panel has two themes; D65 and D120 are replaced by D305.
 - v133: v0.80.0. 18.100: the loop of the observer (writing equal text) and the lowercase words of states found by the browser check; the test of the scanner reads lowercase phrases.
 - v132: v0.80.0. Task 84 done, 18.100 rewritten as done (decisions D302 to D304 revised, D313 to D316 new); rule 13 and section 13 name the dictionary; AGENTS.md rule 8 and CONTRIBUTING.md changed.
@@ -312,6 +314,9 @@ The format is `KEY=value`, one per line, no quotes and no substitutions. The che
 | `RULES_GROUPS` | `emerging-p2p,emerging-policy` | the rule groups turned on in `enable.conf` |
 | `RULES_UPDATE` | `on` | `on` `off` |
 | `RULES_UPDATE_CALENDAR` | `weekly` | the systemd `OnCalendar` syntax |
+| `TORRENT_LISTS` | `on` | `on` or `off`; basic. Keep the torrent lists (DHT starting servers, public trackers) downloaded and renewed, and load the rules made from them (task 89) |
+| `TORRENT_LISTS_CALENDAR` | `daily` | `daily`, `weekly` or `monthly`; how often `dpistack-torrent.timer` renews the lists |
+| `TORRENT_LISTS_URLS` | empty | space separated `http(s)` addresses of lists with one tracker address per line; empty means the standard lists (the DHT hosts of the code and the public tracker lists of ngosang) |
 | `EXCEPTIONS_DEFAULT_DAYS` | `30` | `0..3650`; how many days a new exception lasts when `exceptions add` gets neither `--days` nor `--never`; `0` means it never expires (task 40) |
 | `NTOPNG_IFACES` | as `IFACES` | names, comma separated |
 | `NTOPNG_PORT` | `3000` | 1..65535 |
@@ -453,6 +458,7 @@ The only place of the privileged actions of the panel and the watchdog. It works
 | `exceptions prune` | removes the entries past their last day (the watchdog runs it) |
 | `rules-search <q>` | up to 50 rules by `sid` or the text of `msg` |
 | `rules-stats [--json]` | `{ruleset:{present,updated,total,enabled,disabled}, local:{total,enabled,disabled}, sources:[{name,cached,total,enabled,disabled,missing,fetched}]}`; a source is counted from its newest cache file and each rule has its state in the merged set (18.41) |
+| `torrent-lists status [--json]` \| `torrent-lists update` | `status` says whether the lists are on, when they were renewed, how many host names and tracker addresses are in the rules and whether Suricata's own DHT parser is used. `update` downloads each source, keeps the last good copy of a source that fails, builds the rules, and when they changed checks them with `suricata -T` and reloads; on an error the old file is back (exit 1). Exit 4 with `TORRENT_LISTS=off`. Only `update` is audited (task 89) |
 | `rules-history [--json]` | `{updates:[{time,result,loaded,total,enabled,added,removed,modified,parsed}]}`, the last 50 updates, newest first; `rules-update` writes one line per update (the last 100 are kept) |
 | `rules-describe <sid>...` | 1 to 20 sids: `{rules:[{sid,msg,enabled,where}], asked}`, from the merged set and `local.rules` |
 | `rules-find [--class C] [--source S] [--state enabled\|disabled\|any] [--text T]` | `{results:[{sid,msg,class,enabled}], truncated, source_known}`, up to 50 rules, disabled ones too; at least one filter; a number as the text is an exact sid |
@@ -530,7 +536,7 @@ Exit codes: `0` success, `1` error, `2` misuse, `3` the check failed or the acti
 
 `status` is only `ok`, `warn`, `crit`, `na`. `overall` takes the worst status, `na` does not count. `since` changes only when the status changes.
 
-The ids of the checks: `<id>.process` and `<id>.port` for `suricata` (there is no port, only the process), `evebox`, `ntopng`, `redis`, `panel`, and, when installed, `victoriametrics` or `prometheus`, `node_exporter` and `grafana`; `suricata.eve_fresh`, `suricata.drop_rate`, `disk.free`, `redis.eve_stream`, `migrate.pending`, `rules.age`, `watch.status`.
+The ids of the checks: `<id>.process` and `<id>.port` for `suricata` (there is no port, only the process), `evebox`, `ntopng`, `redis`, `panel`, and, when installed, `victoriametrics` or `prometheus`, `node_exporter` and `grafana`; `suricata.eve_fresh`, `suricata.drop_rate`, `disk.free`, `redis.eve_stream`, `migrate.pending`, `rules.age`, `torrent_lists.age`, `watch.status`.
 
 `/var/lib/dpistack/events.jsonl`: a line per status change of a check, the `panel` channel:
 
@@ -721,7 +727,7 @@ The sections of the config screen (the "group" column is the column of `lib/sche
 | `capture` | Capture and mode | `IFACES`, `BPF_FILTER`, `CAPTURE_*`, `NIC_OFFLOADS_OFF`, `FLOW_MEMCAP`, `STREAM_MEMCAP`, `STREAM_REASSEMBLY_MEMCAP`, `HOME_NET`, `SURICATA_MODE`, `IPS_METHOD`, `IPS_NFQ_CHAINS`, `NTOPNG_IFACES` |
 | `components` | Components and sources | `SURICATA_RUNTIME`, `EVEBOX_RUNTIME`, `NTOPNG_RUNTIME`, `SURICATA_SOURCE`, `SURICATA_VERSION`, `NDPI_ENABLE`, `NDPI_SOURCE`, `NDPI_VERSION`, `NTOPNG_VERSION`, `EVEBOX_VERSION`, `PIN_VERSIONS`, `PANEL_SOURCE` |
 | `eve` | EVE and storage | `EVE_FILE`, `EVE_TYPES`, `EVE_SYSLOG`, `EVE_REDIS`, `EVE_REDIS_MAXLEN`, `EVE_ROTATE`, `EVE_KEEP`, `EVE_MAX_SIZE_MB`, `STATS_INTERVAL_SEC`, `EVEBOX_DB`, `EVEBOX_ES_URL`, `EVEBOX_RETENTION_DAYS` |
-| `rules` | Rules | `RULES_SOURCES`, `RULES_URLS`, `RULES_GROUPS`, `RULES_UPDATE`, `RULES_UPDATE_CALENDAR`, `EXCEPTIONS_DEFAULT_DAYS` |
+| `rules` | Rules | `RULES_SOURCES`, `RULES_URLS`, `RULES_GROUPS`, `RULES_UPDATE`, `RULES_UPDATE_CALENDAR`, `EXCEPTIONS_DEFAULT_DAYS`, `TORRENT_LISTS`, `TORRENT_LISTS_CALENDAR`, `TORRENT_LISTS_URLS` |
 | `access` | Access | `ACCESS_MODE`, `BIND_ADDR`, `LAN_CIDR`, `PANEL_PORT`, `PANEL_RUNTIME`, `NTOPNG_PORT`, `EVEBOX_PORT`, `NGINX_MANAGE`, `NGINX_TLS`, `NGINX_CERT`, `NGINX_KEY`, `FIREWALL_MANAGE` |
 | `metrics` | Metrics | `METRICS_EXPORT`, `METRICS_BACKEND`, `METRICS_BACKEND_RUNTIME`, `METRICS_BACKEND_PORT`, `METRICS_RETENTION`, `NODE_EXPORTER_*`, `GRAFANA_*` |
 | `watch` | Watch and alerts | `WATCH_ENABLE`, every `WATCH_*`, `ALERT_CHANNELS`, `ALERT_TG_CHAT_ID`, `ALERT_TG_TOKEN`, `ALERT_MAIL_TO`, `ALERT_MAIL_FROM`, `ALERT_SMTP_URL`, `ALERT_WEBHOOK_*`, `ALERT_SYSLOG_*`, `DETECT_NOTIFY*` |
@@ -943,6 +949,7 @@ Root, Bash 4.4+, a distribution and an architecture from the supported ones, `sy
 
 - Sources: `RULES_SOURCES` (names from `suricata-update list-sources`), `RULES_URLS` (your own). Your local rules lie in `local.rules` and are always included.
 - The groups of `RULES_GROUPS` are turned on by lines `group:<name>.rules` in `enable.conf`. Single rules are turned off in `disable.conf`.
+- The torrent lists (task 89, 18.105) have their own `dpistack-torrent.timer`, so a failing source of Emerging Threats does not stop them and the other way round.
 - The update: `dpistack-rules.timer` with `OnCalendar=$RULES_UPDATE_CALENDAR` and `Persistent=true`. The order: a snapshot of the current set -> `suricata-update` -> `suricata -T` -> `reload suricata`. An error at any step restores the snapshot and leaves `rules.age` growing (the watchdog will see it).
 - `RULES_UPDATE=off` creates no timer, the update is manual only.
 
@@ -960,6 +967,7 @@ Root, Bash 4.4+, a distribution and an architecture from the supported ones, `sy
 | `suricata.drop_rate` | by the last two `stats` | below `WARN` / from `WARN` / from `CRIT` |
 | `disk.free` | the minimum of free space over the partitions of the Suricata logs, of the EveBox data (with `sqlite`) and of the metrics backend; `detail` names the worst path | above `WARN` / below `WARN` / below `CRIT` |
 | `rules.age` | the age of `suricata.rules` | younger than `WARN_DAYS` / from `WARN_DAYS` / from `CRIT_DAYS` |
+| `torrent_lists.age` | the age of the last good renewal of the torrent lists (the file `/var/lib/dpistack/torrent/updated`; before the first one, the age of `dpistack-torrent.timer`) | with `daily`: under 3 days / 3 days / 10 days; `weekly`: 21 / 70; `monthly`: 90 / 300. `na` with `TORRENT_LISTS=off`, without Suricata or without a timer |
 
 The details of the checks:
 
@@ -1404,6 +1412,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 86 | Multi-user panel: the gaps of task 34 | **planned** (18.102) | | 18.102 |
 | 87 | GeoIP | **planned** (18.103) | | 18.103 |
 | 88 | Capture of a whole network: capture modes | **planned** (18.104) | | 18.104 |
+| 89 | Torrent lists that renew themselves and better detection of BitTorrent | **done** (v0.82.0) (18.105) | v0.82.0 | 18.105 |
 
 **Rules for the tasks not yet done.** Decided on the request of 2026-10-31 (`todo.md`), "choose yourself". General rules for all of them: (1) Nothing is shown that the program cannot really do: the IPS page does not say "dry run" unless a drop is really tested (task 42 calls what it does a "rule test"). (2) Every change of the system goes through a verb of section 4.5; the panel never writes outside `/var/lib/dpistack`. (3) Every action that changes something is written to the audit log (task 35) with the user, the time, the address and the result. (4) The permission of the user is checked in the panel for every route (task 34), the verbs trust the panel. (5) There are no resource budgets for the panel. (6) New screens follow the design of 9.1 and work in both themes.
 
@@ -3435,3 +3444,29 @@ Not in this task: a high contrast theme, colours from the wallpaper (dynamic col
 | D312 | **Tunnels are kernel devices, not a userspace decapsulator.** `iproute2` and the kernel are ready-made, and Suricata also decodes GRE, ERSPAN and VXLAN inside a capture |
 
 Not in tasks 84 to 88: a third interface language, an external identity provider, a flow collector.
+
+### 18.105 Task 89: torrent lists that renew themselves, better detection of BitTorrent (done, v0.82.0)
+
+**The gap.** Suricata found BitTorrent only through the Emerging Threats P2P group, renewed weekly, and through the nDPI self-test. Nothing in the project downloaded the DHT starting servers or the public trackers, and no rule used what a BitTorrent client does on the wire.
+
+**What was built.**
+
+1. Three keys, all in the group `rules`: `TORRENT_LISTS` (basic, `on`), `TORRENT_LISTS_CALENDAR` (`daily`, `weekly`, `monthly`), `TORRENT_LISTS_URLS` (own lists). A person who does nothing gets the lists and a daily renewal.
+2. `lib/torrent.sh`, one generated file `/var/lib/suricata/rules/dpistack-torrent.rules` (sids 9200000 to 9299999), listed in `suricata.yaml` while `TORRENT_LISTS=on`, in both runtimes. Until the first download it holds the rules that need no list.
+3. Rules that need no list: the peer handshake (`|13|BitTorrent protocol`), the UDP tracker request (the magic number `0x41727101980` with the action `connect`), an HTTP `announce` and `scrape` with `info_hash`, the nDPI verdict `BitTorrent` for TCP and UDP (only with the nDPI plugin set up), and, where Suricata has the keyword `bittorrent_dht.request_type`, the DHT requests `ping`, `find_node`, `get_peers` and `announce_peer`. Every rule alerts once an hour for each source address.
+4. Rules from the lists: a DNS rule for every DHT starting server and tracker name, TLS (`tls.sni`) and HTTP (`http.host`) rules for tracker names, and one rule for each tracker address on the ports the list names for it.
+5. `dpistack torrent-lists status|update`, the timer `dpistack-torrent.timer` (`RandomizedDelaySec=1h`, `Persistent=true`), and the check `torrent_lists.age` (4.6) with an Overview warning that links to Settings.
+
+**Decisions.**
+
+| No. | Decision |
+|---|---|
+| D321 | **No full list of DHT peers.** A DHT has millions of nodes that change every minute, so no list can be downloaded and kept. What can be kept is the few names every client resolves when it starts (in the code) and the public trackers (downloaded). Peers are found by the protocol rules instead |
+| D322 | **A list that fails keeps its last good copy** in `/var/lib/dpistack/torrent/src-<hash>.txt`. A day without GitHub does not empty the rules. A reply that holds no tracker at all is not a list. Only when no source has ever worked does the update fail, and then the age mark does not move, so the watchdog tells |
+| D323 | **Rules are written only from checked parts.** A host name must match a strict pattern, an address must be public, a port 1 to 65535; anything else is skipped. At most 400 names and 400 addresses are used, so a hostile list cannot flood Suricata |
+| D324 | **One order of change, as for the rules (section 7):** the new file is written, `suricata -T` checks the whole configuration, Suricata is reloaded; on any error the old file is put back. An unchanged file is not reloaded |
+| D325 | **Rules that depend on the Suricata version are made only when it has them.** `requires: keyword ndpi-protocol` is read by Suricata 8; Suricata 7.0.3 refused it in a test, so the nDPI rules are made only when the nDPI plugin is set up. The DHT keyword rules are made only when `suricata --list-keywords` names the keyword, and never for a Suricata in a container. `http.host` does not accept `nocase` (a test with Suricata 7.0.3 found it) |
+| D326 | **The torrent rules are classtype `policy-violation` and alert, never drop.** A person who wants to block uses the existing IPS lists; the project does not decide that torrents are forbidden |
+| D327 | **Left out on purpose:** learning peers from live DHT traffic with `xbits` (an alert on every packet of a marked host is noise without a second signal), a count of torrent alerts per device on History, and a rule on the flow shape (many small UDP packets to many addresses). Each needs its own task with its own false-positive tests |
+
+**Checked.** The generated file (297 rules from the real ngosang lists) is accepted by `suricata -T` of Suricata 7.0.3. The behaviour (parsing, the rules, the update, the rollback, the timer, the watchdog) is covered by `tests/torrent_lists.bats` and `tests/watch.bats`. Not checked here: the DHT keyword rules and the nDPI rules on a Suricata 8 with the plugin, which this environment does not have (open item).

@@ -322,6 +322,40 @@ check_rules_age() {
 	fi
 }
 
+# torrent_lists.age (task 89): the age of the torrent lists, by the mark the
+# update leaves. The limits follow TORRENT_LISTS_CALENDAR: about three runs
+# missed is a warning and about ten a critical state.
+check_torrent_lists_age() {
+	if [[ "${CONF[TORRENT_LISTS]:-on}" == "off" || "${COMP_STATE[suricata]:-absent}" == "absent" ]]; then
+		record torrent_lists.age na "" "torrent lists are off or Suricata is not installed"
+		return
+	fi
+	local mark age_sec age_days warn_days crit_days
+	case "${CONF[TORRENT_LISTS_CALENDAR]:-daily}" in
+	weekly) warn_days=21 crit_days=70 ;;
+	monthly) warn_days=90 crit_days=300 ;;
+	*) warn_days=3 crit_days=10 ;;
+	esac
+	# The mark of the last good update; before the first one, the day the timer
+	# was set up, so a host that never manages to download is told after the
+	# same days. No mark and no timer: the lists were never set up here.
+	mark="$(path_torrent_dir)/updated"
+	[[ -f "$mark" ]] || mark="$(path_torrent_timer_unit)"
+	if [[ ! -f "$mark" ]]; then
+		record torrent_lists.age na "" "the torrent lists are not set up"
+		return
+	fi
+	age_sec=$(($(now) - $(stat -c %Y "$mark")))
+	age_days=$(awk -v s="$age_sec" 'BEGIN{printf "%.2f", s / 86400}')
+	if ge "$age_sec" "$((crit_days * 86400))"; then
+		record torrent_lists.age crit "$age_days" "torrent lists are $age_days days old"
+	elif ge "$age_sec" "$((warn_days * 86400))"; then
+		record torrent_lists.age warn "$age_days" "torrent lists are $age_days days old"
+	else
+		record torrent_lists.age ok "$age_days" ""
+	fi
+}
+
 rank() {
 	case "$1" in
 	ok) echo 0 ;;
@@ -1051,6 +1085,7 @@ main() {
 	check_redis_stream
 	check_migrate_pending
 	check_rules_age
+	check_torrent_lists_age
 	check_tls_renew
 	prune_exceptions
 

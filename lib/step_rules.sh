@@ -168,6 +168,14 @@ step_rules_check() {
 		[[ -f "$(path_rules_timer_unit)" ]] && return 1
 	fi
 
+	if torrent_enabled; then
+		[[ -f "$(path_torrent_timer_unit)" ]] || return 1
+		grep -q "^OnCalendar=${CONF[TORRENT_LISTS_CALENDAR]:-daily}\$" "$(path_torrent_timer_unit)" 2>/dev/null || return 1
+		[[ -f "$(path_torrent_dir)/updated" ]] || return 1
+	else
+		[[ -f "$(path_torrent_timer_unit)" ]] && return 1
+	fi
+
 	# A ruleset built for another Suricata version can hold rules the new
 	# one rejects ("Loading signatures failed"), so a changed version means
 	# the ruleset is rebuilt.
@@ -231,6 +239,28 @@ step_rules_apply() {
 		rules_remove_timer_unit
 	fi
 
+	step_rules_apply_torrent || return 1
+
+	return 0
+}
+
+# The torrent lists (task 89). A list that cannot be downloaded now is not a
+# failed install: the rules that need no list are in place and the timer tries
+# again, so this step only warns.
+step_rules_apply_torrent() {
+	if ! torrent_enabled; then
+		torrent_remove_timer_unit
+		return 0
+	fi
+	if [[ "${DRY_RUN:-0}" == "1" ]]; then
+		printf '+ dpistack torrent-lists update\n'
+	else
+		torrent_update ||
+			echo "warning: the torrent lists could not be downloaded now, the timer tries again" >&2
+	fi
+	torrent_write_timer_unit
+	run systemctl daemon-reload || return 1
+	run systemctl enable --now dpistack-torrent.timer || return 1
 	return 0
 }
 
@@ -241,5 +271,10 @@ step_rules_plan() {
 		echo "rules: timer $RULES_TIMER, OnCalendar=${CONF[RULES_UPDATE_CALENDAR]:-weekly}"
 	else
 		echo "rules: RULES_UPDATE=off, the timer is not created/is removed"
+	fi
+	if torrent_enabled; then
+		echo "rules: torrent lists, timer dpistack-torrent.timer, OnCalendar=${CONF[TORRENT_LISTS_CALENDAR]:-daily}"
+	else
+		echo "rules: TORRENT_LISTS=off, no torrent lists and no timer"
 	fi
 }

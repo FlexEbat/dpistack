@@ -55,6 +55,7 @@ SCHEMA_PATTERN[EVE_TYPES]='^[a-z0-9_]+(,[a-z0-9_]+)*$'
 SCHEMA_PATTERN[EVE_REDIS]='^[A-Za-z0-9_/][A-Za-z0-9._:/@-]*$'
 SCHEMA_PATTERN[RULES_SOURCES]="^[A-Za-z0-9_][A-Za-z0-9._/-]*( [A-Za-z0-9_][A-Za-z0-9._/-]*)*\$"
 SCHEMA_PATTERN[RULES_URLS]="^https?://${_url}( https?://${_url})*\$"
+SCHEMA_PATTERN[TORRENT_LISTS_URLS]="^https?://${_url}( https?://${_url})*\$"
 SCHEMA_PATTERN[RULES_GROUPS]="^${_word}(,${_word})*\$"
 SCHEMA_PATTERN[RULES_UPDATE_CALENDAR]='^[A-Za-z0-9*:/,. -]+$'
 SCHEMA_PATTERN[EVEBOX_ES_URL]="^https?://${_url}\$"
@@ -153,6 +154,9 @@ schema_init() {
 	_schema_add 'RULES_UPDATE|enum|on|on,off|advanced|rules|rules|light|no'
 	_schema_add 'RULES_UPDATE_CALENDAR|free|weekly||advanced|rules|rules|light|no'
 	_schema_add 'EXCEPTIONS_DEFAULT_DAYS|int|30|0..3650|advanced|rules|rules|light|no'
+	_schema_add 'TORRENT_LISTS|enum|on|on,off|basic|rules|suricata rules|light|no'
+	_schema_add 'TORRENT_LISTS_CALENDAR|enum|daily|daily,weekly,monthly|advanced|rules|rules|light|no'
+	_schema_add 'TORRENT_LISTS_URLS|free|||advanced|rules|rules|light|no'
 
 	_schema_add 'EVEBOX_DB|enum|sqlite|sqlite,elasticsearch|advanced|eve|evebox|heavy|no'
 	_schema_add 'EVEBOX_ES_URL|free|||advanced|eve|evebox access|light|no'
@@ -300,6 +304,7 @@ schema_depends_init() {
 	_schema_depend 'WATCH_ENABLE=yes SURICATA_ENABLE=yes HISTORY_ENABLE=yes' HISTORY_DAYS DEVICE_NEW_NOTIFY
 	_schema_depend 'WATCH_ENABLE=yes SURICATA_ENABLE=yes DETECT_NOTIFY=yes' 'DETECT_NOTIFY_*'
 	_schema_depend 'WATCH_ENABLE=yes' 'WATCH_*' 'ALERT_*'
+	_schema_depend 'TORRENT_LISTS=on' TORRENT_LISTS_CALENDAR TORRENT_LISTS_URLS
 	_schema_depend '' BACKUP_SCHEDULE
 	_schema_depend 'BACKUP_SCHEDULE!=off' BACKUP_KEEP BACKUP_DIR BACKUP_AGE_RECIPIENT
 }
@@ -620,6 +625,7 @@ schema_effective() {
 	EVE_REDIS_MAXLEN) echo "100000 events; the stream is trimmed to about this length" ;;
 	EVE_MAX_SIZE_MB) echo "100 MB, used only when EVE_ROTATE=size" ;;
 	RULES_URLS) echo "none: only the rule sources ${sources:-et/open} are used" ;;
+	TORRENT_LISTS_URLS) echo "the standard lists: DHT starting servers and the public tracker list of ngosang" ;;
 	esac
 }
 
@@ -644,6 +650,7 @@ SCHEMA_SINCE_TABLE="
 0.62.0: CADDY_DOMAIN
 0.64.0: PANEL_2FA_REQUIRED
 0.68.0: PANEL_2FA_GRACE_DAYS
+0.82.0: TORRENT_LISTS TORRENT_LISTS_CALENDAR TORRENT_LISTS_URLS
 "
 
 # schema_since <key> - the release that brought the key, or nothing.
@@ -676,5 +683,6 @@ schema_empty_meaning() {
 	EVE_REDIS) echo "no Redis output: events go to eve.json only (yes = Redis of this host, key suricata)" ;;
 	EVE_MAX_SIZE_MB) echo "100 MB; it is used only when EVE_ROTATE=size" ;;
 	RULES_URLS) echo "only the sources of RULES_SOURCES are used" ;;
+	TORRENT_LISTS_URLS) echo "the standard lists are used: DHT starting servers and a public list of trackers" ;;
 	esac
 }

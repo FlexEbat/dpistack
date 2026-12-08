@@ -56,6 +56,8 @@ dpistack config-revert suricata.yaml                          # вернуть �
 
 ```
 dpistack rules-update                         # suricata-update с откатом, если suricata -T отклонил набор
+dpistack torrent-lists status                 # включены ли торрент-списки, когда обновлены, сколько записей
+dpistack torrent-lists update                 # обновить сейчас (по таймеру это и так делается каждый день)
 dpistack rules-sources list [--enabled]       # enable|disable|add-url|remove <имя>
 dpistack rules-group enable|disable|drop|alert <группа>
 dpistack rules-sid enable|disable|drop|alert <sid>

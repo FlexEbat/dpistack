@@ -56,6 +56,8 @@ Names: `suricata.yaml`, `evebox.yaml`, `ntopng.conf`, `dpistack.conf`, `local.ru
 
 ```
 dpistack rules-update                         # suricata-update with a rollback if suricata -T rejects the set
+dpistack torrent-lists status                 # are the torrent lists on, when they were renewed, how many entries
+dpistack torrent-lists update                 # renew them now (a timer does it every day by itself)
 dpistack rules-sources list [--enabled]       # enable|disable|add-url|remove <name>
 dpistack rules-group enable|disable|drop|alert <group>
 dpistack rules-sid enable|disable|drop|alert <sid>
