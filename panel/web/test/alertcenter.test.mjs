@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { actionsFor, query, summaryLine, stateDetail, seenText, decisions, bodyFor, stateWord, severityLevel, stateLevel, sourceWord, actionWord } from "../modules/alertcenter-model.js";
+import { actionsFor, assignActions, query, summaryLine, stateDetail, seenText, decisions, bodyFor, stateWord, severityLevel, stateLevel, sourceWord, actionWord } from "../modules/alertcenter-model.js";
 import { start } from "../modules/alertcenter.js";
 
 const here = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
@@ -211,4 +211,22 @@ test("the page has the Alert Center on the Alerts screen and the wiring", () => 
   assert.match(app, /me\.perms\.includes\("events\.ack"\)/);
   // the old feed keeps its own ids
   for (const id of ["alerts-error", "al-check", "al-limit", "al-refresh", "al-list"]) assert.match(html, new RegExp(`id="${id}"`), id);
+});
+
+test("assignActions: take it, give it up, or take it over, and the POST asks for me", () => {
+  const names = (a, me) => assignActions(a, me).map((x) => x.action + ":" + x.label);
+  assert.deepEqual(names({ state: "new", assignee: null }, "an"), ["assign:Assign to me"]);
+  assert.deepEqual(names({ state: "new", assignee: "an" }, "an"), ["unassign:Unassign"]);
+  assert.deepEqual(names({ state: "new", assignee: "vi" }, "an"), ["assign:Take over", "unassign:Unassign"]);
+  assert.deepEqual(assignActions(null, "an"), []);
+  assert.deepEqual(bodyFor("assign", "sid:5", "", "").body, { action: "assign", key: "sid:5", to: "me" });
+  assert.deepEqual(bodyFor("unassign", "sid:5", "", "x y").body, { action: "unassign", key: "sid:5", note: "x y" });
+  assert.equal(actionWord("assign"), "assigned");
+  assert.equal(actionWord("unassign"), "unassigned");
+});
+
+test("query: the assignee filter is sent, an empty one is left out", () => {
+  assert.equal(query({ assignee: "mine" }), "?assignee=mine");
+  assert.equal(query({ state: "new", assignee: "none" }), "?state=new&assignee=none");
+  assert.equal(query({ assignee: "" }), "");
 });

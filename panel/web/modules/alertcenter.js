@@ -5,7 +5,7 @@
 // signs the user out.
 
 import { dateLocale } from "./i18n.js";
-import { stateWord, severityWord, severityLevel, stateLevel, actionsFor, query, summaryLine, stateDetail, sourceWord, seenText, decisions, actionWord, bodyFor, SNOOZE_CHOICES } from "./alertcenter-model.js";
+import { stateWord, severityWord, severityLevel, stateLevel, actionsFor, assignActions, query, summaryLine, stateDetail, sourceWord, seenText, decisions, actionWord, bodyFor, SNOOZE_CHOICES } from "./alertcenter-model.js";
 
 const POLL_MS = 10000;
 
@@ -26,7 +26,7 @@ function cell(...nodes) {
   return td;
 }
 
-export function start(api, areas, onError, canAck) {
+export function start(api, areas, onError, canAck, me) {
   let running = true;
   let timer = null;
   let busy = false;
@@ -38,7 +38,7 @@ export function start(api, areas, onError, canAck) {
   }
 
   function filters() {
-    return { state: areas.state.value, source: areas.source.value, severity: areas.severity.value };
+    return { state: areas.state.value, source: areas.source.value, severity: areas.severity.value, assignee: areas.assignee ? areas.assignee.value : "" };
   }
 
   function row(alert) {
@@ -50,10 +50,15 @@ export function start(api, areas, onError, canAck) {
     if (detail) state.append(el("div", "muted", detail));
     const what = el("div");
     what.append(el("div", "", alert.title), el("div", "muted", `${sourceWord(alert)} ${alert.key}${alert.detail ? ": " + alert.detail : ""}`));
+    if (alert.assignee) {
+      const who = el("div", "muted");
+      who.append(el("span", "", "Assigned to"), " ", el("strong", "", alert.assignee)); // the name is a node of its own
+      what.append(who);
+    }
     tr.append(cell(badge(severityLevel(alert.severity), severityWord(alert.severity))), cell(what), cell(el("span", "", seenText(alert))), cell(state));
     const td = el("td");
     if (canAck) {
-      for (const a of actionsFor(alert)) {
+      for (const a of [...actionsFor(alert), ...assignActions(alert, me)]) {
         if (a.action === "snooze") {
           const sel = el("select");
           sel.setAttribute("aria-label", "Snooze for");
@@ -106,6 +111,7 @@ export function start(api, areas, onError, canAck) {
     for (const r of rows) {
       const tr = el("tr");
       const what = el("td", "", actionWord(r.action));
+      if (r.to) what.append(" → " + r.to);
       if (r.note) what.append(": " + r.note); // the note is the person's own text, a node of its own
       tr.append(el("td", "", new Date(r.ts).toLocaleString(dateLocale())), el("td", "", r.by || ""), what, el("td", "", `${r.key} ${r.title || ""}`));
       t.append(tr);
@@ -157,14 +163,14 @@ export function start(api, areas, onError, canAck) {
   }
 
   const onChange = () => once();
-  for (const k of ["state", "source", "severity"]) areas[k].addEventListener("change", onChange);
+  for (const k of ["state", "source", "severity", "assignee"]) if (areas[k]) areas[k].addEventListener("change", onChange);
   areas.refresh.addEventListener("click", onChange);
   once();
   timer = setInterval(once, POLL_MS);
   return () => {
     running = false;
     if (timer !== null) clearInterval(timer);
-    for (const k of ["state", "source", "severity"]) areas[k].removeEventListener("change", onChange);
+    for (const k of ["state", "source", "severity", "assignee"]) if (areas[k]) areas[k].removeEventListener("change", onChange);
     areas.refresh.removeEventListener("click", onChange);
   };
 }

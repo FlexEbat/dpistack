@@ -294,9 +294,10 @@ const SCREENS = {
   alerts: () => {
     const center = startAlertCenter(
       api,
-      { error: $("ac-error"), summary: $("ac-summary"), state: $("ac-state"), source: $("ac-source"), severity: $("ac-severity"), note: $("ac-note"), refresh: $("ac-refresh"), list: $("ac-list"), history: $("ac-history") },
+      { error: $("ac-error"), summary: $("ac-summary"), state: $("ac-state"), source: $("ac-source"), severity: $("ac-severity"), assignee: $("ac-assignee"), note: $("ac-note"), refresh: $("ac-refresh"), list: $("ac-list"), history: $("ac-history") },
       showLogin,
       me.perms.includes("events.ack"),
+      me.name,
     );
     const feed = startAlerts(
       api,

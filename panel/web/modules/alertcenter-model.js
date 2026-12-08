@@ -34,10 +34,19 @@ export function actionsFor(alert) {
   }
 }
 
+// assignActions lists how an alert can change hands. "me" is the user who
+// clicks: the server knows who that is, so a screen needs not know its name.
+export function assignActions(alert, me) {
+  if (!alert) return [];
+  if (!alert.assignee) return [{ action: "assign", label: "Assign to me" }];
+  if (alert.assignee === me) return [{ action: "unassign", label: "Unassign" }];
+  return [{ action: "assign", label: "Take over" }, { action: "unassign", label: "Unassign" }];
+}
+
 // query is the query string of the filters; an empty choice is left out.
 export function query(filters) {
   const q = new URLSearchParams();
-  for (const k of ["state", "source", "severity"]) if (filters && filters[k]) q.set(k, filters[k]);
+  for (const k of ["state", "source", "severity", "assignee"]) if (filters && filters[k]) q.set(k, filters[k]);
   const s = q.toString();
   return s ? "?" + s : "";
 }
@@ -74,7 +83,7 @@ export function decisions(history) {
   return ((history && history.history) || []).filter((h) => h.kind === "action");
 }
 
-const ACTION_WORD = { ack: "acknowledged", snooze: "snoozed", resolve: "resolved", reopen: "reopened" };
+const ACTION_WORD = { ack: "acknowledged", snooze: "snoozed", resolve: "resolved", reopen: "reopened", assign: "assigned", unassign: "unassigned" };
 export const actionWord = (a) => ACTION_WORD[a] || a;
 
 // bodyFor builds the POST body; the note is checked here and by the server.
@@ -82,6 +91,7 @@ export function bodyFor(action, key, dur, note) {
   if (!NOTE_RE.test(note || "")) return { error: "The note is at most 80 characters: letters, digits and . _ : / @ + , = -" };
   const body = { action, key };
   if (action === "snooze") body.for = dur;
+  if (action === "assign") body.to = "me";
   if (note) body.note = note;
   return { body };
 }

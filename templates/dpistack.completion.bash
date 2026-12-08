@@ -24,7 +24,7 @@ _dpistack() {
 		backup) ((COMP_CWORD == 2)) && words="create list verify restore" ;;
 		users) ((COMP_CWORD == 2)) && words="list add passwd role disable enable remove" ;;
 		tokens) ((COMP_CWORD == 2)) && words="create list revoke" ;;
-		alerts) ((COMP_CWORD == 2)) && words="list history ack resolve reopen snooze" ;;
+		alerts) ((COMP_CWORD == 2)) && words="list history ack resolve reopen snooze assign unassign" ;;
 		exceptions) ((COMP_CWORD == 2)) && words="list add remove prune" ;;
 		iface) ((COMP_CWORD == 2)) && words="list add remove" ;;
 		test) ((COMP_CWORD == 2)) && words="bittorrent https all" ;;

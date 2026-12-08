@@ -12,6 +12,7 @@ function option(value) {
 }
 
 export function start(api, els, onError) {
+  let loadedVersion = ""; // the version of that text, sent back as If-Match so a save over a newer file is refused
   let loaded = ""; // the text as the server gave it, to tell an edit from none
   let busy = false;
   let diffView = null;
@@ -79,6 +80,7 @@ export function start(api, els, onError) {
     try {
       const res = await api(path());
       loaded = res.content;
+      loadedVersion = res.version || "";
       const info = fileInfo(els.name.value);
       ed.setMode(info.mode);
       ed.value = res.content;
@@ -105,15 +107,25 @@ export function start(api, els, onError) {
       return true;
     } catch (err) {
       if (err.status === 401) onError(err);
-      else report(false, err.message, err.body?.output);
+      else {
+        report(false, err.message, err.body?.output);
+        if (err.status === 409 && err.body?.current_version && confirm("The file changed since you opened it. Load the new version? Your edits will be lost; press Cancel to keep editing and copy them first.")) {
+          await load(true);
+        }
+      }
       return false;
     } finally {
       setBusy(false);
     }
   }
 
-  const send = (query) => () =>
-    api(path() + query, { method: "PUT", headers: { "Content-Type": "text/plain" }, body: ed.value });
+  const send = (query) => async () => {
+    const headers = { "Content-Type": "text/plain" };
+    if (loadedVersion) headers["If-Match"] = `"${loadedVersion}"`;
+    const res = await api(path() + query, { method: "PUT", headers, body: ed.value });
+    loadedVersion = res.version || "";
+    return res;
+  };
 
   els.check.onclick = () =>
     run(

@@ -32,7 +32,9 @@ test("the module calls only the Rules v2 and config routes, saves like the Confi
   const src = read("modules/rules2.js");
   const paths = [...src.matchAll(/api\(\s*[`"]([^`"?$]+)/g)].map((m) => m[1]);
   assert.deepEqual([...new Set(paths)].sort(), ["/api/config/local.rules", "/api/config/local.rules/history", "/api/config/local.rules/history/", "/api/rules/facets", "/api/rules/find", "/api/rules/history", "/api/rules/local/check", "/api/rules/stats"].sort());
-  assert.match(src, /api\(`\/api\/config\/local\.rules\?apply=\$\{apply \? 1 : 0\}`, \{ method: "PUT", headers: \{ "Content-Type": "text\/plain" \}/);
+  assert.match(src, /api\(`\/api\/config\/local\.rules\?apply=\$\{apply \? 1 : 0\}`, \{ method: "PUT", headers, body/);
+  assert.match(src, /"Content-Type": "text\/plain"/);
+  assert.match(src, /headers\["If-Match"\] = `"\$\{savedVersion\}"`/); // a save over a newer file is refused
   assert.ok(!/innerHTML|insertAdjacentHTML|localStorage|sessionStorage/.test(src));
   assert.match(src, /confirm\("Save local\.rules and apply\?/);
 });

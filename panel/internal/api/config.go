@@ -1,9 +1,12 @@
 package api
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/FlexEbat/dpistack/panel/internal/ctl"
@@ -60,7 +63,24 @@ func (s *server) configGet(w http.ResponseWriter, r *http.Request) {
 		configError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"name": name, "content": text})
+	v := configVersion(text)
+	w.Header().Set("ETag", `"`+v+`"`)
+	writeJSON(w, http.StatusOK, map[string]any{"name": name, "content": text, "version": v})
+}
+
+// configVersion names a text: a screen that opened a file keeps it and sends
+// it back as If-Match, so a save over a file that changed since is refused.
+func configVersion(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:8])
+}
+
+// ifMatch returns the version a save was made against, from If-Match. A
+// weak mark and the quotes are ignored; "" means the caller did not say.
+func ifMatch(r *http.Request) string {
+	v := strings.TrimSpace(r.Header.Get("If-Match"))
+	v = strings.TrimPrefix(v, "W/")
+	return strings.Trim(v, `"`)
 }
 
 // configPut handles PUT /api/config/{name}?apply=0|1: save, and with apply=1
@@ -106,12 +126,41 @@ func (s *server) configWrite(w http.ResponseWriter, r *http.Request, name, mode 
 	}
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(writeAllowance))
 
+	// A check saves nothing. A save is serialised, so that the comparison
+	// with If-Match and the write are one step as far as the panel's own
+	// users go (a change made by hand on the host is not covered).
+	if mode != "--check" {
+		s.configMu.Lock()
+		defer s.configMu.Unlock()
+		if want := ifMatch(r); want != "" {
+			cur, err := s.cfg.Ctl.ConfigRead(r.Context(), name)
+			if err != nil {
+				configError(w, err)
+				return
+			}
+			if have := configVersion(cur); have != want {
+				auditDetail(r, "config "+name+" not saved: it changed since it was opened")
+				writeJSON(w, http.StatusConflict, map[string]any{
+					"error":           "the file changed since you opened it: reload it, then make your change again",
+					"current_version": have,
+				})
+				return
+			}
+		}
+	}
+
 	out, err := s.cfg.Ctl.ConfigWrite(r.Context(), name, mode, body)
 	if err != nil {
 		configError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "output": out})
+	res := map[string]any{"ok": true, "output": out}
+	if mode != "--check" {
+		if now, err := s.cfg.Ctl.ConfigRead(r.Context(), name); err == nil {
+			res["version"] = configVersion(now)
+		}
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 // configRevert handles POST /api/config/{name}/revert.
