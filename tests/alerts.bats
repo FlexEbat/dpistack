@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# The Alert Center: `alerts list|history|ack|snooze|resolve|reopen`.
+# The Alert Center: `alerts list|history|ack|snooze|resolve|reopen|assign|unassign`.
 # Time is fixed with DPISTACK_NOW_CMD, so snoozes and expiry are exact.
 
 setup() {
@@ -306,4 +306,66 @@ J
 	run list
 	[ "$status" -eq 0 ]
 	[ "$(jq -r '.alerts | length' <<<"$output")" = 1 ]
+}
+
+@test "alerts assign: an alert is assigned to a user without a decision, listed, and filtered by --assignee" {
+	health "disk.free:crit:2025-12-31T22:00:00Z" "rules.age:warn:2025-12-31T21:00:00Z"
+	run "$CTL" alerts assign watch:disk.free --to an --note "look at it" --by admin
+	[ "$status" -eq 0 ]
+	run list
+	[ "$(jq -r '.alerts[] | select(.key=="watch:disk.free") | [.state, .assignee, .assigned_by] | join("|")' <<<"$output")" = "new|an|admin" ]
+	[ "$(jq -r '.alerts[] | select(.key=="watch:rules.age") | .assignee' <<<"$output")" = null ]
+	run list --assignee an
+	[ "$(jq -r '[.alerts[].key] | join(",")' <<<"$output")" = "watch:disk.free" ]
+	run list --assignee none
+	[ "$(jq -r '[.alerts[].key] | join(",")' <<<"$output")" = "watch:rules.age" ]
+	run list --assignee vi
+	[ "$(jq -r '.alerts | length' <<<"$output")" = 0 ]
+	jq -e '.assign["watch:disk.free"].to == "an" and .assign["watch:disk.free"].note == "look at it"' "$STATE"
+}
+
+@test "alerts assign: a decision keeps the assignee, reassigning replaces it, unassign clears it" {
+	health "disk.free:crit:2025-12-31T22:00:00Z"
+	"$CTL" alerts assign watch:disk.free --to an --by admin
+	"$CTL" alerts ack watch:disk.free --by an
+	run list
+	[ "$(jq -r '.alerts[0] | [.state, .assignee] | join("|")' <<<"$output")" = "acknowledged|an" ]
+	"$CTL" alerts assign watch:disk.free --to vi --by admin
+	run list
+	[ "$(jq -r '.alerts[0].assignee' <<<"$output")" = vi ]
+	"$CTL" alerts unassign watch:disk.free --by admin
+	run list
+	[ "$(jq -r '.alerts[0] | [.state, .assignee] | join("|")' <<<"$output")" = "acknowledged|" ]
+	run "$CTL" alerts history --json
+	[ "$(jq -r '[.history[] | select(.kind=="action") | .action] | join(",")' <<<"$output")" = "unassign,assign,ack,assign" ]
+	[ "$(jq -r '[.history[] | select(.action=="assign")][0].to' <<<"$output")" = vi ]
+}
+
+@test "alerts assign: an assigned alert that is no longer wrong is not listed; an unknown alert and bad arguments are refused" {
+	health "disk.free:crit:2025-12-31T22:00:00Z"
+	"$CTL" alerts assign watch:disk.free --to an --by admin
+	health "disk.free:ok:2025-12-31T22:00:00Z"
+	run list
+	[ "$(jq -r '.alerts | length' <<<"$output")" = 0 ]
+	health "disk.free:crit:2025-12-31T22:00:00Z"
+	run "$CTL" alerts assign sid:999 --to an
+	[ "$status" -ne 0 ]
+	[[ "$output" == *"no such alert"* ]]
+	run "$CTL" alerts assign watch:disk.free
+	[ "$status" -eq 2 ]
+	run "$CTL" alerts assign watch:disk.free --to "bad name"
+	[ "$status" -eq 5 ]
+	run "$CTL" alerts ack watch:disk.free --to an
+	[ "$status" -eq 5 ]
+	run "$CTL" alerts list --assignee "bad name"
+	[ "$status" -eq 5 ]
+}
+
+@test "alerts assign: an old assignment of an alert that is gone is dropped on the next change" {
+	health "disk.free:crit:2025-12-31T22:00:00Z" "rules.age:warn:2025-12-31T21:00:00Z"
+	"$CTL" alerts assign watch:disk.free --to an --by admin
+	health "rules.age:warn:2025-12-31T21:00:00Z"
+	set_now $((1767225600 + 31 * 86400))
+	"$CTL" alerts ack watch:rules.age --by admin
+	jq -e '(.assign | has("watch:disk.free")) | not' "$STATE"
 }

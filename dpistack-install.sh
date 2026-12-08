@@ -2150,7 +2150,11 @@ put lib/alerts.sh 644 <<'DPISTACK_BUNDLE_END'
 # is stored, in /var/lib/dpistack/alerts-state.json, is what people decided:
 #
 #   {"version":1,"alerts":{"watch:disk.free":{"state":"acknowledged","at":"...",
-#    "by":"admin","note":"...","until":null,"title":"...",...}},"history":[...]}
+#    "by":"admin","note":"...","until":null,"title":"...",...}},
+#    "assign":{"sid:2024897":{"to":"an","by":"admin","at":"..."}},"history":[...]}
+#
+# An assignment is kept apart from the decision: who looks after an alert is
+# not what was decided about it, and it can be set before anything is decided.
 #
 # The file has one writer, `dpistack alerts` as root (the panel calls the
 # verb), under a lock and replaced atomically. Sourced by install.sh; it
@@ -2242,7 +2246,8 @@ alerts_merge() {
 		+ ($dec | to_entries | map(select(.key as $k | ($conds | map(.key) | index($k)) == null)
 			| .value + {key: .key, state: "resolved", decided_at: .value.at, until: null, cleared: true}
 			| {key, source, severity, title, detail, first_seen, last_seen, count, state, by, note, decided_at, until, cleared}))
-		| sort_by(.last_seen) | reverse | sort_by([(.state | rank), (.severity | sev)])'
+		| sort_by(.last_seen) | reverse | sort_by([(.state | rank), (.severity | sev)])
+		| map(. + {assignee: (($st.assign // {})[.key].to // null), assigned_by: (($st.assign // {})[.key].by // null), assigned_at: (($st.assign // {})[.key].at // null)})'
 }
 
 alerts_counts() {
@@ -2253,16 +2258,16 @@ alerts_counts() {
 		new_crit: (map(select(.state == "new" and .severity == "crit")) | length)}' <<<"$1"
 }
 
-# alerts_list [--state S] [--source S] [--severity S] [--json]
+# alerts_list [--state S] [--source S] [--severity S] [--assignee NAME|none] [--json]
 alerts_list() {
-	local json=0 fs="" fsrc="" fsev=""
+	local json=0 fs="" fsrc="" fsev="" fasg=""
 	while (($#)); do
 		case "$1" in
 		--json)
 			json=1
 			shift
 			;;
-		--state | --source | --severity)
+		--state | --source | --severity | --assignee)
 			[[ $# -ge 2 ]] || fail 2 "alerts list: $1 needs a value"
 			case "$1" in
 			--state)
@@ -2277,6 +2282,10 @@ alerts_list() {
 				[[ "$2" =~ ^(crit|warn|info)$ ]] || fail 5 "alerts list: severity is crit, warn or info"
 				fsev="$2"
 				;;
+			--assignee)
+				[[ "$2" == none || "$2" =~ $ALERTS_BY_RE ]] || fail 5 "alerts list: assignee is a user name, or none"
+				fasg="$2"
+				;;
 			esac
 			shift 2
 			;;
@@ -2288,8 +2297,9 @@ alerts_list() {
 	now=$(alerts_now)
 	all=$(alerts_merge "$(alerts_conditions)" "$(alerts_state_read)" "$now")
 	counts=$(alerts_counts "$all")
-	shown=$(jq -c --arg s "$fs" --arg src "$fsrc" --arg sev "$fsev" \
-		'map(select(($s == "" or .state == $s) and ($src == "" or .source == $src) and ($sev == "" or .severity == $sev)))' <<<"$all")
+	shown=$(jq -c --arg s "$fs" --arg src "$fsrc" --arg sev "$fsev" --arg asg "$fasg" \
+		'map(select(($s == "" or .state == $s) and ($src == "" or .source == $src) and ($sev == "" or .severity == $sev)
+			and ($asg == "" or ($asg == "none" and .assignee == null) or .assignee == $asg)))' <<<"$all")
 	local doc
 	doc=$(jq -nc --arg ts "$(alerts_iso "$now")" --argjson a "$shown" --argjson c "$counts" '{ts: $ts, alerts: $a, counts: $c}')
 	if ((json)); then
@@ -2298,7 +2308,7 @@ alerts_list() {
 	fi
 	jq -r '"alerts: \(.counts.new) new (\(.counts.new_crit) critical), \(.counts.acknowledged) acknowledged, \(.counts.snoozed) snoozed, \(.counts.resolved) resolved",
 		(.alerts[] | "  [\(.state)] \(.severity) \(.key): \(.title)" + (if .count then " (x\(.count))" else "" end)
-			+ (if .until then " until \(.until)" else "" end) + (if .by then " by \(.by)" else "" end))' <<<"$doc"
+			+ (if .until then " until \(.until)" else "" end) + (if .by then " by \(.by)" else "" end) + (if .assignee then " -> \(.assignee)" else "" end))' <<<"$doc"
 }
 
 # alerts_history [--limit N] [--json] - what people did, and the status
@@ -2337,17 +2347,18 @@ alerts_history() {
 	jq -r '.history[] | "\(.ts) \(.kind) \(.key) \(.action)" + (if .by then " by \(.by)" else "" end) + (if .detail != "" then " (\(.detail))" else "" end)' <<<"$doc"
 }
 
-# alerts_act ack|snooze|resolve|reopen <key> [--for 1h|4h|24h|7d] [--note T] [--by NAME]
+# alerts_act ack|snooze|resolve|reopen|assign|unassign <key> [--for 1h|4h|24h|7d] [--to NAME] [--note T] [--by NAME]
 alerts_act() {
-	local action="$1" key="${2:-}" dur="" note="" by="${SUDO_USER:-root}"
+	local action="$1" key="${2:-}" dur="" note="" to="" by="${SUDO_USER:-root}"
 	shift
 	[[ $# -ge 1 ]] && shift
 	[[ -n "$key" ]] || fail 2 "alerts $action: an alert key is needed (watch:<check> or sid:<number>)"
 	while (($#)); do
 		case "$1" in
-		--for | --note | --by)
+		--for | --note | --by | --to)
 			[[ $# -ge 2 ]] || fail 2 "alerts $action: $1 needs a value"
 			case "$1" in
+			--to) to="$2" ;;
 			--for) dur="$2" ;;
 			--note) note="$2" ;;
 			--by) by="$2" ;;
@@ -2360,6 +2371,12 @@ alerts_act() {
 	[[ "$key" =~ $ALERTS_KEY_RE ]] || fail 5 "alerts $action: the key is watch:<check> or sid:<number>"
 	[[ "$note" =~ $ALERTS_NOTE_RE ]] || fail 5 "alerts $action: the note is 80 characters of letters, digits and . _ : / @ + , = -"
 	[[ "$by" =~ $ALERTS_BY_RE ]] || fail 5 "alerts $action: --by is a user name"
+	if [[ "$action" == assign ]]; then
+		[[ -n "$to" ]] || fail 2 "alerts assign: --to NAME is needed"
+		[[ "$to" =~ $ALERTS_BY_RE ]] || fail 5 "alerts assign: --to is a user name"
+	elif [[ -n "$to" ]]; then
+		fail 5 "alerts $action: --to is only for assign"
+	fi
 	local secs=0
 	if [[ "$action" == snooze ]]; then
 		case "$dur" in
@@ -2397,17 +2414,23 @@ alerts_act() {
 	fi
 	local cutoff new tmp
 	cutoff=$(alerts_iso $((now - ALERTS_KEEP_DAYS * 86400)))
-	new=$(jq -nc --arg k "$key" --arg action "$action" --arg at "$at" --arg by "$by" --arg note "$note" \
+	new=$(jq -nc --arg k "$key" --arg action "$action" --arg at "$at" --arg by "$by" --arg note "$note" --arg to "$to" \
 		--argjson secs "$secs" --argjson now "$now" --argjson snap "$snap" --argjson st "$st" --argjson conds "$conds" \
 		--arg cutoff "$cutoff" --argjson max "$ALERTS_HISTORY_MAX" '
 		def decision: {ack: "acknowledged", snooze: "snoozed", resolve: "resolved"}[$action];
+		def live: (.key as $x | $conds | map(.key) | index($x)) != null;
 		$st
+		| .assign = (.assign // {})
 		| if $action == "reopen" then del(.alerts[$k])
+		  elif $action == "assign" then .assign[$k] = {to: $to, by: $by, at: $at, note: $note}
+		  elif $action == "unassign" then del(.assign[$k])
 		  else .alerts[$k] = ($snap + {state: decision, at: $at, by: $by, note: $note,
 				until: (if $action == "snooze" then $now + $secs else null end)}) end
-		| .history = ((.history // []) + [{ts: $at, key: $k, action: $action, by: $by, note: $note, title: $snap.title}])[-$max:]
+		| .history = ((.history // []) + [{ts: $at, key: $k, action: $action, by: $by, note: $note, title: $snap.title}
+			+ (if $action == "assign" then {to: $to} else {} end)])[-$max:]
 		| .alerts |= with_entries(select(.value.at[0:19] >= $cutoff[0:19]
 			or (.value.state != "resolved" and (.key as $x | $conds | map(.key) | index($x)) != null)))
+		| .assign |= with_entries(select(.value.at[0:19] >= $cutoff[0:19] or (.key as $x | $conds | map(.key) | index($x)) != null))
 		| .version = 1')
 	tmp=$(mktemp "$dir/alerts-state.XXXXXX") || fail 1 "alerts: cannot write in $dir"
 	printf '%s\n' "$new" >"$tmp"
@@ -2419,18 +2442,20 @@ alerts_act() {
 	snooze) log INFO "alert $key snoozed for $dur by $by" ;;
 	resolve) log INFO "alert $key resolved by $by" ;;
 	reopen) log INFO "alert $key reopened by $by" ;;
+	assign) log INFO "alert $key assigned to $to by $by" ;;
+	unassign) log INFO "alert $key unassigned by $by" ;;
 	esac
 }
 
-# cmd_alerts list|history|ack|snooze|resolve|reopen
+# cmd_alerts list|history|ack|snooze|resolve|reopen|assign|unassign
 cmd_alerts() {
 	local sub="${1:-}"
 	[[ $# -ge 1 ]] && shift
 	case "$sub" in
 	list) alerts_list "$@" ;;
 	history) alerts_history "$@" ;;
-	ack | snooze | resolve | reopen) alerts_act "$sub" "$@" ;;
-	*) fail 2 "alerts: list [--state S] [--source S] [--severity S] [--json] | history [--limit N] [--json] | ack|resolve|reopen <key> [--note T] | snooze <key> --for 1h|4h|24h|7d [--note T]" ;;
+	ack | snooze | resolve | reopen | assign | unassign) alerts_act "$sub" "$@" ;;
+	*) fail 2 "alerts: list [--state S] [--source S] [--severity S] [--assignee NAME|none] [--json] | history [--limit N] [--json] | ack|resolve|reopen|unassign <key> [--note T] | snooze <key> --for 1h|4h|24h|7d [--note T] | assign <key> --to NAME [--note T]" ;;
 	esac
 }
 DPISTACK_BUNDLE_END
@@ -2736,7 +2761,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.85.0"
+DPISTACK_VERSION="0.86.0"
 
 : "${DRY_RUN:=0}"
 
@@ -3715,11 +3740,13 @@ Usage: dpistack <command> [arguments]
   tokens list [--user U] [--json] | revoke ID [--user U]
                                      the tokens (never the secret) and ending one
   security check [--json]            the security of the panel as a list: access, TLS, default ports, stale accounts, file permissions
-  alerts list [--state S] [--source S] [--severity S] [--json]
+  alerts list [--state S] [--source S] [--severity S] [--assignee NAME|none] [--json]
                                      the alerts of the watchdog and of Suricata with their states
   alerts history [--limit N] [--json]  what people did and the status changes of the watchdog, newest first
   alerts ack|resolve|reopen <key> [--note T] [--by NAME] | snooze <key> --for 1h|4h|24h|7d
                                      set the state of an alert (key: watch:<check> or sid:<number>)
+  alerts assign <key> --to NAME [--note T] [--by NAME] | unassign <key>
+                                     say who looks after an alert; the state does not change
   exceptions list [--json] | add suppress|limit <sid> [--track src|dst] [--ip ADDR] [--count N --seconds S] [--days N|--never] [--note TEXT] | remove <id> | prune
                                      what Suricata stays silent about or reports less often; expiry is optional
   iface list|add|remove [name]        capture interfaces
@@ -18241,7 +18268,7 @@ _dpistack() {
 		backup) ((COMP_CWORD == 2)) && words="create list verify restore" ;;
 		users) ((COMP_CWORD == 2)) && words="list add passwd role disable enable remove" ;;
 		tokens) ((COMP_CWORD == 2)) && words="create list revoke" ;;
-		alerts) ((COMP_CWORD == 2)) && words="list history ack resolve reopen snooze" ;;
+		alerts) ((COMP_CWORD == 2)) && words="list history ack resolve reopen snooze assign unassign" ;;
 		exceptions) ((COMP_CWORD == 2)) && words="list add remove prune" ;;
 		iface) ((COMP_CWORD == 2)) && words="list add remove" ;;
 		test) ((COMP_CWORD == 2)) && words="bittorrent https all" ;;

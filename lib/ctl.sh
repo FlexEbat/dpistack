@@ -58,11 +58,13 @@ Usage: dpistack <command> [arguments]
   tokens list [--user U] [--json] | revoke ID [--user U]
                                      the tokens (never the secret) and ending one
   security check [--json]            the security of the panel as a list: access, TLS, default ports, stale accounts, file permissions
-  alerts list [--state S] [--source S] [--severity S] [--json]
+  alerts list [--state S] [--source S] [--severity S] [--assignee NAME|none] [--json]
                                      the alerts of the watchdog and of Suricata with their states
   alerts history [--limit N] [--json]  what people did and the status changes of the watchdog, newest first
   alerts ack|resolve|reopen <key> [--note T] [--by NAME] | snooze <key> --for 1h|4h|24h|7d
                                      set the state of an alert (key: watch:<check> or sid:<number>)
+  alerts assign <key> --to NAME [--note T] [--by NAME] | unassign <key>
+                                     say who looks after an alert; the state does not change
   exceptions list [--json] | add suppress|limit <sid> [--track src|dst] [--ip ADDR] [--count N --seconds S] [--days N|--never] [--note TEXT] | remove <id> | prune
                                      what Suricata stays silent about or reports less often; expiry is optional
   iface list|add|remove [name]        capture interfaces

@@ -39,7 +39,7 @@ When the dashboard is opened over plain HTTP (the address starts with `http://`)
 | Events | events from `eve.json`: filters by address, rule number, category, protocol, severity, domain and time; grouping by rule, address or category; the events of one flow; the history of one rule; export of what is shown as JSON or CSV; Create exception for an alert. The filters other than type, text and time work on the newest events that were loaded (at most 500) |
 | Metrics | charts of the Suricata statistics and the state of the host |
 | Tests | check tests (BitTorrent, HTTPS) |
-| Alerts | watchdog messages and delivery channels |
+| Alerts | watchdog messages and delivery channels; the Alert Center lists the alerts with a state (new, acknowledged, snoozed, resolved) and an assignee: take an alert, give it up or take it over, and filter by mine or unassigned (`dpistack alerts assign`, `unassign`, `list --assignee`) |
 
 ## The Settings screen
 

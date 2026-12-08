@@ -11,9 +11,9 @@ import (
 // against the same patterns as the verb.
 
 // AlertsList runs `alerts list --json`; an empty filter is left out.
-func (r *Runner) AlertsList(ctx context.Context, state, source, severity string) ([]byte, error) {
+func (r *Runner) AlertsList(ctx context.Context, state, source, severity, assignee string) ([]byte, error) {
 	args := []string{"alerts", "list", "--json"}
-	for _, f := range [][2]string{{"--state", state}, {"--source", source}, {"--severity", severity}} {
+	for _, f := range [][2]string{{"--state", state}, {"--source", source}, {"--severity", severity}, {"--assignee", assignee}} {
 		if f[1] != "" {
 			args = append(args, f[0], f[1])
 		}
@@ -41,6 +41,22 @@ func (r *Runner) AlertsAct(ctx context.Context, action, key, dur, note, by strin
 	args := []string{"alerts", action, key}
 	if dur != "" {
 		args = append(args, "--for", dur)
+	}
+	if note != "" {
+		args = append(args, "--note", note)
+	}
+	if by != "" {
+		args = append(args, "--by", by)
+	}
+	return r.runWith(ctx, maxOutput, writeTimeout, nil, args...)
+}
+
+// AlertsAssign runs `alerts assign <key> --to <to>`, or `alerts unassign <key>`
+// when to is empty; by is the panel user who did it, as in AlertsAct.
+func (r *Runner) AlertsAssign(ctx context.Context, key, to, note, by string) ([]byte, error) {
+	args := []string{"alerts", "unassign", key}
+	if to != "" {
+		args = []string{"alerts", "assign", key, "--to", to}
 	}
 	if note != "" {
 		args = append(args, "--note", note)

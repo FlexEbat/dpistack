@@ -856,7 +856,6 @@
   "access from this address is forbidden": "Доступ с этого адреса запрещён",
   "acknowledged": "подтверждено",
   "action contains": "действие содержит",
-  "action is ack, snooze, resolve or reopen": "Действие: ack, snooze, resolve или reopen",
   "action: enable, disable, remove or add-url": "Действие: enable, disable, remove или add-url",
   "address, port, protocol, application or domain": "адрес, порт, протокол, приложение или домен",
   "alert": "оповещение",
@@ -1121,7 +1120,20 @@
   "too many wrong passwords for this account, try again later or ask an administrator to unlock it": "слишком много неверных паролей для этой учётной записи: повторите позже или попросите администратора её разблокировать",
   "the account is not locked": "учётная запись не заблокирована",
   "the file changed since you opened it: reload it, then make your change again": "файл изменился с тех пор, как вы его открыли: загрузите его заново и повторите правку",
-  "The file changed since you opened it. Load the new version? Your edits will be lost; press Cancel to keep editing and copy them first.": "Файл изменился с тех пор, как вы его открыли. Загрузить новую версию? Ваши правки пропадут; нажмите «Отмена», чтобы продолжить правку и сначала скопировать их."
+  "The file changed since you opened it. Load the new version? Your edits will be lost; press Cancel to keep editing and copy them first.": "Файл изменился с тех пор, как вы его открыли. Загрузить новую версию? Ваши правки пропадут; нажмите «Отмена», чтобы продолжить правку и сначала скопировать их.",
+  "anyone": "любой",
+  "mine": "мои",
+  "unassigned": "без исполнителя",
+  "Assigned to": "Назначена",
+  "Assign to me": "Взять себе",
+  "Take over": "Забрать себе",
+  "Unassign": "Снять назначение",
+  "assigned": "назначена",
+  "assign needs to: a user of the panel, or me": "для назначения нужен пользователь панели или me",
+  "no such user": "нет такого пользователя",
+  "bad filter: state is new, acknowledged, snoozed or resolved; source is watchdog or suricata; severity is crit, warn or info; assignee is a user name, mine or none": "неверный фильтр: state — new, acknowledged, snoozed или resolved; source — watchdog или suricata; severity — crit, warn или info; assignee — имя пользователя, mine или none",
+  "to is only for assign": "to допустим только для assign",
+  "action is ack, snooze, resolve, reopen, assign or unassign": "action — ack, snooze, resolve, reopen, assign или unassign"
  },
  "patterns": [
   {

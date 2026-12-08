@@ -18,17 +18,23 @@ var (
 	alertSources  = map[string]bool{"watchdog": true, "suricata": true}
 	alertSeverity = map[string]bool{"crit": true, "warn": true, "info": true}
 	alertDur      = map[string]bool{"1h": true, "4h": true, "24h": true, "7d": true}
+	alertUser     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._@-]{0,31}$`)
 )
 
-// alertCenterList handles GET /api/alert-center?state=&source=&severity=.
+// alertCenterList handles GET /api/alert-center?state=&source=&severity=&assignee=.
+// assignee is a user name, "mine" (the user asking) or "none".
 func (s *server) alertCenterList(w http.ResponseWriter, r *http.Request) {
 	q, perr := url.ParseQuery(r.URL.RawQuery) // a query that does not parse is refused, not half read
-	state, source, sev := q.Get("state"), q.Get("source"), q.Get("severity")
-	if perr != nil || (state != "" && !alertStates[state]) || (source != "" && !alertSources[source]) || (sev != "" && !alertSeverity[sev]) {
-		writeError(w, http.StatusBadRequest, "bad filter: state is new, acknowledged, snoozed or resolved; source is watchdog or suricata; severity is crit, warn or info")
+	state, source, sev, asg := q.Get("state"), q.Get("source"), q.Get("severity"), q.Get("assignee")
+	if asg == "mine" {
+		asg = who(r).Name
+	}
+	if perr != nil || (state != "" && !alertStates[state]) || (source != "" && !alertSources[source]) || (sev != "" && !alertSeverity[sev]) ||
+		(asg != "" && asg != "none" && !alertUser.MatchString(asg)) {
+		writeError(w, http.StatusBadRequest, "bad filter: state is new, acknowledged, snoozed or resolved; source is watchdog or suricata; severity is crit, warn or info; assignee is a user name, mine or none")
 		return
 	}
-	out, err := s.cfg.Ctl.AlertsList(r.Context(), state, source, sev)
+	out, err := s.cfg.Ctl.AlertsList(r.Context(), state, source, sev, asg)
 	if err != nil {
 		opError(w, err)
 		return
@@ -60,21 +66,27 @@ func (s *server) alertCenterHistory(w http.ResponseWriter, r *http.Request) {
 	passJSON(w, out)
 }
 
-// alertCenterAct handles POST /api/alert-center with {action, key, for, note}.
+// alertCenterAct handles POST /api/alert-center with {action, key, for, note, to}.
+// assign needs to (a user of the panel, or "me"); unassign takes nothing more.
 func (s *server) alertCenterAct(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Action string `json:"action"`
 		Key    string `json:"key"`
 		For    string `json:"for"`
 		Note   string `json:"note"`
+		To     string `json:"to"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, `the body is {"action":"ack|snooze|resolve|reopen","key":"watch:disk.free","for":"1h","note":""}`)
+		writeError(w, http.StatusBadRequest, `the body is {"action":"ack|snooze|resolve|reopen|assign|unassign","key":"watch:disk.free","for":"1h","note":"","to":"user"}`)
+		return
+	}
+	if body.To != "" && body.Action != "assign" {
+		writeError(w, http.StatusBadRequest, "to is only for assign")
 		return
 	}
 	switch body.Action {
-	case "ack", "resolve", "reopen":
+	case "ack", "resolve", "reopen", "unassign":
 		if body.For != "" {
 			writeError(w, http.StatusBadRequest, "for is only for snooze")
 			return
@@ -84,8 +96,24 @@ func (s *server) alertCenterAct(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "snooze for 1h, 4h, 24h or 7d")
 			return
 		}
+	case "assign":
+		if body.For != "" {
+			writeError(w, http.StatusBadRequest, "for is only for snooze")
+			return
+		}
+		if body.To == "me" {
+			body.To = who(r).Name
+		}
+		if !alertUser.MatchString(body.To) {
+			writeError(w, http.StatusBadRequest, "assign needs to: a user of the panel, or me")
+			return
+		}
+		if _, found, err := s.users.Find(body.To); err != nil || !found {
+			writeError(w, http.StatusNotFound, "no such user")
+			return
+		}
 	default:
-		writeError(w, http.StatusBadRequest, "action is ack, snooze, resolve or reopen")
+		writeError(w, http.StatusBadRequest, "action is ack, snooze, resolve, reopen, assign or unassign")
 		return
 	}
 	if !alertKey.MatchString(body.Key) {
@@ -94,6 +122,19 @@ func (s *server) alertCenterAct(w http.ResponseWriter, r *http.Request) {
 	}
 	if !alertNote.MatchString(body.Note) {
 		writeError(w, http.StatusBadRequest, "the note is 80 characters of letters, digits and . _ : / @ + , = -")
+		return
+	}
+	if body.Action == "assign" || body.Action == "unassign" {
+		detail := body.Action + " " + body.Key
+		if body.To != "" {
+			detail += " to " + body.To
+		}
+		auditDetail(r, detail)
+		if _, err := s.cfg.Ctl.AlertsAssign(r.Context(), body.Key, body.To, body.Note, who(r).Name); err != nil {
+			opError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 		return
 	}
 	auditDetail(r, body.Action+" "+body.Key)
