@@ -195,10 +195,16 @@ func TestSecondFactorAttemptsAreCountedPerAddress(t *testing.T) {
 	if last != 429 {
 		t.Fatalf("after %d wrong codes from one address the answer must be 429, got %d", totpLoginMax, last)
 	}
-	// Another address is not held back.
+	// The wrong codes also lock the account (accountFailMax equals
+	// totpLoginMax), so another address is refused for the account, not for
+	// the address, and works again when that lock ends.
+	if _, w := e.passwordStep("an", "192.168.1.41:1"); w.Code != 429 || !strings.Contains(w.Body.String(), "this account") {
+		t.Fatalf("another address meets the lock of the account, got %d %s", w.Code, w.Body)
+	}
+	e.now = e.now.Add(accountLockWindow + time.Second)
 	ticket, _ := e.passwordStep("an", "192.168.1.41:1")
 	if w := e.secondStep(ticket, "code", e.code(), "192.168.1.41:1"); w.Code != 200 {
-		t.Fatalf("another address must still work, got %d", w.Code)
+		t.Fatalf("another address must work when the lock ends, got %d", w.Code)
 	}
 }
 

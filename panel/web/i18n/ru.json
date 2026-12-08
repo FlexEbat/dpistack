@@ -1114,7 +1114,12 @@
   "wrong user name or password": "Неверное имя пользователя или пароль",
   "you cannot disable your own account": "Нельзя отключить собственную учётную запись",
   "you cannot remove your own account": "Нельзя удалить собственную учётную запись",
-  "your password": "ваш пароль"
+  "your password": "ваш пароль",
+  "Unlock": "Разблокировать",
+  "locked": "заблокирована",
+  "too many failed sign-ins for this account, try again later or ask an administrator to unlock it": "слишком много неудачных попыток входа в эту учётную запись: повторите позже или попросите администратора её разблокировать",
+  "too many wrong passwords for this account, try again later or ask an administrator to unlock it": "слишком много неверных паролей для этой учётной записи: повторите позже или попросите администратора её разблокировать",
+  "the account is not locked": "учётная запись не заблокирована"
  },
  "patterns": [
   {
@@ -1982,6 +1987,14 @@
   {
    "en": "until {a}",
    "ru": "до {a}"
+  },
+  {
+   "en": "Unlock {a}? They can sign in again at once.",
+   "ru": "Разблокировать {a}? Пользователь сразу сможет войти снова."
+  },
+  {
+   "en": "Account {a} unlocked.",
+   "ru": "Учётная запись {a} разблокирована."
   }
  ]
 }

@@ -43,7 +43,11 @@ const (
 	// login window before it is turned away, a right token included.
 	tokenFailMax = 30
 	loginWindow  = 5 * time.Minute
-	maxBody      = 4096
+	// accountFailMax wrong passwords or second-factor codes lock one account
+	// name for accountLockWindow, whatever the address they came from.
+	accountFailMax    = 10
+	accountLockWindow = 15 * time.Minute
+	maxBody           = 4096
 )
 
 // Config is everything the server needs from the outside.
@@ -135,8 +139,10 @@ type server struct {
 	sessions *auth.Sessions
 	users    *auth.Users
 	limiter  *auth.Limiter
-	totp     *totpState
-	tokens   *auth.Tokens
+	// lockout counts failures per account name (the limiter counts per address).
+	lockout *auth.Lockout
+	totp    *totpState
+	tokens  *auth.Tokens
 	// tokenLimiter counts wrong API tokens per address (a right one is not
 	// counted), lastUsed is when each token was last used since this panel
 	// started; the panel never writes a file, so that is all it can know.
@@ -161,6 +167,7 @@ func New(cfg Config) http.Handler {
 		sessions: auth.NewSessions(sessionTTL, cfg.Now),
 		users:    &auth.Users{File: cfg.UsersFile, Legacy: cfg.AuthFile},
 		limiter:  auth.NewLimiter(loginMax, loginWindow, cfg.Now),
+		lockout:  auth.NewLockout(accountFailMax, accountLockWindow, cfg.Now),
 		totp:     newTOTPState(cfg.Now),
 		tokens:   &auth.Tokens{File: cfg.TokensFile, Now: cfg.Now},
 
@@ -179,6 +186,7 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/me/totp/recovery", s.authed(s.totpRecovery))
 	mux.HandleFunc("POST /api/me/totp/disable", s.authed(s.totpDisable))
 	mux.HandleFunc("POST /api/users/{name}/totp/reset", s.need(auth.PermUsersManage, s.usersTOTPReset))
+	mux.HandleFunc("POST /api/users/{name}/unlock", s.need(auth.PermUsersManage, s.usersUnlock))
 	mux.HandleFunc("GET /api/users", s.need(auth.PermUsersManage, s.usersList))
 	mux.HandleFunc("POST /api/users", s.need(auth.PermUsersManage, s.usersCreate))
 	mux.HandleFunc("PUT /api/users/{name}", s.need(auth.PermUsersManage, s.usersChange))
@@ -398,6 +406,13 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		body.Username = auth.DefaultLoginUsername
 	}
 	auditUser(r, body.Username)
+	if locked, wait := s.lockout.Locked(body.Username); locked {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		auditDetail(r, "account locked")
+		log.Printf("login: account %s is locked, from %s", body.Username, o.client)
+		writeError(w, http.StatusTooManyRequests, "too many failed sign-ins for this account, try again later or ask an administrator to unlock it")
+		return
+	}
 	user, good, err := s.users.Login(body.Username, body.Password)
 	switch {
 	case errors.Is(err, auth.ErrNoUsers):
@@ -412,6 +427,9 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	case !good:
 		log.Printf("login: wrong user name or password from %s", o.client)
+		if s.lockout.Fail(body.Username) {
+			auditDetail(r, "wrong password, account locked")
+		}
 		writeError(w, http.StatusUnauthorized, "wrong user name or password")
 		return
 	}
@@ -438,6 +456,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	s.lockout.Reset(user.Name)
 	id, csrf := s.sessions.CreateMeta(user.Name, o.client.String(), r.UserAgent())
 	secure := r.TLS != nil || (o.peer.IsLoopback() && r.Header.Get("X-Forwarded-Proto") == "https")
 	setCookie(w, sessionCookie, id, true, secure)

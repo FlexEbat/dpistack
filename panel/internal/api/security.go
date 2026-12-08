@@ -134,7 +134,9 @@ func (s *server) securitySessions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"sessions": out})
 }
 
-// securitySessionEnd handles DELETE /api/security/sessions/{handle}: one's own.
+// securitySessionEnd handles DELETE /api/security/sessions/{handle}[?all=1]:
+// one's own session, or with all=1 and the permission to manage users the
+// session of any account (a lost laptop, a person who left).
 func (s *server) securitySessionEnd(w http.ResponseWriter, r *http.Request) {
 	if !sessionOnly(w, r) {
 		return
@@ -144,8 +146,24 @@ func (s *server) securitySessionEnd(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "a session handle is 16 hex digits")
 		return
 	}
-	auditDetail(r, "end session "+h)
-	if !s.sessions.RevokeHandle(who(r).Name, h) {
+	me := who(r)
+	owner := me.Name
+	if wantsAll(r) {
+		if !me.Has(auth.PermUsersManage) {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "forbidden", "permission": auth.PermUsersManage})
+			return
+		}
+		owner = ""
+		for _, v := range s.sessions.List("") {
+			if v.Handle == h {
+				auditDetail(r, "end session "+h+" of "+v.User)
+			}
+		}
+	}
+	if actorOf(r) != nil && actorOf(r).detail == "" {
+		auditDetail(r, "end session "+h)
+	}
+	if !s.sessions.RevokeHandle(owner, h) {
 		writeError(w, http.StatusNotFound, "no such session")
 		return
 	}
