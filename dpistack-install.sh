@@ -2761,7 +2761,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.86.0"
+DPISTACK_VERSION="0.87.0"
 
 : "${DRY_RUN:=0}"
 
@@ -10888,6 +10888,8 @@ path_audit_dir() { echo "$(path_state_dir)/audit"; }
 path_audit_jsonl() { echo "$(path_audit_dir)/audit.jsonl"; }
 path_traffic_dir() { echo "$(path_state_dir)/traffic"; }
 path_traffic_json() { echo "$(path_traffic_dir)/traffic.json"; }
+path_prefs_dir() { echo "$(path_state_dir)/prefs"; }
+path_prefs_json() { echo "$(path_prefs_dir)/prefs.json"; }
 path_events_jsonl() { echo "$(path_state_dir)/events.jsonl"; }
 path_alerts_state() { echo "$(path_state_dir)/alerts-state.json"; }
 path_alerts_index() { echo "$(path_state_dir)/alerts-index.json"; }
@@ -15513,6 +15515,7 @@ panel_args() {
 	# when there is an event file), but the interface history is saved in the
 	# same directory and needs no eve.json, so the option is always there.
 	args+=" -traffic-file $(path_traffic_json)"
+	args+=" -prefs-file $(path_prefs_json)"
 	# The Tests and Alerts screens read these two files whatever /metrics does.
 	args+=" -tests-file $(path_tests_last_json) -events-file $(path_events_jsonl)"
 	# Without a token file /metrics does not exist (404).
@@ -15779,6 +15782,15 @@ step_panel_apply() {
 	run mkdir -p "$tdir" || return 1
 	run chown "$PANEL_USER:$PANEL_USER" "$tdir" || return 1
 	run chmod 0750 "$tdir" || return 1
+
+	# The preferences of the users (theme, language: prefs.json) have a
+	# directory of their own for the same reason. They are cosmetic and are
+	# not part of a backup.
+	local pdir
+	pdir=$(path_prefs_dir)
+	run mkdir -p "$pdir" || return 1
+	run chown "$PANEL_USER:$PANEL_USER" "$pdir" || return 1
+	run chmod 0750 "$pdir" || return 1
 
 	# The bearer token of /metrics: readable by the panel, nobody else. In a
 	# dry run only the fact is printed, never the value.

@@ -1,0 +1,115 @@
+package prefs
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestSetGetAndRemove(t *testing.T) {
+	s := &Store{}
+	if got := s.Get("an"); len(got) != 0 {
+		t.Fatalf("new user has %v", got)
+	}
+	if err := s.Set("an", map[string]string{"theme": "dark", "lang": "ru"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Set("an", map[string]string{"theme": ""}); err != nil {
+		t.Fatal(err)
+	}
+	got := s.Get("an")
+	if len(got) != 1 || got["lang"] != "ru" {
+		t.Fatalf("got %v, want only lang=ru", got)
+	}
+	got["lang"] = "en" // a copy: changing it changes nothing
+	if s.Get("an")["lang"] != "ru" {
+		t.Fatal("Get returns the inner map")
+	}
+	if s.Get("vi")["lang"] != "" {
+		t.Fatal("a preference of an reached vi")
+	}
+}
+
+func TestSetRefusesBadPairsAndChangesNothing(t *testing.T) {
+	s := &Store{}
+	s.Set("an", map[string]string{"theme": "dark"})
+	for name, c := range map[string]map[string]string{
+		"unknown key":  {"colour": "red"},
+		"bad value":    {"theme": "purple"},
+		"one bad pair": {"lang": "ru", "theme": "x"},
+		"long value":   {"lang": string(make([]byte, 5000))},
+		"system_box 2": {"system_box": "2"},
+	} {
+		err := s.Set("an", c)
+		if !errors.Is(err, ErrBad) {
+			t.Errorf("%s: err=%v, want ErrBad", name, err)
+		}
+	}
+	if got := s.Get("an"); len(got) != 1 || got["theme"] != "dark" {
+		t.Errorf("a refused Set changed %v", got)
+	}
+}
+
+func TestSurvivesARestartAndDropsWhatItDoesNotKnow(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "prefs", "prefs.json")
+	a := &Store{File: f}
+	if err := a.Set("an", map[string]string{"theme": "light", "system_box": "1"}); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(f); err != nil || fi.Mode().Perm() != 0o640 {
+		t.Fatalf("file: %v %v", fi, err)
+	}
+	if _, err := os.Stat(f + ".tmp"); err == nil {
+		t.Error("temporary file left behind")
+	}
+	b := &Store{File: f}
+	if got := b.Get("an"); got["theme"] != "light" || got["system_box"] != "1" {
+		t.Errorf("after restart: %v", got)
+	}
+	os.WriteFile(f, []byte(`{"version":1,"users":{"an":{"theme":"dark","colour":"red","lang":"xx"}}}`), 0o640)
+	c := &Store{File: f}
+	if got := c.Get("an"); len(got) != 1 || got["theme"] != "dark" {
+		t.Errorf("unknown keys and values must be dropped on load: %v", got)
+	}
+}
+
+func TestDamagedFileStartsEmptyAndIsWrittenOver(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "prefs.json")
+	os.WriteFile(f, []byte("{not json"), 0o640)
+	s := &Store{File: f}
+	if got := s.Get("an"); len(got) != 0 {
+		t.Fatalf("damaged file gave %v", got)
+	}
+	if err := s.Set("an", map[string]string{"lang": "en"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := (&Store{File: f}).Get("an"); got["lang"] != "en" {
+		t.Errorf("not written over: %v", got)
+	}
+}
+
+func TestSetKeepsMemoryUnchangedWhenTheFileCannotBeWritten(t *testing.T) {
+	dir := t.TempDir()
+	blocker := filepath.Join(dir, "blocker")
+	os.WriteFile(blocker, []byte("x"), 0o640)
+	s := &Store{File: filepath.Join(blocker, "prefs.json")} // a directory cannot be made under a file
+	if err := s.Set("an", map[string]string{"theme": "dark"}); err == nil {
+		t.Fatal("want an error")
+	}
+	if got := s.Get("an"); len(got) != 0 {
+		t.Errorf("a failed save left %v in memory", got)
+	}
+}
+
+func TestForget(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "prefs.json")
+	s := &Store{File: f}
+	s.Set("an", map[string]string{"lang": "ru"})
+	s.Set("vi", map[string]string{"lang": "en"})
+	s.Forget("an")
+	r := &Store{File: f}
+	if len(r.Get("an")) != 0 || r.Get("vi")["lang"] != "en" {
+		t.Errorf("after Forget: an=%v vi=%v", r.Get("an"), r.Get("vi"))
+	}
+}

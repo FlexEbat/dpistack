@@ -12,7 +12,7 @@ The panel is one console in Material Design 3, in a light and a dark theme. A si
 ## Theme
 
 The button with the sun, the moon or the screen in the top bar, and on the sign-in page, opens a small menu of three themes: the system's (the default: the panel follows the light or dark setting of the computer), light and dark. A click on the button only opens the menu; the theme changes when one is chosen. The choice is kept in the browser. Under `prefers-reduced-transparency` the glass becomes solid.
-
+ The theme, the language and whether the system block of Overview is open are kept for the signed-in user on the server (`prefs.json`, beside the audit log's directory), so a second browser or a cleared one opens as the user left it; the browser keeps its own copy too, so the page is painted before the sign-in is known. A server that cannot be reached changes nothing, and an account that is deleted loses them. They are looks, so they are not part of a backup.
 ## Language
 
 The panel is available in English and Russian. The globe button in the top bar, and on the sign-in page, opens a small menu of languages; a click on a language changes it and closes the menu, and the code beside the globe shows the language that is on. The choice is kept in the browser. On the first visit the language of the browser is used: a Russian browser gets Russian, anything else gets English. Dates and numbers follow the language too.

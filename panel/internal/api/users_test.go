@@ -204,7 +204,9 @@ func TestNoRouteIsWithoutAPermission(t *testing.T) {
 	re := regexp.MustCompile(`s\.authed\(s\.(\w+)\)`)
 	allowed := map[string]bool{"logout": true, "me": true, "mePassword": true,
 		// A person changes their own second factor, with the password.
-		"totpSetup": true, "totpEnable": true, "totpRecovery": true, "totpDisable": true}
+		"totpSetup": true, "totpEnable": true, "totpRecovery": true, "totpDisable": true,
+		// A person keeps their own theme and language, a viewer too.
+		"mePrefsGet": true, "mePrefsPut": true}
 	for _, m := range re.FindAllStringSubmatch(string(src), -1) {
 		if !allowed[m[1]] {
 			t.Errorf("route handler %s uses authed without a permission", m[1])

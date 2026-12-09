@@ -2,6 +2,8 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
+	"log"
 	"net/http"
 	"regexp"
 	"slices"
@@ -11,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/FlexEbat/dpistack/panel/internal/auth"
+	"github.com/FlexEbat/dpistack/panel/internal/prefs"
 )
 
 var userName = regexp.MustCompile(`^[a-z][a-z0-9_.-]{1,31}$`)
@@ -244,6 +247,7 @@ func (s *server) usersDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.sessions.DeleteUser(name)
+	s.prefs.Forget(name)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
@@ -315,4 +319,37 @@ func (s *server) usersUnlock(w http.ResponseWriter, r *http.Request) {
 	s.lockout.Reset(name)
 	auditDetail(r, "user="+name+" unlocked")
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// mePrefsGet handles GET /api/me/prefs: the preferences kept for the user.
+func (s *server) mePrefsGet(w http.ResponseWriter, r *http.Request) {
+	if !sessionOnly(w, r) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"prefs": s.prefs.Get(who(r).Name)})
+}
+
+// mePrefsPut handles PUT /api/me/prefs with {"theme":"dark",...}: only the
+// keys that are sent change, and "" removes one. Unknown keys and values are
+// refused, so the answer to a screen of an older version is an error, not a
+// file that fills with whatever it sent.
+func (s *server) mePrefsPut(w http.ResponseWriter, r *http.Request) {
+	if !sessionOnly(w, r) {
+		return
+	}
+	var changes map[string]string
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&changes); err != nil || len(changes) == 0 {
+		writeError(w, http.StatusBadRequest, `the body is {"theme":"light|dark|system","lang":"en|ru","system_box":"0|1"}, "" removes a key`)
+		return
+	}
+	if err := s.prefs.Set(who(r).Name, changes); err != nil {
+		if errors.Is(err, prefs.ErrBad) {
+			writeError(w, http.StatusBadRequest, "a preference is refused: unknown key or value")
+			return
+		}
+		log.Printf("prefs: %v", err)
+		writeError(w, http.StatusInternalServerError, "the preferences could not be saved")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"prefs": s.prefs.Get(who(r).Name)})
 }

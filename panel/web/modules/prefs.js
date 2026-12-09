@@ -1,0 +1,71 @@
+// Keeps the theme, the language and the system block of Overview with the
+// user, not with the browser. They stay in localStorage too, so the page is
+// painted before the sign-in is known; the server is asked once after each
+// sign-in and told after each change. Every failure is silent: these are
+// looks, and a page that cannot reach the server keeps the browser's own.
+import { plan, valid } from "./prefs-model.js";
+
+export const SYSTEM_KEY = "dpistack.overview.system";
+
+const WAIT_MS = 2500;
+
+// start({api, theme, i18n, storage}) returns {save, stop}. api is the page's
+// fetch helper (it throws on an error status); theme and i18n are the modules.
+export function start({ api, theme, i18n, storage, wait = WAIT_MS }) {
+  let active = true;
+
+  const local = () => {
+    const get = (k) => {
+      try {
+        return storage.getItem(k);
+      } catch {
+        return null;
+      }
+    };
+    const out = {};
+    const t = get(theme.STORE_KEY);
+    const l = get(i18n.STORE_KEY);
+    const s = get(SYSTEM_KEY);
+    if (t !== null) out.theme = t;
+    if (l !== null) out.lang = l;
+    if (s !== null) out.system_box = s;
+    return out;
+  };
+
+  const put = (changes) =>
+    api("/api/me/prefs", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(changes) });
+
+  const sync = async () => {
+    try {
+      const got = await api("/api/me/prefs");
+      if (!active) return;
+      const { apply, upload } = plan(got && got.prefs, local());
+      if (apply.theme) theme.set(apply.theme);
+      if (apply.lang) await i18n.setLang(apply.lang);
+      if (apply.system_box) {
+        try {
+          storage.setItem(SYSTEM_KEY, apply.system_box);
+        } catch {
+          /* not kept */
+        }
+      }
+      if (Object.keys(upload).length) await put(upload);
+    } catch {
+      /* the browser's own choices stay */
+    }
+  };
+
+  const ready = Promise.race([sync(), new Promise((r) => setTimeout(r, wait))]);
+
+  return {
+    ready,
+    // save tells the server about one change the user made.
+    save(key, value) {
+      if (!active || !valid(key, value)) return;
+      put({ [key]: value }).catch(() => {});
+    },
+    stop() {
+      active = false;
+    },
+  };
+}

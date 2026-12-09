@@ -1133,7 +1133,9 @@
   "no such user": "нет такого пользователя",
   "bad filter: state is new, acknowledged, snoozed or resolved; source is watchdog or suricata; severity is crit, warn or info; assignee is a user name, mine or none": "неверный фильтр: state — new, acknowledged, snoozed или resolved; source — watchdog или suricata; severity — crit, warn или info; assignee — имя пользователя, mine или none",
   "to is only for assign": "to допустим только для assign",
-  "action is ack, snooze, resolve, reopen, assign or unassign": "action — ack, snooze, resolve, reopen, assign или unassign"
+  "action is ack, snooze, resolve, reopen, assign or unassign": "action — ack, snooze, resolve, reopen, assign или unassign",
+  "a preference is refused: unknown key or value": "настройка отклонена: неизвестный ключ или значение",
+  "the preferences could not be saved": "настройки не удалось сохранить"
  },
  "patterns": [
   {

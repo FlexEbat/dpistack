@@ -27,7 +27,7 @@ let refresh = () => {};
 
 const historyUrl = () =>
   "/api/traffic/history?range=" + period + (groupBy === "device" ? "&by=device" : deviceFilter ? "&device=" + encodeURIComponent(deviceFilter) : "");
-const SYSTEM_KEY = "dpistack.overview.system";
+const SYSTEM_KEY = "dpistack.overview.system"; // the same key as prefs.js, which keeps it with the user
 const DAY_MS = 24 * 3600 * 1000;
 
 const POLL_MS = 10000;
@@ -365,6 +365,10 @@ export function bindSystemToggle(button, box, storage) {
   const set = (open) => {
     box.hidden = !open;
     button.setAttribute("aria-expanded", open ? "true" : "false");
+    // The page tells the server (prefs.js); a page without events has nothing to tell.
+    if (typeof CustomEvent === "function" && globalThis.dispatchEvent) {
+      globalThis.dispatchEvent(new CustomEvent("dpistack:pref", { detail: { key: "system_box", value: open ? "1" : "0" } }));
+    }
     try {
       storage.setItem(SYSTEM_KEY, open ? "1" : "0");
     } catch {
