@@ -171,6 +171,7 @@ panel_args() {
 	# when there is an event file), but the interface history is saved in the
 	# same directory and needs no eve.json, so the option is always there.
 	args+=" -traffic-file $(path_traffic_json)"
+	args+=" -prefs-file $(path_prefs_json)"
 	# The Tests and Alerts screens read these two files whatever /metrics does.
 	args+=" -tests-file $(path_tests_last_json) -events-file $(path_events_jsonl)"
 	# Without a token file /metrics does not exist (404).
@@ -437,6 +438,15 @@ step_panel_apply() {
 	run mkdir -p "$tdir" || return 1
 	run chown "$PANEL_USER:$PANEL_USER" "$tdir" || return 1
 	run chmod 0750 "$tdir" || return 1
+
+	# The preferences of the users (theme, language: prefs.json) have a
+	# directory of their own for the same reason. They are cosmetic and are
+	# not part of a backup.
+	local pdir
+	pdir=$(path_prefs_dir)
+	run mkdir -p "$pdir" || return 1
+	run chown "$PANEL_USER:$PANEL_USER" "$pdir" || return 1
+	run chmod 0750 "$pdir" || return 1
 
 	# The bearer token of /metrics: readable by the panel, nobody else. In a
 	# dry run only the fact is printed, never the value.

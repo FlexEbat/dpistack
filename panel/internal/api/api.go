@@ -10,6 +10,7 @@ import (
 	"github.com/FlexEbat/dpistack/panel/internal/apphist"
 	"github.com/FlexEbat/dpistack/panel/internal/audit"
 	"github.com/FlexEbat/dpistack/panel/internal/ifhist"
+	"github.com/FlexEbat/dpistack/panel/internal/prefs"
 	"io/fs"
 	"log"
 	"mime"
@@ -56,6 +57,7 @@ type Config struct {
 	AuthFile    string
 	Audit       *audit.Log     // nil: no audit log
 	UsersFile   string         // users.json (users and roles); AuthFile is the fallback of the old one-password panel
+	PrefsFile   string         // prefs.json: theme, language and the like per user; empty keeps them in memory
 	TokensFile  string         // api-tokens.json (panel security), beside users.json; empty means no API tokens
 	System      *system.Reader // the host state of /api/system; nil switches it off
 	BackupsDir  string         // the archives of `dpistack backup`, for downloading them; empty: no download
@@ -141,6 +143,7 @@ type server struct {
 	limiter  *auth.Limiter
 	// lockout counts failures per account name (the limiter counts per address).
 	lockout *auth.Lockout
+	prefs   *prefs.Store
 	// configMu serialises config saves, see configWrite.
 	configMu sync.Mutex
 	totp     *totpState
@@ -170,6 +173,7 @@ func New(cfg Config) http.Handler {
 		users:    &auth.Users{File: cfg.UsersFile, Legacy: cfg.AuthFile},
 		limiter:  auth.NewLimiter(loginMax, loginWindow, cfg.Now),
 		lockout:  auth.NewLockout(accountFailMax, accountLockWindow, cfg.Now),
+		prefs:    &prefs.Store{File: cfg.PrefsFile},
 		totp:     newTOTPState(cfg.Now),
 		tokens:   &auth.Tokens{File: cfg.TokensFile, Now: cfg.Now},
 
@@ -183,6 +187,8 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/logout", s.authed(s.logout))
 	mux.HandleFunc("GET /api/me", s.authed(s.me))
 	mux.HandleFunc("POST /api/me/password", s.authed(s.mePassword))
+	mux.HandleFunc("GET /api/me/prefs", s.authed(s.mePrefsGet))
+	mux.HandleFunc("PUT /api/me/prefs", s.authed(s.mePrefsPut))
 	mux.HandleFunc("POST /api/me/totp/setup", s.authed(s.totpSetup))
 	mux.HandleFunc("POST /api/me/totp/enable", s.authed(s.totpEnable))
 	mux.HandleFunc("POST /api/me/totp/recovery", s.authed(s.totpRecovery))

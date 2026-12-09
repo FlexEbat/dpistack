@@ -29,6 +29,7 @@ import { start as startBackups } from "./modules/backups.js";
 import * as shell from "./modules/shell.js";
 import * as i18n from "./modules/i18n.js";
 import * as theme from "./modules/theme.js";
+import { start as startPrefs } from "./modules/prefs.js";
 import { start as startVersion } from "./modules/version.js";
 import { menu, noteHeight, revealOnce, skipLink } from "./modules/chrome.js";
 
@@ -467,6 +468,9 @@ function showView(name) {
 }
 
 let stopVersion = null;
+// The preferences of the signed-in user (theme, language, the system block): kept on
+// the server, started after each sign-in and stopped when the sign-in page shows.
+let prefsSync = null;
 
 const notice = httpsNotice.createNotice({
   dialog: $("https-notice"),
@@ -477,6 +481,10 @@ const notice = httpsNotice.createNotice({
 async function showOverview() {
   // Who is signed in decides which entries of the menu are shown.
   me = await api("/api/me").catch(() => me);
+  // What this user chose in another browser is applied before the first screen.
+  prefsSync?.stop();
+  prefsSync = startPrefs({ api, theme, i18n, storage: store }); // store: the browser storage, or one that keeps nothing
+  await prefsSync.ready;
   for (const b of document.querySelectorAll("#nav button[data-view]")) {
     b.hidden = !account.visibleViews([b.dataset.view], me.perms).length;
   }
@@ -514,6 +522,8 @@ async function showOverview() {
 }
 
 function showLogin() {
+  prefsSync?.stop();
+  prefsSync = null;
   stopVersion?.();
   stopVersion = null;
   stopView?.();
@@ -525,10 +535,17 @@ function showLogin() {
 
 // The language menu is on the sign-in page and in the top bar; a click opens it
 // and a choice in it changes the language.
-topbar.langMenu(document, { options: i18n.LANG_OPTIONS, current: i18n.lang, select: (code) => i18n.setLang(code), onChange: i18n.onChange });
+topbar.langMenu(document, { options: i18n.LANG_OPTIONS, current: i18n.lang, select: (code) => {
+    prefsSync?.save("lang", code);
+    return i18n.setLang(code);
+  }, onChange: i18n.onChange });
 // The theme menu, likewise: the system's theme, light, dark.
 theme.init();
-topbar.themeMenu(document, { options: theme.THEME_OPTIONS, current: theme.pref, select: (code) => theme.set(code) });
+topbar.themeMenu(document, { options: theme.THEME_OPTIONS, current: theme.pref, select: (code) => {
+    prefsSync?.save("theme", code);
+    return theme.set(code);
+  } });
+window.addEventListener("dpistack:pref", (e) => prefsSync?.save(e.detail.key, e.detail.value));
 
 async function boot() {
   await i18n.init(); // the language is on before the first screen is shown
