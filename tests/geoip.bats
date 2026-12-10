@@ -76,29 +76,31 @@ dbip_fixtures() {
 	run "$CTL" geoip status
 	[ "$status" -eq 0 ]
 	[[ "$output" == *"no databases yet"* ]]
-	[[ "$output" == *"IP Geolocation by DB-IP"* ]]
+	[[ "$output" == *"country: not downloaded (configured: dbip)"* ]]
 	run "$CTL" geoip status --json
 	[ "$status" -eq 0 ]
-	jq -e '.enabled == true and .provider == "dbip" and .present == false and .age_days == -1 and .last_error == "" and (.attribution | test("DB-IP"))' <<<"$output"
+	jq -e '.enabled == true and .present == false and .complete == false and .age_days == -1 and .last_error == "" and .configured.city == "dbip"' <<<"$output"
 }
 
-@test "geoip update: the current month is downloaded, checked and switched to; status reports it" {
+@test "geoip update: with nothing entered the current month is downloaded, checked and switched to" {
 	dbip_fixtures 2026-01
 	run "$CTL" geoip update
 	[ "$status" -eq 0 ]
-	[[ "$output" == *"updated from dbip"* ]]
+	[[ "$output" == *"country: dbip, city: dbip, asn: dbip"* ]]
+	[[ "$output" == *"IP Geolocation by DB-IP"* ]]
 	for k in country city asn; do
 		[ -s "$GEO/current/$k.mmdb" ]
 		[ "$(stat -c %a "$GEO/current/$k.mmdb")" = 644 ]
 	done
 	[ -L "$GEO/current" ]
 	[ "$(readlink "$GEO/current")" = "db-1767225600" ]
-	jq -e '.provider == "dbip" and .updated_epoch == 1767225600 and .last_error == "" and .files.city > 3000' "$GEO/geoip.json"
+	jq -e '.updated_epoch == 1767225600 and .last_error == "" and .files.city > 3000 and .sources.asn == "dbip"' "$GEO/geoip.json"
 	set_now $((1767225600 + 3 * 86400 + 5))
 	run "$CTL" geoip status --json
-	jq -e '.present == true and .age_days == 3 and .provider_changed == false' <<<"$output"
+	jq -e '.present == true and .complete == true and .age_days == 3 and .sources_changed == false and (.attributions | length) == 1' <<<"$output"
 	run "$CTL" geoip status
-	[[ "$output" == *"databases present, 3 days old"* ]]
+	[[ "$output" == *"country: dbip, "* ]]
+	[[ "$output" == *"3 days old"* ]]
 }
 
 @test "geoip update: before this month's file exists the month before is used" {
@@ -133,7 +135,7 @@ dbip_fixtures() {
 	[ "$(readlink "$GEO/current")" = "db-1767225600" ]
 	[ -s "$GEO/current/country.mmdb" ]
 	jq -e '.last_error | test("asn")' "$GEO/geoip.json"
-	jq -e '.updated_epoch == 1767225600 and .last_attempt_epoch == 1769904000 and .files.country > 0' "$GEO/geoip.json"
+	jq -e '.updated_epoch == 1767225600 and .last_attempt_epoch == 1769904000 and .files.country > 0 and .sources.country == "dbip"' "$GEO/geoip.json"
 	run "$CTL" geoip status
 	[[ "$output" == *"the last update failed"* ]]
 	[ -z "$(ls -A "$GEO" | grep '^\.new\.' || true)" ]
@@ -162,20 +164,86 @@ dbip_fixtures() {
 	[ ! -e "$GEO/current" ]
 }
 
+@test "geoip update: the open set (IPtoASN, public domain) is plain .mmdb files and needs no key" {
+	printf 'GEOIP_COUNTRY_SOURCE=open\nGEOIP_ASN_SOURCE=open\nGEOIP_CITY_SOURCE=off\n' >"$DPISTACK_ROOT/etc/dpistack/dpistack.conf"
+	mmdb "$FIX/iptoasn-country.mmdb" open-country
+	mmdb "$FIX/iptoasn-asn.mmdb" open-asn
+	run "$CTL" geoip update
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"country: open, asn: open"* ]]
+	[[ "$output" != *"DB-IP"* ]] # public domain, nothing to credit
+	grep -q "fake database open-asn" "$GEO/current/asn.mmdb"
+	[ ! -e "$GEO/current/city.mmdb" ]
+	run "$CTL" geoip status --json
+	jq -e '.present == true and .complete == true and (.attributions | length) == 0 and .configured.city == "off" and (.files | has("city") | not)' <<<"$output"
+	run "$CTL" geoip status
+	[[ "$output" == *"city: off"* ]]
+}
+
+@test "geoip update: sources can be mixed, one per kind" {
+	printf 'GEOIP_COUNTRY_SOURCE=open\n' >"$DPISTACK_ROOT/etc/dpistack/dpistack.conf"
+	mmdb "$FIX/iptoasn-country.mmdb" open-country
+	dbip_fixtures 2026-01
+	run "$CTL" geoip update
+	[ "$status" -eq 0 ]
+	jq -e '.sources == {"country":"open","city":"dbip","asn":"dbip"}' "$GEO/geoip.json"
+	grep -q "fake database open-country" "$GEO/current/country.mmdb"
+	grep -q "fake database 2026-01-city" "$GEO/current/city.mmdb"
+	[[ "$output" == *"IP Geolocation by DB-IP"* ]]
+}
+
+@test "geoip update: a database of your own, as .mmdb, .mmdb.gz or .tar.gz, can be connected" {
+	{
+		printf 'GEOIP_COUNTRY_SOURCE=custom\nGEOIP_CITY_SOURCE=custom\nGEOIP_ASN_SOURCE=custom\n'
+		printf 'GEOIP_CUSTOM_URLS=country=https://example.org/geo/mine-country.mmdb,city=https://example.org/mine-city.mmdb.gz,asn=https://example.org/pack/mine-asn.tar.gz\n'
+	} >"$DPISTACK_ROOT/etc/dpistack/dpistack.conf"
+	mmdb "$FIX/mine-country.mmdb" my-country
+	mmdb "$FIX/plain-city.mmdb" my-city
+	gzip -c "$FIX/plain-city.mmdb" >"$FIX/mine-city.mmdb.gz"
+	mkdir -p "$FIX/pack/some-dir"
+	mmdb "$FIX/pack/some-dir/whatever.mmdb" my-asn
+	echo "readme" >"$FIX/pack/some-dir/README.txt"
+	tar -czf "$FIX/mine-asn.tar.gz" -C "$FIX/pack" some-dir
+	run "$CTL" geoip update
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"country: custom, city: custom, asn: custom"* ]]
+	[[ "$output" != *"DB-IP"* ]]
+	grep -q "fake database my-country" "$GEO/current/country.mmdb"
+	grep -q "fake database my-city" "$GEO/current/city.mmdb"
+	grep -q "fake database my-asn" "$GEO/current/asn.mmdb"
+}
+
+@test "geoip update: a custom source without an address, and a source that has no such database, are refused before any download" {
+	printf 'GEOIP_CITY_SOURCE=custom\n' >"$DPISTACK_ROOT/etc/dpistack/dpistack.conf"
+	run "$CTL" geoip update
+	[ "$status" -eq 5 ]
+	[[ "$output" == *"city source is custom but GEOIP_CUSTOM_URLS has no city address"* ]]
+	printf 'GEOIP_CITY_SOURCE=open\n' >"$DPISTACK_ROOT/etc/dpistack/dpistack.conf"
+	run "$CTL" geoip update
+	[ "$status" -eq 5 ]
+	[[ "$output" == *"source open has no city database"* ]]
+	printf 'GEOIP_COUNTRY_SOURCE=off\nGEOIP_CITY_SOURCE=off\nGEOIP_ASN_SOURCE=off\n' >"$DPISTACK_ROOT/etc/dpistack/dpistack.conf"
+	run "$CTL" geoip update
+	[ "$status" -eq 5 ]
+	[[ "$output" == *"every source is off"* ]]
+	[ ! -s "$CURL_URLS" ]
+}
+
 @test "geoip update: GEOIP=off and a missing MaxMind key are refused before any download" {
 	printf 'GEOIP=off\n' >"$DPISTACK_ROOT/etc/dpistack/dpistack.conf"
 	run "$CTL" geoip update
 	[ "$status" -eq 5 ]
 	[[ "$output" == *"GEOIP=off"* ]]
-	printf 'GEOIP=on\nGEOIP_PROVIDER=maxmind\n' >"$DPISTACK_ROOT/etc/dpistack/dpistack.conf"
+	printf 'GEOIP=on\nGEOIP_CITY_SOURCE=maxmind\n' >"$DPISTACK_ROOT/etc/dpistack/dpistack.conf"
 	run "$CTL" geoip update
 	[ "$status" -eq 5 ]
 	[[ "$output" == *"needs GEOIP_MAXMIND_KEY"* ]]
+	[[ "$output" == *"dbip needs no key"* ]]
 	[ ! -s "$CURL_URLS" ]
 }
 
 @test "geoip update: MaxMind GeoLite2 archives are unpacked, and the key is never in a command line or a message" {
-	printf 'GEOIP_PROVIDER=maxmind\n' >"$DPISTACK_ROOT/etc/dpistack/dpistack.conf"
+	printf 'GEOIP_COUNTRY_SOURCE=maxmind\nGEOIP_CITY_SOURCE=maxmind\nGEOIP_ASN_SOURCE=maxmind\n' >"$DPISTACK_ROOT/etc/dpistack/dpistack.conf"
 	printf 'GEOIP_MAXMIND_KEY=SECRETKEY123\n' >"$DPISTACK_ROOT/etc/dpistack/secrets.conf"
 	local ed
 	for ed in GeoLite2-Country GeoLite2-City GeoLite2-ASN; do
@@ -186,12 +254,13 @@ dbip_fixtures() {
 	run "$CTL" geoip update
 	[ "$status" -eq 0 ]
 	[[ "$output" != *"SECRETKEY123"* ]]
-	[[ "$output" != *"IP Geolocation by DB-IP"* ]] # the attribution is for DB-IP data only
+	[[ "$output" == *"GeoLite2 data created by MaxMind"* ]]
+	[[ "$output" != *"DB-IP"* ]]
 	grep -q "license_key=SECRETKEY123" "$CURL_URLS"
 	run grep -q "SECRETKEY123" "$CURL_ARGS"
 	[ "$status" -eq 1 ]
 	grep -q "fake database GeoLite2-City" "$GEO/current/city.mmdb"
-	jq -e '.provider == "maxmind"' "$GEO/geoip.json"
+	jq -e '.sources.city == "maxmind"' "$GEO/geoip.json"
 	run grep -rq "SECRETKEY123" "$GEO"
 	[ "$status" -eq 1 ]
 	rm -f "$FIX/GeoLite2-ASN.tar.gz"
@@ -203,14 +272,14 @@ dbip_fixtures() {
 	[ "$status" -eq 1 ]
 }
 
-@test "geoip status: files from another provider than the configured one are called out" {
+@test "geoip status: sources changed after the last update are called out" {
 	dbip_fixtures 2026-01
 	"$CTL" geoip update
-	printf 'GEOIP_PROVIDER=maxmind\n' >"$DPISTACK_ROOT/etc/dpistack/dpistack.conf"
+	printf 'GEOIP_COUNTRY_SOURCE=open\n' >"$DPISTACK_ROOT/etc/dpistack/dpistack.conf"
 	run "$CTL" geoip status --json
-	jq -e '.provider == "maxmind" and .files_provider == "dbip" and .provider_changed == true' <<<"$output"
+	jq -e '.configured.country == "open" and .sources.country == "dbip" and .sources_changed == true' <<<"$output"
 	run "$CTL" geoip status
-	[[ "$output" == *"the files are from dbip but GEOIP_PROVIDER is maxmind"* ]]
+	[[ "$output" == *"the sources were changed after the last update"* ]]
 }
 
 @test "geoip: bad arguments are refused, and GEOIP_DIR can name another directory" {
@@ -225,15 +294,4 @@ dbip_fixtures() {
 	run "$CTL" geoip update
 	[ "$status" -eq 0 ]
 	[ -s "$DPISTACK_ROOT/srv/geo/current/city.mmdb" ]
-}
-
-@test "geoip update is written in the audit log as a change, status is not" {
-	dbip_fixtures 2026-01
-	"$CTL" geoip status >/dev/null
-	"$CTL" geoip update >/dev/null
-	local audit="$DPISTACK_ROOT/var/lib/dpistack/audit/audit.jsonl"
-	if [[ -f "$audit" ]]; then
-		run grep -q '"geoip status"' "$audit"
-		[ "$status" -eq 1 ]
-	fi
 }

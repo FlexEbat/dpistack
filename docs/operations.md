@@ -85,14 +85,23 @@ The `dpistack-watch` timer checks, every `WATCH_INTERVAL_SEC`, the services, the
 ## Metrics
 ## GeoIP
 
-`dpistack geoip status [--json]` says whether the country, city and network (autonomous system) databases are on this host, how old they are, which provider they came from, and what the last update said. `dpistack geoip update` downloads them, checks that each one is a complete MaxMind DB file, and switches to the new set with one rename, so a reader sees the old files or the new ones and a failed download keeps the old ones. The files are in `GEOIP_DIR` (`auto` is `/var/lib/dpistack/geoip`), under `current/country.mmdb`, `city.mmdb` and `asn.mmdb`.
+The panel and the commands can show the country, the city and the network (autonomous system) of an address. The databases for that are files on this host, so no address is ever sent anywhere to be looked up, and nothing has to be entered: the default source, DB-IP Lite, needs no account and no key.
 
-`GEOIP_PROVIDER=dbip` (the default) uses the free DB-IP Lite databases and needs no account; `maxmind` uses GeoLite2 and needs a licence key: `dpistack settings secret GEOIP_MAXMIND_KEY`. The key goes to the download server over HTTPS and is never in a command line or a message. No address is ever sent to look it up: the databases are downloaded and read on this host. `GEOIP=off` switches the feature off.
+`dpistack geoip status [--json]` says which databases are on this host, which source each came from, how old they are and what the last update said. `dpistack geoip update` downloads them, checks that each one is a complete MaxMind DB file, and switches to the new set with one rename, so a reader sees the old files or the new ones and a failed download keeps the old ones. The files are in `GEOIP_DIR` (`auto` is `/var/lib/dpistack/geoip`), under `current/country.mmdb`, `city.mmdb` and `asn.mmdb`.
 
-DB-IP Lite is licensed CC BY 4.0: IP Geolocation by [DB-IP](https://db-ip.com).
+Each of the three databases has a source of its own: `GEOIP_COUNTRY_SOURCE`, `GEOIP_CITY_SOURCE` and `GEOIP_ASN_SOURCE`.
 
+| Source | What it is | Account | Kinds |
+| --- | --- | --- | --- |
+| `dbip` (default) | DB-IP Lite, monthly, CC BY 4.0 | none | country, city, asn |
+| `open` | IPtoASN through the ip-location-db releases, public domain, daily | none | country, asn |
+| `maxmind` | GeoLite2 | a licence key: `dpistack settings secret GEOIP_MAXMIND_KEY` | country, city, asn |
+| `custom` | an address of your own in `GEOIP_CUSTOM_URLS` | as that server wants | any |
+| `off` | this kind is not kept | | |
 
-See the "Metrics" section of [README.md](../README.md): the `/metrics` endpoint, the token, a ready entry for `scrape_configs`, the built-in VictoriaMetrics or Prometheus storage.
+A database of your own is connected with `GEOIP_CUSTOM_URLS=country=https://example.org/country.mmdb.gz,asn=https://example.org/asn.tar.gz` and the source `custom` for those kinds. The address may be a plain `.mmdb` file, a `.mmdb.gz` file or a `.tar.gz` archive with an `.mmdb` file in it, and it must use https. A licence key is only ever needed for `maxmind`; it goes to the download server over HTTPS and is never in a command line or a message. `GEOIP=off` switches the feature off.
+
+DB-IP Lite is licensed CC BY 4.0: IP Geolocation by [DB-IP](https://db-ip.com). `dpistack geoip status` prints the notice that the sources in use ask for.
 
 ## The metrics stack
 
