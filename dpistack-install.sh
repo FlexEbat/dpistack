@@ -104,6 +104,8 @@ source "$LIB_DIR/history.sh"
 source "$LIB_DIR/pending.sh"
 # shellcheck source=lib/alerts.sh
 source "$LIB_DIR/alerts.sh"
+# shellcheck source=lib/geoip.sh
+source "$LIB_DIR/geoip.sh"
 # shellcheck source=lib/profiles.sh
 source "$LIB_DIR/profiles.sh"
 # shellcheck source=lib/tokens.sh
@@ -2761,7 +2763,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.87.0"
+DPISTACK_VERSION="0.88.0"
 
 : "${DRY_RUN:=0}"
 
@@ -3704,7 +3706,7 @@ RULES_SEARCH_MAX=50
 # Every verb that ctl_dispatch knows, for "did you mean" and for completion.
 CTL_ALL_VERBS=(status start stop restart reload logs config-read config-write config-revert config-history
 	settings self-update update migrate reconfigure rules-update rules-sources rules-group rules-sid rules-search rules-stats
-	rules-history rules-describe rules-find rules-facets rules-local exceptions alerts tokens security iface mode
+	rules-history rules-describe rules-find rules-facets rules-local exceptions alerts geoip tokens security iface mode
 	mode-confirm ips fw panel-passwd test health diagnose runtime users backup version help rules config info)
 
 ctl_usage() {
@@ -3745,6 +3747,8 @@ Usage: dpistack <command> [arguments]
   alerts history [--limit N] [--json]  what people did and the status changes of the watchdog, newest first
   alerts ack|resolve|reopen <key> [--note T] [--by NAME] | snooze <key> --for 1h|4h|24h|7d
                                      set the state of an alert (key: watch:<check> or sid:<number>)
+  geoip status [--json] | update      the country, city and network databases of the addresses:
+                                     what is on this host, or download and renew them (GEOIP)
   alerts assign <key> --to NAME [--note T] [--by NAME] | unassign <key>
                                      say who looks after an alert; the state does not change
   exceptions list [--json] | add suppress|limit <sid> [--track src|dst] [--ip ADDR] [--count N --seconds S] [--days N|--never] [--note TEXT] | remove <id> | prune
@@ -6859,6 +6863,7 @@ audit_wanted() {
 	# line, only when it removed something (exc_prune).
 	exceptions) [[ "$sub" == add || "$sub" == remove ]] ;;
 	tokens) [[ "$sub" == create || "$sub" == revoke ]] ;;
+	geoip) [[ "$sub" == update ]] ;;
 	alerts) [[ "$sub" == ack || "$sub" == snooze || "$sub" == resolve || "$sub" == reopen ]] ;;
 	backup) [[ "$sub" == create || "$sub" == restore ]] ;;
 	mode) [[ "$sub" == ids || "$sub" == ips ]] ;;
@@ -7144,6 +7149,7 @@ ctl_dispatch() {
 	rules-search) cmd_rules_search "$@" ;;
 	exceptions) cmd_exceptions "$@" ;;
 	alerts) cmd_alerts "$@" ;;
+	geoip) cmd_geoip "$@" ;;
 	tokens) cmd_tokens "$@" ;;
 	security) cmd_security "$@" ;;
 	rules-stats) rules_stats "$@" ;;
@@ -7632,6 +7638,377 @@ cmd_exceptions() {
 		exc_prune
 		;;
 	*) fail 2 "exceptions: unknown subcommand: $sub" ;;
+	esac
+}
+DPISTACK_BUNDLE_END
+put lib/geoip.sh 644 <<'DPISTACK_BUNDLE_END'
+#!/usr/bin/env bash
+# GeoIP databases (task 87): `dpistack geoip status|update`.
+#
+# The country, city and autonomous-system databases are .mmdb files that stay
+# on this host, so no address is ever sent anywhere to be looked up. Each of the
+# three has a source of its own (GEOIP_COUNTRY_SOURCE, GEOIP_CITY_SOURCE,
+# GEOIP_ASN_SOURCE):
+#
+#   dbip     DB-IP Lite, monthly files of db-ip.com, CC BY 4.0, no account  (country, city, asn)
+#   open     IPtoASN through the ip-location-db releases, public domain, renewed daily  (country, asn)
+#   maxmind  GeoLite2, MaxMind, a licence key in secrets.conf  (country, city, asn)
+#   custom   an address of your own in GEOIP_CUSTOM_URLS  (any kind)
+#   off      this kind is not kept
+#
+# The default needs nothing entered: DB-IP is keyless. All sources give files of
+# the MaxMind DB format and of the GeoLite2 record layout.
+#
+# Layout of GEOIP_DIR:
+#   db-<epoch>/country.mmdb city.mmdb asn.mmdb   one downloaded set (only the kinds that are on)
+#   current -> db-<epoch>                        what a reader opens
+#   geoip.json                                   sources, time, sizes, last error
+#
+# An update fills a new directory and checks it, then moves one symlink with a
+# rename, so a reader sees the old set or the new set, never a mix, and a failed
+# download leaves the old set where it was.
+
+GEOIP_KINDS=(country city asn)
+GEOIP_DBIP_ATTRIBUTION="IP Geolocation by DB-IP (https://db-ip.com)"
+GEOIP_MAXMIND_ATTRIBUTION="This product includes GeoLite2 data created by MaxMind, available from https://www.maxmind.com"
+GEOIP_OPEN_BASE="https://github.com/sapics/ip-location-db/releases/download/latest"
+
+# geoip_conf <KEY> <default> - one key as the file has it. The verbs do not load
+# the whole configuration (the panel calls them too), they read the key they
+# need, the secret one from secrets.conf, as backup_conf does.
+geoip_conf() {
+	local key="$1" def="$2" file line val=""
+	case "$key" in
+	GEOIP_MAXMIND_KEY) file="$(path_secrets)" ;;
+	*) file="$(path_conf)" ;;
+	esac
+	if [[ -r "$file" ]]; then
+		line=$(grep -E "^${key}=" "$file" | tail -n 1)
+		val="${line#*=}"
+	fi
+	printf '%s\n' "${val:-$def}"
+}
+
+geoip_now() { "${DPISTACK_NOW_CMD:-date}" +%s; }
+
+# geoip_dir - GEOIP_DIR, with `auto` resolved under the state directory.
+geoip_dir() {
+	local d
+	d=$(geoip_conf GEOIP_DIR auto)
+	if [[ "$d" == auto ]]; then
+		echo "$(path_state_dir)/geoip"
+	else
+		echo "${DPISTACK_ROOT}${d}"
+	fi
+}
+
+# geoip_source <kind> - the source this kind is configured for.
+geoip_source() {
+	local up="${1^^}"
+	geoip_conf "GEOIP_${up}_SOURCE" dbip
+}
+
+# geoip_marker_ok <file> - a MaxMind DB ends with the metadata marker
+# (\xab\xcd\xef"MaxMind.com"), so a file cut short, an HTML error page or a
+# file of another kind does not have it in its last 128 KiB.
+geoip_marker_ok() {
+	local marker
+	marker=$(printf '\xab\xcd\xefMaxMind.com')
+	tail -c 131072 "$1" 2>/dev/null | LC_ALL=C grep -qaF -- "$marker"
+}
+
+# geoip_fetch <out> <url> - the URL goes to curl on its standard input, so a
+# licence key inside it is not in the argument list that `ps` shows.
+geoip_fetch() {
+	local out="$1" url="$2"
+	printf 'url = "%s"\n' "$url" |
+		curl -fsSL --retry 3 --retry-delay 5 --connect-timeout 20 --max-time 900 -o "$out" -K - 2>/dev/null
+}
+
+# geoip_candidates <source> <kind> <epoch> - the URLs a source offers for one
+# kind, newest first; nothing when it has no such database. DB-IP publishes a
+# file for each month early in that month, so before it has appeared the month
+# before is used.
+geoip_candidates() {
+	local source="$1" kind="$2" epoch="$3" ym prev ed pair
+	case "$source" in
+	dbip)
+		ym=$(date -u -d "@$epoch" +%Y-%m)
+		prev=$(date -u -d "$(date -u -d "@$epoch" +%Y-%m-01) -1 month" +%Y-%m)
+		echo "https://download.db-ip.com/free/dbip-${kind}-lite-${ym}.mmdb.gz"
+		echo "https://download.db-ip.com/free/dbip-${kind}-lite-${prev}.mmdb.gz"
+		;;
+	open)
+		case "$kind" in
+		country) echo "$GEOIP_OPEN_BASE/iptoasn-country.mmdb" ;;
+		asn) echo "$GEOIP_OPEN_BASE/iptoasn-asn.mmdb" ;;
+		esac
+		;;
+	maxmind)
+		case "$kind" in
+		country) ed=GeoLite2-Country ;;
+		city) ed=GeoLite2-City ;;
+		asn) ed=GeoLite2-ASN ;;
+		esac
+		echo "https://download.maxmind.com/app/geoip_download?edition_id=${ed}&license_key=$(geoip_conf GEOIP_MAXMIND_KEY "")&suffix=tar.gz"
+		;;
+	custom)
+		local IFS=','
+		for pair in $(geoip_conf GEOIP_CUSTOM_URLS ""); do
+			[[ "${pair%%=*}" == "$kind" ]] && echo "${pair#*=}"
+		done
+		;;
+	esac
+}
+
+# geoip_unpack <raw> <out> - the download is a plain .mmdb, a gzip of one, or a
+# .tar.gz with an .mmdb in it; the file itself tells which. Returns 1 with the
+# reason in GEOIP_ERR.
+geoip_unpack() {
+	local raw="$1" out="$2" kind="$3" magic member members
+	magic=$(head -c 2 "$raw" 2>/dev/null | od -An -tx1 | tr -d ' \n')
+	if [[ "$magic" == 1f8b ]]; then
+		if ! gzip -t "$raw" 2>/dev/null; then
+			GEOIP_ERR="the $kind download is not a complete gzip file"
+			return 1
+		fi
+		# tar reads a short file that is not an archive as an empty one, so an
+		# archive is a file that lists at least one member
+		members=$(tar -tzf "$raw" 2>/dev/null)
+		if [[ -n "$members" ]]; then
+			member=$(grep -m1 '\.mmdb$' <<<"$members")
+			if [[ -z "$member" ]] || ! tar -xzOf "$raw" "$member" >"$out" 2>/dev/null || [[ ! -s "$out" ]]; then
+				GEOIP_ERR="the $kind archive holds no .mmdb file"
+				return 1
+			fi
+		else
+			gzip -dc "$raw" >"$out" 2>/dev/null || {
+				GEOIP_ERR="the $kind download could not be unpacked"
+				return 1
+			}
+		fi
+	else
+		cp "$raw" "$out" || {
+			GEOIP_ERR="the $kind download could not be copied"
+			return 1
+		}
+	fi
+	return 0
+}
+
+# geoip_get_one <source> <kind> <epoch> <workdir> - downloads, unpacks and checks
+# one database into <workdir>/<kind>.mmdb. Returns 1 with a message in GEOIP_ERR.
+geoip_get_one() {
+	local source="$1" kind="$2" epoch="$3" work="$4" url got=0 raw
+	raw="$work/$kind.download"
+	while IFS= read -r url; do
+		[[ -n "$url" ]] || continue
+		rm -f "$raw"
+		if geoip_fetch "$raw" "$url"; then
+			got=1
+			break
+		fi
+	done < <(geoip_candidates "$source" "$kind" "$epoch")
+	if ((!got)); then
+		GEOIP_ERR="could not download the $kind database"
+		return 1
+	fi
+	geoip_unpack "$raw" "$work/$kind.mmdb" "$kind" || return 1
+	rm -f "$raw"
+	if ! geoip_marker_ok "$work/$kind.mmdb"; then
+		GEOIP_ERR="the $kind database is not a MaxMind DB file"
+		return 1
+	fi
+	return 0
+}
+
+# geoip_write_status <dir> <epoch> <set> <error> <sources-json> - the status file
+# is replaced in one rename. With a set name the sizes of its files and the
+# sources they came from are recorded; after a failed attempt what the last good
+# update recorded is kept and only the attempt and the error change.
+geoip_write_status() {
+	local dir="$1" epoch="$2" cur="$3" err="$4" sources="$5" tmp updated=0 set="" files='{}' src='{}'
+	if [[ -r "$dir/geoip.json" ]]; then
+		updated=$(jq -r '.updated_epoch // 0' "$dir/geoip.json" 2>/dev/null || echo 0)
+		set=$(jq -r '.set // ""' "$dir/geoip.json" 2>/dev/null)
+		files=$(jq -c '.files // {}' "$dir/geoip.json" 2>/dev/null || echo '{}')
+		src=$(jq -c '.sources // {}' "$dir/geoip.json" 2>/dev/null || echo '{}')
+	fi
+	if [[ -n "$cur" ]]; then
+		local k size
+		files='{}'
+		for k in "${GEOIP_KINDS[@]}"; do
+			[[ -f "$dir/$cur/$k.mmdb" ]] || continue
+			size=$(stat -c %s "$dir/$cur/$k.mmdb" 2>/dev/null || echo 0)
+			files=$(jq -c --arg k "$k" --argjson s "$size" '. + {($k): $s}' <<<"$files")
+		done
+		updated="$epoch"
+		set="$cur"
+		src="$sources"
+	fi
+	tmp=$(mktemp "$dir/.geoip-json.XXXXXX") || return 1
+	jq -n --argjson updated "${updated:-0}" --arg set "$set" --argjson files "$files" --argjson sources "$src" \
+		--argjson attempt "$epoch" --arg err "$err" '
+		{version: 2, updated_epoch: $updated, set: $set, files: $files, sources: $sources,
+		 last_attempt_epoch: $attempt, last_error: $err}' >"$tmp" || {
+		rm -f "$tmp"
+		return 1
+	}
+	chmod 0644 "$tmp"
+	mv -f "$tmp" "$dir/geoip.json"
+}
+
+# geoip_attributions <sources-json> - the notices the sources in use ask for.
+geoip_attributions() {
+	local s="$1"
+	jq -e 'any(.[]; . == "dbip")' <<<"$s" >/dev/null 2>&1 && echo "$GEOIP_DBIP_ATTRIBUTION"
+	jq -e 'any(.[]; . == "maxmind")' <<<"$s" >/dev/null 2>&1 && echo "$GEOIP_MAXMIND_ATTRIBUTION"
+	return 0
+}
+
+# geoip_update - downloads the databases that are on, checks them, and switches
+# to them in one rename.
+geoip_update() {
+	local dir epoch work kind source stamp lock_fd key sources='{}' wanted=0 uses_maxmind=0
+	[[ "$(geoip_conf GEOIP on)" == on ]] || fail 5 "geoip: GEOIP=off, nothing to update"
+	for kind in "${GEOIP_KINDS[@]}"; do
+		source=$(geoip_source "$kind")
+		[[ "$source" == off ]] && continue
+		wanted=$((wanted + 1))
+		[[ "$source" == maxmind ]] && uses_maxmind=1
+		if [[ "$source" == custom && -z "$(geoip_candidates custom "$kind" 0)" ]]; then
+			fail 5 "geoip: the $kind source is custom but GEOIP_CUSTOM_URLS has no $kind address"
+		fi
+		if [[ -z "$(geoip_candidates "$source" "$kind" 0)" ]]; then
+			fail 5 "geoip: the source $source has no $kind database"
+		fi
+	done
+	((wanted > 0)) || fail 5 "geoip: every source is off, nothing to update"
+	key=$(geoip_conf GEOIP_MAXMIND_KEY "")
+	if ((uses_maxmind)) && [[ -z "$key" ]]; then
+		fail 5 "geoip: a source is maxmind and needs GEOIP_MAXMIND_KEY (dpistack settings secret GEOIP_MAXMIND_KEY); dbip needs no key"
+	fi
+	command -v curl >/dev/null 2>&1 || fail 1 "geoip: curl is needed"
+	command -v jq >/dev/null 2>&1 || fail 1 "geoip: jq is needed"
+	command -v flock >/dev/null 2>&1 || fail 1 "geoip: flock is needed"
+	dir=$(geoip_dir)
+	mkdir -p "$dir" || fail 1 "geoip: cannot create $dir"
+	chmod 0755 "$dir"
+	exec {lock_fd}>"$dir/.lock" || fail 1 "geoip: cannot open the lock"
+	flock -n "$lock_fd" || fail 1 "geoip: another update is running"
+	epoch=$(geoip_now)
+	work=$(mktemp -d "$dir/.new.XXXXXX") || fail 1 "geoip: cannot make a work directory"
+	GEOIP_ERR=""
+	for kind in "${GEOIP_KINDS[@]}"; do
+		source=$(geoip_source "$kind")
+		[[ "$source" == off ]] && continue
+		if ! geoip_get_one "$source" "$kind" "$epoch" "$work"; then
+			rm -rf "$work"
+			geoip_write_status "$dir" "$epoch" "" "$GEOIP_ERR" ""
+			fail 1 "geoip: $GEOIP_ERR; the old databases are kept"
+		fi
+		sources=$(jq -c --arg k "$kind" --arg s "$source" '. + {($k): $s}' <<<"$sources")
+	done
+	stamp="db-$epoch"
+	rm -rf "${dir:?}/$stamp"
+	chmod 0755 "$work"
+	chmod 0644 "$work"/*.mmdb
+	mv "$work" "$dir/$stamp" || {
+		rm -rf "$work"
+		fail 1 "geoip: cannot move the new databases in place"
+	}
+	if ! { ln -sfn "$stamp" "$dir/.current.new" && mv -T -f "$dir/.current.new" "$dir/current"; }; then
+		fail 1 "geoip: cannot switch to the new databases"
+	fi
+	local old
+	for old in "$dir"/db-*; do
+		[[ -d "$old" && "$(basename "$old")" != "$stamp" ]] && rm -rf "$old"
+	done
+	geoip_write_status "$dir" "$epoch" "$stamp" "" "$sources"
+	log INFO "geoip: databases updated ($(jq -r 'to_entries | map(.key + "=" + .value) | join(" ")' <<<"$sources"))"
+	echo "geoip: updated, files in $dir/current ($(jq -r 'to_entries | map(.key + ": " + .value) | join(", ")' <<<"$sources"))"
+	geoip_attributions "$sources"
+	return 0
+}
+
+# geoip_status [--json] - what is on this host, where from, and how old it is.
+geoip_status() {
+	local json=0
+	while (($#)); do
+		case "$1" in
+		--json) json=1 ;;
+		*) fail 2 "geoip status: only --json" ;;
+		esac
+		shift
+	done
+	command -v jq >/dev/null 2>&1 || fail 1 "geoip: jq is needed"
+	local dir enabled now updated=0 age=-1 err="" attempt=0 files='{}' have='{}' conf='{}' k present=false complete=true changed=false
+	dir=$(geoip_dir)
+	enabled=$(geoip_conf GEOIP on)
+	now=$(geoip_now)
+	if [[ -r "$dir/geoip.json" ]]; then
+		updated=$(jq -r '.updated_epoch // 0' "$dir/geoip.json" 2>/dev/null || echo 0)
+		err=$(jq -r '.last_error // ""' "$dir/geoip.json" 2>/dev/null)
+		attempt=$(jq -r '.last_attempt_epoch // 0' "$dir/geoip.json" 2>/dev/null || echo 0)
+		files=$(jq -c '.files // {}' "$dir/geoip.json" 2>/dev/null || echo '{}')
+		have=$(jq -c '.sources // {}' "$dir/geoip.json" 2>/dev/null || echo '{}')
+	fi
+	for k in "${GEOIP_KINDS[@]}"; do
+		conf=$(jq -c --arg k "$k" --arg s "$(geoip_source "$k")" '. + {($k): $s}' <<<"$conf")
+		if [[ -s "$dir/current/$k.mmdb" ]]; then
+			present=true
+		elif [[ "$(geoip_source "$k")" != off ]]; then
+			complete=false
+		fi
+		[[ "$(jq -r --arg k "$k" '.[$k] // "off"' <<<"$have")" != "$(geoip_source "$k")" ]] && changed=true
+	done
+	[[ "$present" == true && "$updated" -gt 0 ]] && age=$(((now - updated) / 86400))
+	[[ "$present" == false ]] && changed=false
+	local attr
+	attr=$(geoip_attributions "$have")
+	if ((json)); then
+		jq -n --arg enabled "$enabled" --arg dir "$dir" --argjson present "$present" --argjson complete "$complete" \
+			--argjson changed "$changed" --argjson updated "$updated" --argjson age "$age" --argjson files "$files" \
+			--argjson have "$have" --argjson conf "$conf" --argjson attempt "$attempt" --arg err "$err" --arg attr "$attr" '
+			{enabled: ($enabled == "on"), dir: $dir, present: $present, complete: $complete, sources_changed: $changed,
+			 updated_epoch: $updated, age_days: $age, files: $files, sources: $have, configured: $conf,
+			 last_attempt_epoch: $attempt, last_error: $err, attributions: ($attr | split("\n") | map(select(. != "")))}'
+		return 0
+	fi
+	echo "geoip: $enabled, dir $dir"
+	for k in "${GEOIP_KINDS[@]}"; do
+		local have_k size
+		have_k=$(jq -r --arg k "$k" '.[$k] // ""' <<<"$have")
+		size=$(jq -r --arg k "$k" '.[$k] // 0' <<<"$files")
+		if [[ "$(geoip_source "$k")" == off ]]; then
+			echo "geoip: $k: off"
+		elif [[ -s "$dir/current/$k.mmdb" ]]; then
+			echo "geoip: $k: ${have_k:-unknown}, $((size / 1024)) KiB (configured: $(geoip_source "$k"))"
+		else
+			echo "geoip: $k: not downloaded (configured: $(geoip_source "$k"))"
+		fi
+	done
+	if [[ "$present" == true ]]; then
+		echo "geoip: $age days old"
+		[[ "$changed" == true ]] && echo "geoip: the sources were changed after the last update; run dpistack geoip update"
+	else
+		echo "geoip: no databases yet; run dpistack geoip update"
+	fi
+	[[ -n "$err" ]] && echo "geoip: the last update failed: $err"
+	[[ -n "$attr" ]] && echo "$attr"
+	return 0
+}
+
+cmd_geoip() {
+	local sub="${1:-}"
+	[[ $# -ge 1 ]] && shift
+	case "$sub" in
+	status) geoip_status "$@" ;;
+	update)
+		[[ $# -eq 0 ]] || fail 2 "geoip update takes no arguments"
+		geoip_update
+		;;
+	*) fail 2 "geoip: status [--json] | update" ;;
 	esac
 }
 DPISTACK_BUNDLE_END
@@ -8310,6 +8687,12 @@ declare -gA KEY_HINT=(
 	[DETECT_NOTIFY]='Send Suricata detections (alerts) to the delivery channels, not only the health of the stack.'
 	[ALERT_INDEX]='Keep one entry per Suricata rule, so an old alert nobody has looked at stays in the Alert Center even when eve.json has moved on.'
 	[ALERT_INDEX_DAYS]='How many days an entry stays after the last alert of its rule.'
+	[GEOIP]='Show the country, city and network of an address, from a database kept on this host; no address is sent anywhere. The database is downloaded and renewed by the command dpistack geoip update.'
+	[GEOIP_COUNTRY_SOURCE]='Where the country database comes from: dbip is the free Lite database (licence CC BY 4.0), open is IPtoASN (public domain, renewed daily), maxmind is GeoLite2 and needs a licence key, custom is the address you give below, off shows no country.'
+	[GEOIP_CITY_SOURCE]='Where the city database comes from: dbip is the free Lite database (licence CC BY 4.0), maxmind is GeoLite2 and needs a licence key, custom is the address you give below, off shows no city.'
+	[GEOIP_ASN_SOURCE]='Where the network (autonomous system) database comes from: dbip is the free Lite database (licence CC BY 4.0), open is IPtoASN (public domain, renewed daily), maxmind is GeoLite2 and needs a licence key, custom is the address you give below, off shows no network.'
+	[GEOIP_CUSTOM_URLS]='A database of your own for every kind whose source is custom, as kind=https address pairs separated by commas, for example country=https://example.org/country.mmdb.gz. A plain .mmdb file, a .mmdb.gz file or a .tar.gz archive with one .mmdb file in it.'
+	[GEOIP_DIR]='Where the database files are kept; auto is /var/lib/dpistack/geoip.'
 	[HISTORY_ENABLE]='Keep a daily summary of traffic, applications, devices and alerts, for dpistack report and dpistack devices.'
 	[HISTORY_DAYS]='How many days of daily summaries to keep.'
 	[DEVICE_NEW_NOTIFY]='Send a message when an address of a private range shows up that was never seen before. Needs HISTORY_ENABLE=yes.'
@@ -8327,6 +8710,7 @@ declare -gA KEY_HINT=(
 	[ALERT_TG_TOKEN]='Telegram bot token. Stored apart from the main configuration.'
 	[ALERT_SMTP_URL]='SMTP address, for example smtps://user:pass@host:465. Stored apart.'
 	[ALERT_WEBHOOK_URL]='Address of the webhook (Slack, Discord, ntfy topic or your own). It is the credential, so it is stored apart.'
+	[GEOIP_MAXMIND_KEY]='The MaxMind licence key, only for the maxmind provider. It is kept in secrets.conf and never shown.'
 	[METRICS_TOKEN]='Access token for /metrics. Stored apart.'
 )
 DPISTACK_BUNDLE_END
@@ -9160,6 +9544,7 @@ menu_key_skipped() {
 	ALERT_MAIL_* | ALERT_SMTP_URL) [[ "${CONF[WATCH_ENABLE]:-yes}" == "$n" || ",${CONF[ALERT_CHANNELS]:-}," != *",mail,"* ]] && return 0 ;;
 	ALERT_WEBHOOK_*) [[ "${CONF[WATCH_ENABLE]:-yes}" == "$n" || ",${CONF[ALERT_CHANNELS]:-}," != *",webhook,"* ]] && return 0 ;;
 	ALERT_SYSLOG_*) [[ "${CONF[WATCH_ENABLE]:-yes}" == "$n" || ",${CONF[ALERT_CHANNELS]:-}," != *",syslog,"* ]] && return 0 ;;
+	GEOIP_COUNTRY_SOURCE | GEOIP_CITY_SOURCE | GEOIP_ASN_SOURCE | GEOIP_CUSTOM_URLS | GEOIP_MAXMIND_KEY | GEOIP_DIR) [[ "${CONF[GEOIP]:-on}" == off ]] && return 0 ;;
 	ALERT_INDEX) [[ "${CONF[WATCH_ENABLE]:-yes}" == "$n" || "$suri" == "$n" ]] && return 0 ;;
 	ALERT_INDEX_DAYS) [[ "${CONF[WATCH_ENABLE]:-yes}" == "$n" || "$suri" == "$n" || "${CONF[ALERT_INDEX]:-yes}" != "$y" ]] && return 0 ;;
 	HISTORY_ENABLE) [[ "${CONF[WATCH_ENABLE]:-yes}" == "$n" || "$suri" == "$n" ]] && return 0 ;;
@@ -12632,6 +13017,9 @@ SCHEMA_PATTERN[ALERT_MAIL_FROM]='^[A-Za-z0-9._%+@-]+$'
 SCHEMA_PATTERN[ALERT_TG_TOKEN]='^[0-9A-Za-z:_-]+$'
 SCHEMA_PATTERN[ALERT_SMTP_URL]="^smtps?://${_url}\$"
 SCHEMA_PATTERN[ALERT_WEBHOOK_URL]="^https?://${_url}\$"
+SCHEMA_PATTERN[GEOIP_CUSTOM_URLS]='^(country|city|asn)=https://[^ ,]+(,(country|city|asn)=https://[^ ,]+)*$'
+SCHEMA_PATTERN[GEOIP_DIR]='^(auto|/[A-Za-z0-9._/-]+)$'
+SCHEMA_PATTERN[GEOIP_MAXMIND_KEY]='^[0-9A-Za-z_-]{1,80}$'
 SCHEMA_PATTERN[BACKUP_SCHEDULE]='^(off|[A-Za-z0-9*][A-Za-z0-9*:,./ -]*)$'
 SCHEMA_PATTERN[BACKUP_DIR]='^/[A-Za-z0-9._/-]*$'
 SCHEMA_PATTERN[BACKUP_AGE_RECIPIENT]='^age1[a-z0-9]{50,70}$'
@@ -12770,6 +13158,12 @@ schema_init() {
 	_schema_add 'DETECT_NOTIFY|enum|no|yes,no|advanced|watch|watch|light|no'
 	_schema_add 'ALERT_INDEX|enum|yes|yes,no|advanced|watch|watch|light|no'
 	_schema_add 'ALERT_INDEX_DAYS|int|30|1..365|advanced|watch|watch|light|no'
+	_schema_add 'GEOIP|enum|on|on,off|advanced|components|verify|light|no'
+	_schema_add 'GEOIP_COUNTRY_SOURCE|enum|dbip|dbip,open,maxmind,custom,off|advanced|components|verify|light|no'
+	_schema_add 'GEOIP_CITY_SOURCE|enum|dbip|dbip,maxmind,custom,off|advanced|components|verify|light|no'
+	_schema_add 'GEOIP_ASN_SOURCE|enum|dbip|dbip,open,maxmind,custom,off|advanced|components|verify|light|no'
+	_schema_add 'GEOIP_CUSTOM_URLS|free|||advanced|components|verify|light|no'
+	_schema_add 'GEOIP_DIR|free|auto||advanced|components|verify|light|no'
 	_schema_add 'HISTORY_ENABLE|enum|no|yes,no|advanced|watch|watch|light|no'
 	_schema_add 'HISTORY_DAYS|int|90|1..3650|advanced|watch|watch|light|no'
 	_schema_add 'DEVICE_NEW_NOTIFY|enum|no|yes,no|advanced|watch|watch|light|no'
@@ -12790,6 +13184,7 @@ schema_init() {
 	_schema_add 'ALERT_TG_TOKEN|free|||advanced|watch|watch|light|yes'
 	_schema_add 'ALERT_SMTP_URL|free|||advanced|watch|watch|light|yes'
 	_schema_add 'ALERT_WEBHOOK_URL|free|||advanced|watch|watch|light|yes'
+	_schema_add 'GEOIP_MAXMIND_KEY|free|||advanced|components|verify|light|yes'
 	_schema_add 'METRICS_TOKEN|free|||advanced|metrics|metrics panel|heavy|yes'
 }
 
@@ -12853,6 +13248,7 @@ schema_depends_init() {
 	_schema_depend 'WATCH_ENABLE=yes ALERT_CHANNELS~webhook' 'ALERT_WEBHOOK_*'
 	_schema_depend 'WATCH_ENABLE=yes ALERT_CHANNELS~syslog' 'ALERT_SYSLOG_*'
 	_schema_depend 'WATCH_ENABLE=yes SURICATA_ENABLE=yes' DETECT_NOTIFY
+	_schema_depend 'GEOIP=on' 'GEOIP_*_SOURCE' GEOIP_CUSTOM_URLS GEOIP_MAXMIND_KEY GEOIP_DIR
 	_schema_depend 'WATCH_ENABLE=yes SURICATA_ENABLE=yes' ALERT_INDEX
 	_schema_depend 'WATCH_ENABLE=yes SURICATA_ENABLE=yes ALERT_INDEX=yes' ALERT_INDEX_DAYS
 	_schema_depend 'WATCH_ENABLE=yes SURICATA_ENABLE=yes' HISTORY_ENABLE
@@ -18263,7 +18659,7 @@ _dpistack() {
 	cur="${COMP_WORDS[COMP_CWORD]}"
 	prev="${COMP_WORDS[COMP_CWORD - 1]}"
 	verb="${COMP_WORDS[1]:-}"
-	local verbs="install reconfigure upgrade uninstall diag status start stop restart reload logs config config-read config-write config-revert config-history settings self-update update migrate rules rules-update rules-sources rules-group rules-sid rules-search rules-stats rules-history rules-describe rules-find rules-facets rules-local exceptions alerts tokens security iface mode mode-confirm ips fw panel-passwd test health diagnose runtime users backup version help info"
+	local verbs="install reconfigure upgrade uninstall diag status start stop restart reload logs config config-read config-write config-revert config-history settings self-update update migrate rules rules-update rules-sources rules-group rules-sid rules-search rules-stats rules-history rules-describe rules-find rules-facets rules-local exceptions alerts geoip tokens security iface mode mode-confirm ips fw panel-passwd test health diagnose runtime users backup version help info"
 	local components="suricata evebox ntopng redis victoriametrics prometheus node_exporter grafana panel watch rules"
 	local configs="suricata.yaml evebox.yaml ntopng.conf dpistack.conf local.rules enable.conf disable.conf modify.conf drop.conf threshold.config"
 	local words=""
@@ -18281,6 +18677,7 @@ _dpistack() {
 		users) ((COMP_CWORD == 2)) && words="list add passwd role disable enable remove" ;;
 		tokens) ((COMP_CWORD == 2)) && words="create list revoke" ;;
 		alerts) ((COMP_CWORD == 2)) && words="list history ack resolve reopen snooze assign unassign" ;;
+		geoip) ((COMP_CWORD == 2)) && words="status update" ;;
 		exceptions) ((COMP_CWORD == 2)) && words="list add remove prune" ;;
 		iface) ((COMP_CWORD == 2)) && words="list add remove" ;;
 		test) ((COMP_CWORD == 2)) && words="bittorrent https all" ;;

@@ -1135,7 +1135,14 @@
   "to is only for assign": "to допустим только для assign",
   "action is ack, snooze, resolve, reopen, assign or unassign": "action — ack, snooze, resolve, reopen, assign или unassign",
   "a preference is refused: unknown key or value": "настройка отклонена: неизвестный ключ или значение",
-  "the preferences could not be saved": "настройки не удалось сохранить"
+  "the preferences could not be saved": "настройки не удалось сохранить",
+  "Where the database files are kept; auto is /var/lib/dpistack/geoip.": "Где лежат файлы базы; auto — /var/lib/dpistack/geoip.",
+  "The MaxMind licence key, only for the maxmind provider. It is kept in secrets.conf and never shown.": "Лицензионный ключ MaxMind, только для провайдера maxmind. Хранится в secrets.conf и никогда не показывается.",
+  "Show the country, city and network of an address, from a database kept on this host; no address is sent anywhere. The database is downloaded and renewed by the command dpistack geoip update.": "Показывать страну, город и сеть адреса по базе, которая лежит на этом хосте; ни один адрес никуда не отправляется. База скачивается и обновляется командой dpistack geoip update.",
+  "Where the country database comes from: dbip is the free Lite database (licence CC BY 4.0), open is IPtoASN (public domain, renewed daily), maxmind is GeoLite2 and needs a licence key, custom is the address you give below, off shows no country.": "Откуда база стран: dbip — бесплатная база Lite (лицензия CC BY 4.0), open — IPtoASN (общественное достояние, обновляется ежедневно), maxmind — GeoLite2, нужен лицензионный ключ, custom — адрес, который вы укажете ниже, off — страна не показывается.",
+  "Where the city database comes from: dbip is the free Lite database (licence CC BY 4.0), maxmind is GeoLite2 and needs a licence key, custom is the address you give below, off shows no city.": "Откуда база городов: dbip — бесплатная база Lite (лицензия CC BY 4.0), maxmind — GeoLite2, нужен лицензионный ключ, custom — адрес, который вы укажете ниже, off — город не показывается.",
+  "Where the network (autonomous system) database comes from: dbip is the free Lite database (licence CC BY 4.0), open is IPtoASN (public domain, renewed daily), maxmind is GeoLite2 and needs a licence key, custom is the address you give below, off shows no network.": "Откуда база сетей (автономных систем): dbip — бесплатная база Lite (лицензия CC BY 4.0), open — IPtoASN (общественное достояние, обновляется ежедневно), maxmind — GeoLite2, нужен лицензионный ключ, custom — адрес, который вы укажете ниже, off — сеть не показывается.",
+  "A database of your own for every kind whose source is custom, as kind=https address pairs separated by commas, for example country=https://example.org/country.mmdb.gz. A plain .mmdb file, a .mmdb.gz file or a .tar.gz archive with one .mmdb file in it.": "Своя база для каждого вида, источник которого custom: пары вид=адрес https через запятую, например country=https://example.org/country.mmdb.gz. Обычный файл .mmdb, файл .mmdb.gz или архив .tar.gz с одним файлом .mmdb."
  },
  "patterns": [
   {

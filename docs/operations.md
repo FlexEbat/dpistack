@@ -83,8 +83,25 @@ By default Suricata works as IDS: it watches traffic and blocks nothing. `dpista
 The `dpistack-watch` timer checks, every `WATCH_INTERVAL_SEC`, the services, the ports, the freshness of `eve.json`, packet drops, the disk space and the age of the rules (the `WATCH_*` thresholds). A failed component is restarted at most three times an hour (`WATCH_AUTORESTART`). Alerts go to the `ALERT_CHANNELS` channels: `panel`, `log`, `tg` (Telegram), `mail`, `webhook` (JSON, Slack, Discord or ntfy) and `syslog`. The Telegram token, the SMTP address and the webhook address are kept as secrets. With `DETECT_NOTIFY=yes` the watchdog also sends the alerts of Suricata of the severity `DETECT_NOTIFY_SEVERITY` and above, once per signature and address pair in `DETECT_NOTIFY_DEDUP_MIN` minutes and at most `DETECT_NOTIFY_MAX_PER_HOUR` an hour; what the limit held back is announced in one message.
 
 ## Metrics
+## GeoIP
 
-See the "Metrics" section of [README.md](../README.md): the `/metrics` endpoint, the token, a ready entry for `scrape_configs`, the built-in VictoriaMetrics or Prometheus storage.
+The panel and the commands can show the country, the city and the network (autonomous system) of an address. The databases for that are files on this host, so no address is ever sent anywhere to be looked up, and nothing has to be entered: the default source, DB-IP Lite, needs no account and no key.
+
+`dpistack geoip status [--json]` says which databases are on this host, which source each came from, how old they are and what the last update said. `dpistack geoip update` downloads them, checks that each one is a complete MaxMind DB file, and switches to the new set with one rename, so a reader sees the old files or the new ones and a failed download keeps the old ones. The files are in `GEOIP_DIR` (`auto` is `/var/lib/dpistack/geoip`), under `current/country.mmdb`, `city.mmdb` and `asn.mmdb`.
+
+Each of the three databases has a source of its own: `GEOIP_COUNTRY_SOURCE`, `GEOIP_CITY_SOURCE` and `GEOIP_ASN_SOURCE`.
+
+| Source | What it is | Account | Kinds |
+| --- | --- | --- | --- |
+| `dbip` (default) | DB-IP Lite, monthly, CC BY 4.0 | none | country, city, asn |
+| `open` | IPtoASN through the ip-location-db releases, public domain, daily | none | country, asn |
+| `maxmind` | GeoLite2 | a licence key: `dpistack settings secret GEOIP_MAXMIND_KEY` | country, city, asn |
+| `custom` | an address of your own in `GEOIP_CUSTOM_URLS` | as that server wants | any |
+| `off` | this kind is not kept | | |
+
+A database of your own is connected with `GEOIP_CUSTOM_URLS=country=https://example.org/country.mmdb.gz,asn=https://example.org/asn.tar.gz` and the source `custom` for those kinds. The address may be a plain `.mmdb` file, a `.mmdb.gz` file or a `.tar.gz` archive with an `.mmdb` file in it, and it must use https. A licence key is only ever needed for `maxmind`; it goes to the download server over HTTPS and is never in a command line or a message. `GEOIP=off` switches the feature off.
+
+DB-IP Lite is licensed CC BY 4.0: IP Geolocation by [DB-IP](https://db-ip.com). `dpistack geoip status` prints the notice that the sources in use ask for.
 
 ## The metrics stack
 

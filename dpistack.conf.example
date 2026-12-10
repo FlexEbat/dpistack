@@ -38,6 +38,14 @@ DETECT_NOTIFY_DEDUP_MIN=60
 DETECT_NOTIFY_MAX_PER_HOUR=20
 DETECT_NOTIFY_SEVERITY=high
 DEVICE_NEW_NOTIFY=no
+# country, city and autonomous system of an address, from databases on this host; they download and renew themselves, nothing is entered
+# sources: dbip (DB-IP Lite), open (IPtoASN, public domain), maxmind (GeoLite2, a key in secrets.conf), custom (GEOIP_CUSTOM_URLS), off
+GEOIP=on
+GEOIP_ASN_SOURCE=dbip
+GEOIP_CITY_SOURCE=dbip
+GEOIP_COUNTRY_SOURCE=dbip
+GEOIP_CUSTOM_URLS=
+GEOIP_DIR=auto
 HISTORY_DAYS=90
 HISTORY_ENABLE=no
 EVEBOX_DB=sqlite
