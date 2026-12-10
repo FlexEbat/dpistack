@@ -105,6 +105,9 @@ declare -gA KEY_HINT=(
 	[DETECT_NOTIFY]='Send Suricata detections (alerts) to the delivery channels, not only the health of the stack.'
 	[ALERT_INDEX]='Keep one entry per Suricata rule, so an old alert nobody has looked at stays in the Alert Center even when eve.json has moved on.'
 	[ALERT_INDEX_DAYS]='How many days an entry stays after the last alert of its rule.'
+	[GEOIP]='Show the country, city and network of an address, from a database kept on this host; no address is sent anywhere. The database is downloaded and renewed by the command dpistack geoip update.'
+	[GEOIP_PROVIDER]='Where the database comes from: dbip is the free Lite database (no account, licence CC BY 4.0), maxmind is MaxMind GeoLite2 and needs the licence key below.'
+	[GEOIP_DIR]='Where the database files are kept; auto is /var/lib/dpistack/geoip.'
 	[HISTORY_ENABLE]='Keep a daily summary of traffic, applications, devices and alerts, for dpistack report and dpistack devices.'
 	[HISTORY_DAYS]='How many days of daily summaries to keep.'
 	[DEVICE_NEW_NOTIFY]='Send a message when an address of a private range shows up that was never seen before. Needs HISTORY_ENABLE=yes.'
@@ -122,5 +125,6 @@ declare -gA KEY_HINT=(
 	[ALERT_TG_TOKEN]='Telegram bot token. Stored apart from the main configuration.'
 	[ALERT_SMTP_URL]='SMTP address, for example smtps://user:pass@host:465. Stored apart.'
 	[ALERT_WEBHOOK_URL]='Address of the webhook (Slack, Discord, ntfy topic or your own). It is the credential, so it is stored apart.'
+	[GEOIP_MAXMIND_KEY]='The MaxMind licence key, only for the maxmind provider. It is kept in secrets.conf and never shown.'
 	[METRICS_TOKEN]='Access token for /metrics. Stored apart.'
 )

@@ -83,6 +83,14 @@ By default Suricata works as IDS: it watches traffic and blocks nothing. `dpista
 The `dpistack-watch` timer checks, every `WATCH_INTERVAL_SEC`, the services, the ports, the freshness of `eve.json`, packet drops, the disk space and the age of the rules (the `WATCH_*` thresholds). A failed component is restarted at most three times an hour (`WATCH_AUTORESTART`). Alerts go to the `ALERT_CHANNELS` channels: `panel`, `log`, `tg` (Telegram), `mail`, `webhook` (JSON, Slack, Discord or ntfy) and `syslog`. The Telegram token, the SMTP address and the webhook address are kept as secrets. With `DETECT_NOTIFY=yes` the watchdog also sends the alerts of Suricata of the severity `DETECT_NOTIFY_SEVERITY` and above, once per signature and address pair in `DETECT_NOTIFY_DEDUP_MIN` minutes and at most `DETECT_NOTIFY_MAX_PER_HOUR` an hour; what the limit held back is announced in one message.
 
 ## Metrics
+## GeoIP
+
+`dpistack geoip status [--json]` says whether the country, city and network (autonomous system) databases are on this host, how old they are, which provider they came from, and what the last update said. `dpistack geoip update` downloads them, checks that each one is a complete MaxMind DB file, and switches to the new set with one rename, so a reader sees the old files or the new ones and a failed download keeps the old ones. The files are in `GEOIP_DIR` (`auto` is `/var/lib/dpistack/geoip`), under `current/country.mmdb`, `city.mmdb` and `asn.mmdb`.
+
+`GEOIP_PROVIDER=dbip` (the default) uses the free DB-IP Lite databases and needs no account; `maxmind` uses GeoLite2 and needs a licence key: `dpistack settings secret GEOIP_MAXMIND_KEY`. The key goes to the download server over HTTPS and is never in a command line or a message. No address is ever sent to look it up: the databases are downloaded and read on this host. `GEOIP=off` switches the feature off.
+
+DB-IP Lite is licensed CC BY 4.0: IP Geolocation by [DB-IP](https://db-ip.com).
+
 
 See the "Metrics" section of [README.md](../README.md): the `/metrics` endpoint, the token, a ready entry for `scrape_configs`, the built-in VictoriaMetrics or Prometheus storage.
 

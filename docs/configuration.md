@@ -52,6 +52,10 @@ The file is made by `scripts/gen-config-doc.sh` from the key schema; do not edit
 | `PIN_VERSIONS` | yes \| no | `no` | heavy | Pin the installed versions so a system update does not change them. |
 | `PANEL_SOURCE` | auto \| build \| prebuilt | `auto` | heavy | How to get the panel program: build it, take a ready one or choose automatically. (advanced) |
 | `PANEL_RUNTIME` | native \| docker | `native` | heavy | Where the panel runs: as a service on the host or as a Docker container (host commands go through nsenter). |
+| `GEOIP` | on \| off | `on` | light | Show the country, city and network of an address, from a database kept on this host; no address is sent anywhere. The database is downloaded and renewed by the command dpistack geoip update. (advanced) |
+| `GEOIP_PROVIDER` | dbip \| maxmind | `dbip` | light | Where the database comes from: dbip is the free Lite database (no account, licence CC BY 4.0), maxmind is MaxMind GeoLite2 and needs the licence key below. (advanced) |
+| `GEOIP_DIR` | string | `auto` | light | Where the database files are kept; auto is /var/lib/dpistack/geoip. (advanced) |
+| `GEOIP_MAXMIND_KEY` | secret | empty | light | The MaxMind licence key, only for the maxmind provider. It is kept in secrets.conf and never shown. (advanced) |
 
 ## Events and storage
 

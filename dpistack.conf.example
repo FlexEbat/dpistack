@@ -38,6 +38,10 @@ DETECT_NOTIFY_DEDUP_MIN=60
 DETECT_NOTIFY_MAX_PER_HOUR=20
 DETECT_NOTIFY_SEVERITY=high
 DEVICE_NEW_NOTIFY=no
+# country, city and autonomous system of an address, from a database on this host (dbip: DB-IP Lite, maxmind: GeoLite2 with GEOIP_MAXMIND_KEY in secrets.conf)
+GEOIP=on
+GEOIP_DIR=auto
+GEOIP_PROVIDER=dbip
 HISTORY_DAYS=90
 HISTORY_ENABLE=no
 EVEBOX_DB=sqlite

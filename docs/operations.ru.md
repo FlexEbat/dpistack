@@ -82,6 +82,14 @@ dpistack iface remove eth1       # последний интерфейс уда�
 
 Таймер `dpistack-watch` раз в `WATCH_INTERVAL_SEC` проверяет службы, порты, свежесть `eve.json`, потери пакетов, место на диске и возраст правил (пороги `WATCH_*`). Упавший компонент перезапускается не чаще трёх раз в час (`WATCH_AUTORESTART`). Оповещения идут в каналы `ALERT_CHANNELS`: `panel`, `log`, `tg` (Telegram), `mail`, `webhook` (JSON, Slack, Discord или ntfy) и `syslog`. Токен Telegram, адрес SMTP и адрес вебхука хранятся как секреты. При `DETECT_NOTIFY=yes` сторож также отправляет срабатывания Suricata важности `DETECT_NOTIFY_SEVERITY` и выше: раз в `DETECT_NOTIFY_DEDUP_MIN` минут на пару сигнатура и адреса и не больше `DETECT_NOTIFY_MAX_PER_HOUR` в час; то, что удержал лимит, объявляется одним сообщением.
 
+## GeoIP
+
+`dpistack geoip status [--json]` показывает, есть ли на этом хосте базы страны, города и сети (автономной системы), сколько им дней, от какого провайдера они и что сказало последнее обновление. `dpistack geoip update` скачивает их, проверяет, что каждый файл — целая база формата MaxMind DB, и переключается на новый набор одним переименованием: читатель видит либо старые файлы, либо новые, а неудачная загрузка оставляет старые. Файлы лежат в `GEOIP_DIR` (`auto` — это `/var/lib/dpistack/geoip`) как `current/country.mmdb`, `city.mmdb` и `asn.mmdb`.
+
+`GEOIP_PROVIDER=dbip` (по умолчанию) берёт бесплатные базы DB-IP Lite и не требует учётной записи; `maxmind` берёт GeoLite2 и требует лицензионный ключ: `dpistack settings secret GEOIP_MAXMIND_KEY`. Ключ уходит на сервер загрузки по HTTPS и никогда не попадает ни в командную строку, ни в сообщение. Ни один адрес не отправляется для поиска: базы скачиваются и читаются на этом хосте. `GEOIP=off` выключает возможность.
+
+DB-IP Lite распространяется по лицензии CC BY 4.0: IP Geolocation by [DB-IP](https://db-ip.com).
+
 ## Метрики
 
 См. раздел «Метрики» в [README.ru.md](../README.ru.md): эндпоинт `/metrics`, токен, готовая запись для `scrape_configs`, встроенное хранилище VictoriaMetrics или Prometheus.

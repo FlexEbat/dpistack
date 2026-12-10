@@ -73,6 +73,8 @@ SCHEMA_PATTERN[ALERT_MAIL_FROM]='^[A-Za-z0-9._%+@-]+$'
 SCHEMA_PATTERN[ALERT_TG_TOKEN]='^[0-9A-Za-z:_-]+$'
 SCHEMA_PATTERN[ALERT_SMTP_URL]="^smtps?://${_url}\$"
 SCHEMA_PATTERN[ALERT_WEBHOOK_URL]="^https?://${_url}\$"
+SCHEMA_PATTERN[GEOIP_DIR]='^(auto|/[A-Za-z0-9._/-]+)$'
+SCHEMA_PATTERN[GEOIP_MAXMIND_KEY]='^[0-9A-Za-z_-]{1,80}$'
 SCHEMA_PATTERN[BACKUP_SCHEDULE]='^(off|[A-Za-z0-9*][A-Za-z0-9*:,./ -]*)$'
 SCHEMA_PATTERN[BACKUP_DIR]='^/[A-Za-z0-9._/-]*$'
 SCHEMA_PATTERN[BACKUP_AGE_RECIPIENT]='^age1[a-z0-9]{50,70}$'
@@ -211,6 +213,9 @@ schema_init() {
 	_schema_add 'DETECT_NOTIFY|enum|no|yes,no|advanced|watch|watch|light|no'
 	_schema_add 'ALERT_INDEX|enum|yes|yes,no|advanced|watch|watch|light|no'
 	_schema_add 'ALERT_INDEX_DAYS|int|30|1..365|advanced|watch|watch|light|no'
+	_schema_add 'GEOIP|enum|on|on,off|advanced|components|verify|light|no'
+	_schema_add 'GEOIP_PROVIDER|enum|dbip|dbip,maxmind|advanced|components|verify|light|no'
+	_schema_add 'GEOIP_DIR|free|auto||advanced|components|verify|light|no'
 	_schema_add 'HISTORY_ENABLE|enum|no|yes,no|advanced|watch|watch|light|no'
 	_schema_add 'HISTORY_DAYS|int|90|1..3650|advanced|watch|watch|light|no'
 	_schema_add 'DEVICE_NEW_NOTIFY|enum|no|yes,no|advanced|watch|watch|light|no'
@@ -231,6 +236,7 @@ schema_init() {
 	_schema_add 'ALERT_TG_TOKEN|free|||advanced|watch|watch|light|yes'
 	_schema_add 'ALERT_SMTP_URL|free|||advanced|watch|watch|light|yes'
 	_schema_add 'ALERT_WEBHOOK_URL|free|||advanced|watch|watch|light|yes'
+	_schema_add 'GEOIP_MAXMIND_KEY|free|||advanced|components|verify|light|yes'
 	_schema_add 'METRICS_TOKEN|free|||advanced|metrics|metrics panel|heavy|yes'
 }
 
@@ -294,6 +300,8 @@ schema_depends_init() {
 	_schema_depend 'WATCH_ENABLE=yes ALERT_CHANNELS~webhook' 'ALERT_WEBHOOK_*'
 	_schema_depend 'WATCH_ENABLE=yes ALERT_CHANNELS~syslog' 'ALERT_SYSLOG_*'
 	_schema_depend 'WATCH_ENABLE=yes SURICATA_ENABLE=yes' DETECT_NOTIFY
+	_schema_depend 'GEOIP=on' GEOIP_PROVIDER GEOIP_DIR
+	_schema_depend 'GEOIP=on GEOIP_PROVIDER=maxmind' GEOIP_MAXMIND_KEY
 	_schema_depend 'WATCH_ENABLE=yes SURICATA_ENABLE=yes' ALERT_INDEX
 	_schema_depend 'WATCH_ENABLE=yes SURICATA_ENABLE=yes ALERT_INDEX=yes' ALERT_INDEX_DAYS
 	_schema_depend 'WATCH_ENABLE=yes SURICATA_ENABLE=yes' HISTORY_ENABLE

@@ -69,6 +69,8 @@ source "$LIB_DIR/history.sh"
 source "$LIB_DIR/pending.sh"
 # shellcheck source=lib/alerts.sh
 source "$LIB_DIR/alerts.sh"
+# shellcheck source=lib/geoip.sh
+source "$LIB_DIR/geoip.sh"
 # shellcheck source=lib/profiles.sh
 source "$LIB_DIR/profiles.sh"
 # shellcheck source=lib/tokens.sh

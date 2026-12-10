@@ -1135,7 +1135,11 @@
   "to is only for assign": "to допустим только для assign",
   "action is ack, snooze, resolve, reopen, assign or unassign": "action — ack, snooze, resolve, reopen, assign или unassign",
   "a preference is refused: unknown key or value": "настройка отклонена: неизвестный ключ или значение",
-  "the preferences could not be saved": "настройки не удалось сохранить"
+  "the preferences could not be saved": "настройки не удалось сохранить",
+  "Where the database comes from: dbip is the free Lite database (no account, licence CC BY 4.0), maxmind is MaxMind GeoLite2 and needs the licence key below.": "Откуда база: dbip — бесплатная база Lite (без учётной записи, лицензия CC BY 4.0), maxmind — MaxMind GeoLite2, нужен лицензионный ключ ниже.",
+  "Where the database files are kept; auto is /var/lib/dpistack/geoip.": "Где лежат файлы базы; auto — /var/lib/dpistack/geoip.",
+  "The MaxMind licence key, only for the maxmind provider. It is kept in secrets.conf and never shown.": "Лицензионный ключ MaxMind, только для провайдера maxmind. Хранится в secrets.conf и никогда не показывается.",
+  "Show the country, city and network of an address, from a database kept on this host; no address is sent anywhere. The database is downloaded and renewed by the command dpistack geoip update.": "Показывать страну, город и сеть адреса по базе, которая лежит на этом хосте; ни один адрес никуда не отправляется. База скачивается и обновляется командой dpistack geoip update."
  },
  "patterns": [
   {

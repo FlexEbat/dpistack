@@ -22,7 +22,7 @@ RULES_SEARCH_MAX=50
 # Every verb that ctl_dispatch knows, for "did you mean" and for completion.
 CTL_ALL_VERBS=(status start stop restart reload logs config-read config-write config-revert config-history
 	settings self-update update migrate reconfigure rules-update rules-sources rules-group rules-sid rules-search rules-stats
-	rules-history rules-describe rules-find rules-facets rules-local exceptions alerts tokens security iface mode
+	rules-history rules-describe rules-find rules-facets rules-local exceptions alerts geoip tokens security iface mode
 	mode-confirm ips fw panel-passwd test health diagnose runtime users backup version help rules config info)
 
 ctl_usage() {
@@ -63,6 +63,8 @@ Usage: dpistack <command> [arguments]
   alerts history [--limit N] [--json]  what people did and the status changes of the watchdog, newest first
   alerts ack|resolve|reopen <key> [--note T] [--by NAME] | snooze <key> --for 1h|4h|24h|7d
                                      set the state of an alert (key: watch:<check> or sid:<number>)
+  geoip status [--json] | update      the country, city and network databases of the addresses:
+                                     what is on this host, or download and renew them (GEOIP)
   alerts assign <key> --to NAME [--note T] [--by NAME] | unassign <key>
                                      say who looks after an alert; the state does not change
   exceptions list [--json] | add suppress|limit <sid> [--track src|dst] [--ip ADDR] [--count N --seconds S] [--days N|--never] [--note TEXT] | remove <id> | prune
@@ -3177,6 +3179,7 @@ audit_wanted() {
 	# line, only when it removed something (exc_prune).
 	exceptions) [[ "$sub" == add || "$sub" == remove ]] ;;
 	tokens) [[ "$sub" == create || "$sub" == revoke ]] ;;
+	geoip) [[ "$sub" == update ]] ;;
 	alerts) [[ "$sub" == ack || "$sub" == snooze || "$sub" == resolve || "$sub" == reopen ]] ;;
 	backup) [[ "$sub" == create || "$sub" == restore ]] ;;
 	mode) [[ "$sub" == ids || "$sub" == ips ]] ;;
@@ -3462,6 +3465,7 @@ ctl_dispatch() {
 	rules-search) cmd_rules_search "$@" ;;
 	exceptions) cmd_exceptions "$@" ;;
 	alerts) cmd_alerts "$@" ;;
+	geoip) cmd_geoip "$@" ;;
 	tokens) cmd_tokens "$@" ;;
 	security) cmd_security "$@" ;;
 	rules-stats) rules_stats "$@" ;;
