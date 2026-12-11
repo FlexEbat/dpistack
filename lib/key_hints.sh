@@ -111,6 +111,8 @@ declare -gA KEY_HINT=(
 	[GEOIP_ASN_SOURCE]='Where the network (autonomous system) database comes from: dbip is the free Lite database (licence CC BY 4.0), open is IPtoASN (public domain, renewed daily), maxmind is GeoLite2 and needs a licence key, custom is the address you give below, off shows no network.'
 	[GEOIP_CUSTOM_URLS]='A database of your own for every kind whose source is custom, as kind=https address pairs separated by commas, for example country=https://example.org/country.mmdb.gz. A plain .mmdb file, a .mmdb.gz file or a .tar.gz archive with one .mmdb file in it.'
 	[GEOIP_DIR]='Where the database files are kept; auto is /var/lib/dpistack/geoip.'
+	[GEOIP_UPDATE]='Renew the databases by themselves on a timer, and fetch them at once when they are missing. Off leaves updating to the command dpistack geoip update.'
+	[GEOIP_UPDATE_CALENDAR]='When the timer renews the databases, in the systemd calendar form: weekly, daily or a date such as Mon 03:00. A random delay of up to an hour is added.'
 	[HISTORY_ENABLE]='Keep a daily summary of traffic, applications, devices and alerts, for dpistack report and dpistack devices.'
 	[HISTORY_DAYS]='How many days of daily summaries to keep.'
 	[DEVICE_NEW_NOTIFY]='Send a message when an address of a private range shows up that was never seen before. Needs HISTORY_ENABLE=yes.'

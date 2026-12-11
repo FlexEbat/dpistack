@@ -29,18 +29,29 @@ GEOIP_DBIP_ATTRIBUTION="IP Geolocation by DB-IP (https://db-ip.com)"
 GEOIP_MAXMIND_ATTRIBUTION="This product includes GeoLite2 data created by MaxMind, available from https://www.maxmind.com"
 GEOIP_OPEN_BASE="https://github.com/sapics/ip-location-db/releases/download/latest"
 
-# geoip_conf <KEY> <default> - one key as the file has it. The verbs do not load
-# the whole configuration (the panel calls them too), they read the key they
-# need, the secret one from secrets.conf, as backup_conf does.
+# geoip_conf <KEY> <default> - one key. During an install or a reconfigure the
+# configuration is loaded and its value is the one in force; a verb run by hand
+# or by the timer does not load it (the panel calls the verbs too), so the key is
+# read from dpistack.conf, the secret one from secrets.conf, as backup_conf does.
 geoip_conf() {
 	local key="$1" def="$2" file line val=""
-	case "$key" in
-	GEOIP_MAXMIND_KEY) file="$(path_secrets)" ;;
-	*) file="$(path_conf)" ;;
-	esac
-	if [[ -r "$file" ]]; then
-		line=$(grep -E "^${key}=" "$file" | tail -n 1)
-		val="${line#*=}"
+	# shellcheck disable=SC2153 # CONF and SECRETS come from lib/config.sh
+	if declare -p CONF >/dev/null 2>&1; then
+		if [[ "$key" == GEOIP_MAXMIND_KEY ]]; then
+			val="${SECRETS[$key]:-}"
+		else
+			val="${CONF[$key]:-}"
+		fi
+	fi
+	if [[ -z "$val" ]]; then
+		case "$key" in
+		GEOIP_MAXMIND_KEY) file="$(path_secrets)" ;;
+		*) file="$(path_conf)" ;;
+		esac
+		if [[ -r "$file" ]]; then
+			line=$(grep -E "^${key}=" "$file" | tail -n 1)
+			val="${line#*=}"
+		fi
 	fi
 	printf '%s\n' "${val:-$def}"
 }

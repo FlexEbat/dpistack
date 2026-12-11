@@ -376,3 +376,52 @@ FAKE
 	[ "$(field watch.status status)" = "warn" ]
 	rm -f "$bad"
 }
+
+# geoip.age: the databases the timer renews by itself.
+geoip_fixture() {
+	# geoip_fixture <age in days> [last error]
+	local dir="$DPISTACK_ROOT/var/lib/dpistack/geoip"
+	mkdir -p "$dir/current"
+	head -c 100 /dev/zero >"$dir/current/city.mmdb"
+	jq -n --argjson u "$((NOW - $1 * 86400))" --arg e "${2:-}" '{version: 2, updated_epoch: $u, last_error: $e}' >"$dir/geoip.json"
+}
+
+@test "geoip.age: ok below 45 days, warn from 45, crit from 90" {
+	day=86400
+	for case in "44 ok" "45 warn" "89 warn" "90 crit"; do
+		set -- $case
+		geoip_fixture "$1"
+		run "$WATCH"
+		[ "$(field geoip.age status)" = "$2" ]
+	done
+	geoip_fixture 3
+	run "$WATCH"
+	[ "$(field geoip.age value)" = "3.00" ]
+}
+
+@test "geoip.age: a failed update is a warning with its reason, and a good one after it clears it" {
+	geoip_fixture 2 "could not download the asn database"
+	run "$WATCH"
+	[ "$(field geoip.age status)" = "warn" ]
+	[[ "$(field geoip.age detail)" == *"could not download the asn database"* ]]
+	geoip_fixture 2
+	run "$WATCH"
+	[ "$(field geoip.age status)" = "ok" ]
+}
+
+@test "geoip.age: not set up is not applicable, tried without databases is a warning, GEOIP=off and GEOIP_UPDATE=off are not applicable" {
+	run "$WATCH"
+	[ "$(field geoip.age status)" = "na" ]
+	mkdir -p "$DPISTACK_ROOT/var/lib/dpistack/geoip"
+	jq -n '{version: 2, updated_epoch: 0, last_error: "could not download the city database"}' >"$DPISTACK_ROOT/var/lib/dpistack/geoip/geoip.json"
+	run "$WATCH"
+	[ "$(field geoip.age status)" = "warn" ]
+	[[ "$(field geoip.age detail)" == *"no GeoIP databases yet: could not download the city database"* ]]
+	geoip_fixture 100
+	echo 'GEOIP=off' >"$CONF_FILE"
+	run "$WATCH"
+	[ "$(field geoip.age status)" = "na" ]
+	echo 'GEOIP_UPDATE=off' >"$CONF_FILE"
+	run "$WATCH"
+	[ "$(field geoip.age status)" = "na" ]
+}

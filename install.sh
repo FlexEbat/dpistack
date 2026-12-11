@@ -39,7 +39,7 @@ source "$LIB_DIR/ips.sh"
 # shellcheck source=lib/migrate.sh
 source "$LIB_DIR/migrate.sh"
 
-STEPS_ORDER=(preflight selfinstall ndpi suricata rules redis ntopng evebox metrics nodeexp grafana access panel watch verify)
+STEPS_ORDER=(preflight selfinstall ndpi suricata rules geoip redis ntopng evebox metrics nodeexp grafana access panel watch verify)
 for _step in "${STEPS_ORDER[@]}"; do
 	# shellcheck disable=SC1090
 	source "$LIB_DIR/step_${_step}.sh"

@@ -118,6 +118,8 @@ export const HINTS = {
   GEOIP_CITY_SOURCE: "Where the city database comes from: dbip is the free Lite database (licence CC BY 4.0), maxmind is GeoLite2 and needs a licence key, custom is the address you give below, off shows no city.",
   GEOIP_ASN_SOURCE: "Where the network (autonomous system) database comes from: dbip is the free Lite database (licence CC BY 4.0), open is IPtoASN (public domain, renewed daily), maxmind is GeoLite2 and needs a licence key, custom is the address you give below, off shows no network.",
   GEOIP_CUSTOM_URLS: "A database of your own for every kind whose source is custom, as kind=https address pairs separated by commas, for example country=https://example.org/country.mmdb.gz. A plain .mmdb file, a .mmdb.gz file or a .tar.gz archive with one .mmdb file in it.",
+  GEOIP_UPDATE: "Renew the databases by themselves on a timer, and fetch them at once when they are missing. Off leaves updating to the command dpistack geoip update.",
+  GEOIP_UPDATE_CALENDAR: "When the timer renews the databases, in the systemd calendar form: weekly, daily or a date such as Mon 03:00. A random delay of up to an hour is added.",
   GEOIP_DIR: "Where the database files are kept; auto is /var/lib/dpistack/geoip.",
   GEOIP_MAXMIND_KEY: "The MaxMind licence key, only for the maxmind provider. It is kept in secrets.conf and never shown.",
   ALERT_INDEX: "Keep one entry per Suricata rule, so an old alert nobody has looked at stays in the Alert Center even when eve.json has moved on.",

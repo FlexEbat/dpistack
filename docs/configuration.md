@@ -58,6 +58,8 @@ The file is made by `scripts/gen-config-doc.sh` from the key schema; do not edit
 | `GEOIP_ASN_SOURCE` | dbip \| open \| maxmind \| custom \| off | `dbip` | light | Where the network (autonomous system) database comes from: dbip is the free Lite database (licence CC BY 4.0), open is IPtoASN (public domain, renewed daily), maxmind is GeoLite2 and needs a licence key, custom is the address you give below, off shows no network. (advanced) |
 | `GEOIP_CUSTOM_URLS` | string | empty | light | A database of your own for every kind whose source is custom, as kind=https address pairs separated by commas, for example country=https://example.org/country.mmdb.gz. A plain .mmdb file, a .mmdb.gz file or a .tar.gz archive with one .mmdb file in it. (advanced) |
 | `GEOIP_DIR` | string | `auto` | light | Where the database files are kept; auto is /var/lib/dpistack/geoip. (advanced) |
+| `GEOIP_UPDATE` | on \| off | `on` | light | Renew the databases by themselves on a timer, and fetch them at once when they are missing. Off leaves updating to the command dpistack geoip update. (advanced) |
+| `GEOIP_UPDATE_CALENDAR` | string | `weekly` | light | When the timer renews the databases, in the systemd calendar form: weekly, daily or a date such as Mon 03:00. A random delay of up to an hour is added. (advanced) |
 | `GEOIP_MAXMIND_KEY` | secret | empty | light | The MaxMind licence key, only for the maxmind provider. It is kept in secrets.conf and never shown. (advanced) |
 
 ## Events and storage

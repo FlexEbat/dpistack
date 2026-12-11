@@ -101,6 +101,8 @@ Each of the three databases has a source of its own: `GEOIP_COUNTRY_SOURCE`, `GE
 
 A database of your own is connected with `GEOIP_CUSTOM_URLS=country=https://example.org/country.mmdb.gz,asn=https://example.org/asn.tar.gz` and the source `custom` for those kinds. The address may be a plain `.mmdb` file, a `.mmdb.gz` file or a `.tar.gz` archive with an `.mmdb` file in it, and it must use https. A licence key is only ever needed for `maxmind`; it goes to the download server over HTTPS and is never in a command line or a message. `GEOIP=off` switches the feature off.
 
+The databases download and renew themselves. The install and every reconfigure fetch them when they are missing or when a source was changed (a host without a network only gets a warning), and a systemd timer, `dpistack-geoip.timer`, renews them (`GEOIP_UPDATE=on`, `GEOIP_UPDATE_CALENDAR=weekly` by default, with a random delay of up to an hour). `GEOIP_UPDATE=off` leaves the renewal to `dpistack geoip update`. The watchdog check `geoip.age` warns when the databases are 45 days old or when the last update failed, and is critical at 90 days.
+
 DB-IP Lite is licensed CC BY 4.0: IP Geolocation by [DB-IP](https://db-ip.com). `dpistack geoip status` prints the notice that the sources in use ask for.
 
 ## The metrics stack
