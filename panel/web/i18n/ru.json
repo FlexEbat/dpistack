@@ -1156,7 +1156,24 @@
   "private network": "частная сеть",
   "too many addresses: at most 100 in one request": "слишком много адресов: не больше 100 в одном запросе",
   "bad address in ip": "неверный адрес в параметре ip",
-  "What the panel shows beside a remote address when a user has not chosen for themselves: full is country, city and the owner of the network, country, owner, or off for nothing. Each user can change it for themselves.": "Что панель показывает рядом с внешним адресом, если пользователь сам не выбрал: full — страна, город и владелец сети, country, owner или off — ничего. Каждый пользователь может изменить это для себя."
+  "What the panel shows beside a remote address when a user has not chosen for themselves: full is country, city and the owner of the network, country, owner, or off for nothing. Each user can change it for themselves.": "Что панель показывает рядом с внешним адресом, если пользователь сам не выбрал: full — страна, город и владелец сети, country, owner или off — ничего. Каждый пользователь может изменить это для себя.",
+  "Remote end": "Внешний конец",
+  "GeoIP databases": "Базы GeoIP",
+  "Where an address is and who owns it, read from files on this host": "Где находится адрес и кому он принадлежит; данные читаются из файлов на этом хосте",
+  "up to date": "актуальны",
+  "getting old": "стареют",
+  "old": "устарели",
+  "last update failed": "последнее обновление не удалось",
+  "no database yet": "баз ещё нет",
+  "Country": "Страна",
+  "City": "Город",
+  "Network owner": "Владелец сети",
+  "your own address": "ваш собственный адрес",
+  "in use": "используется",
+  "today": "сегодня",
+  "yesterday": "вчера",
+  "A timer renews the databases. To fetch them now, run dpistack geoip update on the host.": "Базы обновляет таймер. Чтобы получить их сейчас, выполните на хосте dpistack geoip update.",
+  "Updated": "Обновлены"
  },
  "patterns": [
   {
@@ -2032,6 +2049,16 @@
   {
    "en": "Account {a} unlocked.",
    "ru": "Учётная запись {a} разблокирована."
+  },
+  {
+   "en": "{n} days ago",
+   "ru": {
+    "one": "{n} день назад",
+    "few": "{n} дня назад",
+    "many": "{n} дней назад",
+    "other": "{n} дня назад"
+   },
+   "plural": "n"
   }
  ]
 }

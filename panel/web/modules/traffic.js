@@ -6,6 +6,8 @@
 import { dateLocale } from "./i18n.js";
 import { applications, availability, connections, detail, devices, domains, filterConnections, filterDomains, ntopngUrl } from "./traffic-model.js";
 import { humanBytes } from "./system.js";
+import { remoteEnd } from "./geo-model.js";
+import { fillGeo } from "./geo.js";
 
 const POLL_MS = 10000;
 const SHOWN = 100; // rows drawn per table; the filter narrows the rest
@@ -131,11 +133,12 @@ function renderDetail(state, data, area, pick) {
   if (d.domains.length) area.append(table(["Domain", "Seen via", "Times"], d.domains.map((x) => ({ values: [x.domain, x.via.join(", "), x.count] }))));
 }
 
-function renderTab(tab, v, area, pick) {
+function renderTab(tab, v, area, pick, geo) {
   const rows = (list) => list.slice(0, SHOWN);
   const more = (list) => (list.length > SHOWN ? el("p", "muted", `Showing ${SHOWN} of ${list.length}; use the filter to narrow the list.`) : null);
   let list;
   let node;
+  const geoLines = [];
   switch (tab) {
     case "devices":
       list = v.devices;
@@ -163,12 +166,19 @@ function renderTab(tab, v, area, pick) {
       list = v.connections;
       node = list.length
         ? table(
-            ["Time", "From", "To", "Protocol", "Application", "Sent", "Received", "Duration"],
-            rows(list).map((c) => ({ values: [when(c.time), endpoint(c.src, c.sport), endpoint(c.dst, c.dport), c.proto, c.app, humanBytes(c.sent), humanBytes(c.received), c.age + " s"] })),
+            ["Time", "From", "To", "Remote end", "Protocol", "Application", "Sent", "Received", "Duration"],
+            rows(list).map((c) => {
+              // where the end outside this network is and who owns it, added when the lookup answers
+              const far = remoteEnd(c.src, c.dst);
+              const line = el("span", "muted geo-line");
+              if (far) geoLines.push([far, line]);
+              return { values: [when(c.time), endpoint(c.src, c.sport), endpoint(c.dst, c.dport), line, c.proto, c.app, humanBytes(c.sent), humanBytes(c.received), c.age + " s"] };
+            }),
           )
         : el("p", "muted empty", "No connection matches.");
   }
   area.replaceChildren(node);
+  fillGeo(geo, geoLines);
   const extra = more(list);
   if (extra) area.append(extra);
 }
@@ -193,7 +203,7 @@ export function start(api, els, onError) {
     }
     for (const b of els.tabs.querySelectorAll("button[data-tab]")) b.setAttribute("aria-pressed", String(b.dataset.tab === state.tab));
     renderDetail(state, data, els.detail, pick);
-    renderTab(state.tab, v, els.body, pick);
+    renderTab(state.tab, v, els.body, pick, els.geo);
   }
 
   function pick(ip) {

@@ -88,3 +88,34 @@ export function createGeo({ api, storage, lang = () => "en", onMode = () => {} }
     },
   };
 }
+
+// fillGeo writes where an address is and who owns it on the lines that wait for
+// it. The lines are drawn first, with the addresses alone; the answer of the
+// server is added when it comes, and a screen that has been drawn again in the
+// meantime is not touched (its lines are not in the page any more).
+export async function fillGeo(geo, lines) {
+  if (!geo || geo.mode === "off" || !lines.length) return;
+  await geo.ensure(lines.map(([ip]) => ip));
+  for (const [ip, line] of lines) {
+    const p = geo.parts(ip);
+    line.textContent = p ? (p.private ? "private network" : [p.place, p.owner].filter(Boolean).join(" · ")) : "";
+    line.hidden = !line.textContent;
+  }
+}
+
+// creditOf draws the notices that the sources of the databases ask for.
+export function creditOf(geo) {
+  const p = document.createElement("p");
+  p.className = "muted geo-credit";
+  for (const a of (geo && geo.attributions) || []) {
+    if (!/^https:\/\//.test(a.url || "")) continue;
+    const link = document.createElement("a");
+    link.className = "link";
+    link.textContent = a.text;
+    link.href = a.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    p.append(link, " ");
+  }
+  return p;
+}

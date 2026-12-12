@@ -68,3 +68,43 @@ export function remoteEnd(src, dst) {
   if (dst && !isLocal(dst)) return dst;
   return "";
 }
+
+// The Databases card of the Components screen (task 87). The sources are named
+// as their projects name them; the kinds are what each database answers.
+export const SOURCE_NAME = { dbip: "DB-IP Lite", open: "IPtoASN", maxmind: "MaxMind GeoLite2", custom: "your own address" };
+export const KINDS = [
+  ["country", "Country"],
+  ["city", "City"],
+  ["asn", "Network owner"],
+];
+// The same limits as the watchdog check geoip.age, so the card and the
+// watchdog never disagree (D351).
+export const AGE_WARN_DAYS = 45;
+export const AGE_CRIT_DAYS = 90;
+
+// databaseCard says what the card shows for the answer of /api/geoip, or null
+// when the lookup is off and there is nothing to show. nowSec is the time in
+// seconds, a parameter so that a test can fix it.
+export function databaseCard(info, nowSec) {
+  if (!info || !info.enabled) return null;
+  const open = info.databases || {};
+  const sources = info.sources || {};
+  const rows = KINDS.map(([kind, label]) => ({ kind, label, source: SOURCE_NAME[sources[kind]] || "", open: !!open[kind] }));
+  const days = info.updated_epoch > 0 ? Math.max(0, Math.floor((nowSec - info.updated_epoch) / 86400)) : null;
+  let tone = "ok";
+  let state = "up to date";
+  if (!rows.some((r) => r.open)) {
+    tone = "warn";
+    state = "no database yet";
+  } else if (days !== null && days >= AGE_CRIT_DAYS) {
+    tone = "crit";
+    state = "old";
+  } else if (info.last_error) {
+    tone = "warn";
+    state = "last update failed";
+  } else if (days !== null && days >= AGE_WARN_DAYS) {
+    tone = "warn";
+    state = "getting old";
+  }
+  return { tone, state, rows, days, error: info.last_error || "" };
+}

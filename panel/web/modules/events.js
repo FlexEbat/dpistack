@@ -1,6 +1,8 @@
 import { dateLocale } from "./i18n.js";
 import { fromEvent, setDraft } from "./exceptions-model.js";
 import { blockTargets } from "./ips-model.js";
+import { remoteEnd } from "./geo-model.js";
+import { fillGeo } from "./geo.js";
 import { activeFilters, exportName, filterEvents, groupBy, related, since, sidHistory, toCSV, toJSON } from "./events-model.js";
 
 // The Events screen: the newest events of eve.json by type, a text filter,
@@ -63,6 +65,7 @@ export function start(api, els, onError) {
   let running = true;
   let loaded = []; // the events of the last load, newest first
   let timer = null;
+  let geoLines = []; // [address, line] of the rows drawn last, filled when the lookup answers
 
   function stopFollow() {
     source?.close();
@@ -181,6 +184,14 @@ export function start(api, els, onError) {
     }
     details.append(actions);
     td.append(details);
+    // where the other end is and who owns it, added when the lookup answers
+    const far = remoteEnd(ev.event && ev.event.src_ip, ev.event && ev.event.dest_ip);
+    if (far) {
+      const line = el("div", "muted geo-line");
+      line.hidden = true;
+      td.append(line);
+      geoLines.push([far, line]);
+    }
     tr.append(td);
     return tr;
   }
@@ -240,8 +251,10 @@ export function start(api, els, onError) {
     const t = el("table");
     const head = el("tr");
     for (const h of ["Time", "Type", "Event"]) head.append(el("th", "", h));
+    geoLines = [];
     t.append(head, ...shown.slice(0, MAX_ROWS).map(row));
     els.list.replaceChildren(t);
+    fillGeo(els.geo, geoLines);
   }
 
   function fillTypes(types) {
