@@ -2,7 +2,8 @@
 // keeps (HISTORY_ENABLE) and the devices that were seen. Only a 401 signs the
 // user out.
 
-import { dateProblem, reportSummary, appRows, deviceRows, alertRows, newDeviceText, knownRows, historyOff } from "./history-model.js";
+import { countriesShown, countryTotals } from "./geo-model.js";
+import { dateProblem, reportSummary, formatBytes, appRows, deviceRows, alertRows, newDeviceText, knownRows, historyOff } from "./history-model.js";
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -31,12 +32,34 @@ function section(title, rows, head, empty) {
   return box;
 }
 
-export function renderReport(res, area) {
+// countriesSection is the busiest countries of the addresses outside this
+// network that the report names. It is drawn empty at once and filled when the
+// lookup answers; a screen drawn again meanwhile is left alone. Without the
+// lookup, or in a mode that shows no country, there is no section.
+function countriesSection(res, geo) {
+  const remotes = (res && res.remotes) || [];
+  if (!geo || geo.mode === "off" || !countriesShown(geo.mode) || !remotes.length) return null;
+  const box = el("div");
+  box.append(el("h3", "", "Countries"));
+  box.append(el("p", "muted", "The busiest addresses outside this network, by country."));
+  const body = el("div");
+  box.append(body);
+  geo.ensure(remotes.map((r) => r.ip)).then(() => {
+    if (!box.isConnected) return;
+    const rows = countryTotals(remotes, (ip) => geo.info(ip), geo.lang).map((c) => [c.name, String(c.addresses), String(c.flows), formatBytes(c.bytes)]);
+    body.replaceChildren(rows.length ? table(["Country", "Addresses", "Flows", "Traffic"], rows) : el("p", "muted empty", "No country is known for these addresses."));
+  });
+  return box;
+}
+
+export function renderReport(res, area, geo) {
   const parts = [el("p", "muted", reportSummary(res))];
   if ((res.days || []).length) {
     parts.push(section("Applications", appRows(res), ["Application", "Flows", "Traffic"], "No application."));
     parts.push(section("Devices", deviceRows(res), ["Address", "Flows", "Traffic", "Mostly"], "No device."));
     parts.push(section("Alerts", alertRows(res), ["Rule", "Times", "Severity", "Message"], "No alert in this period."));
+    const countries = countriesSection(res, geo);
+    if (countries) parts.push(countries);
     parts.push(el("p", "muted", newDeviceText(res)));
   }
   area.replaceChildren(...parts);
@@ -58,7 +81,7 @@ export function start(api, areas, onError) {
       const [res, devices] = await Promise.all([api("/api/history/report?" + q), api("/api/history/devices")]);
       if (!running) return;
       areas.message.textContent = "";
-      renderReport(res, areas.report);
+      renderReport(res, areas.report, areas.geo);
       const rows = knownRows(devices);
       const none = historyOff(res) ? "No device recorded: history is off." : "No device recorded yet. A device appears when Suricata sees its traffic.";
       areas.known.replaceChildren(section("Devices ever seen", rows, ["Address", "First seen", "Last seen"], none));

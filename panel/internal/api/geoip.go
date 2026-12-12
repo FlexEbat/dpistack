@@ -62,6 +62,23 @@ func (s *server) geoipGet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
+// geoipUpdate handles POST /api/geoip/update: the "Update now" of the
+// Databases card. It runs the same verb as the timer (`dpistack geoip update`),
+// which takes its own lock, so two clicks do not download twice; the panel
+// opens the new files by itself within half a minute.
+func (s *server) geoipUpdate(w http.ResponseWriter, r *http.Request) {
+	if s.geo == nil {
+		writeError(w, http.StatusNotFound, "GeoIP is off (GEOIP=off)")
+		return
+	}
+	out, err := s.cfg.Ctl.GeoIPUpdate(r.Context())
+	if err != nil {
+		ctlError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "output": out})
+}
+
 // geoShow is the mode the screens start with: GEOIP_SHOW, or full when the
 // flag was not given or holds something else.
 func (s *server) geoShow() string {

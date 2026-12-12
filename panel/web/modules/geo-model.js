@@ -108,3 +108,27 @@ export function databaseCard(info, nowSec) {
   }
   return { tone, state, rows, days, error: info.last_error || "" };
 }
+
+// countriesShown says whether the mode lets a country be shown (task 87): the
+// owner of a network alone is not a country.
+export function countriesShown(mode) {
+  return mode === "country" || mode === "full";
+}
+
+// countryTotals adds up the addresses outside this network that a report names
+// (ip, flows, bytes) by country, the busiest by traffic first. infoOf answers
+// for one address with what /api/geoip said (country as an ISO code, or private);
+// an address with no country is left out, it is not a country of its own.
+export function countryTotals(remotes, infoOf, lang, top = 10) {
+  const by = new Map();
+  for (const r of remotes || []) {
+    const info = infoOf(r.ip);
+    if (!info || info.private || !info.country) continue;
+    const c = by.get(info.country) || { code: info.country, name: regionName(info.country, lang), addresses: 0, flows: 0, bytes: 0 };
+    c.addresses += 1;
+    c.flows += Number(r.flows) || 0;
+    c.bytes += Number(r.bytes) || 0;
+    by.set(info.country, c);
+  }
+  return [...by.values()].sort((a, b) => b.bytes - a.bytes || a.name.localeCompare(b.name)).slice(0, top);
+}

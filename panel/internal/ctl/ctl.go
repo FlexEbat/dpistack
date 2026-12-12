@@ -33,6 +33,10 @@ const maxLine = 1 << 20
 // and --apply may restart a component or run reconfigure.
 const writeTimeout = 3 * time.Minute
 
+// geoipTimeout bounds `geoip update`: it downloads up to three databases, the
+// city one being the largest.
+const geoipTimeout = 5 * time.Minute
+
 // maxChecker keeps the checker's own words, which travel in the error.
 const maxChecker = 64 << 10
 
@@ -118,6 +122,13 @@ func (r *Runner) Control(ctx context.Context, verb, id string) (string, error) {
 // ReloadSuricata runs `reload suricata`.
 func (r *Runner) ReloadSuricata(ctx context.Context) (string, error) {
 	out, err := r.run(ctx, maxOutput, "reload", "suricata")
+	return strings.TrimSpace(string(out)), err
+}
+
+// GeoIPUpdate runs `geoip update`: it downloads the databases, checks them and
+// switches to them. The answer is what ctl printed.
+func (r *Runner) GeoIPUpdate(ctx context.Context) (string, error) {
+	out, err := r.runWith(ctx, maxOutput, geoipTimeout, nil, "geoip", "update")
 	return strings.TrimSpace(string(out)), err
 }
 

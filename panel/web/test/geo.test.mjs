@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parts, text, toAsk, remoteEnd, regionName, validMode, databaseCard } from "../modules/geo-model.js";
+import { parts, text, toAsk, remoteEnd, regionName, validMode, databaseCard, countryTotals, countriesShown } from "../modules/geo-model.js";
 import { createGeo } from "../modules/geo.js";
 import { readFileSync } from "node:fs";
 const here = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
@@ -108,6 +108,7 @@ test("the Overview draws the remote addresses, the geo line of an alert and the 
   assert.match(ov, /areas\.geo\.setMode\(areas\.geoMode\.value\)/);
   assert.match(here("modules/geo.js"), /\^https:\\\/\\\//); // only an https address becomes a link of the credit
   const app = here("app.js");
+  assert.match(app, /history: \(\) =>[\s\S]*?get geo\(\)/);
   assert.match(app, /geo = createGeo\(\{ api, storage: store/);
   assert.match(app, /onMode: \(m\) => prefsSync\?\.save\("geo", m\)/);
   assert.match(app, /remoteBox: \$\("remote-box"\)/);
@@ -168,10 +169,39 @@ test("Events, Traffic and Components ask the lookup for the address outside this
   assert.match(tr, /fillGeo\(geo, geoLines\)/);
   const co = here("modules/components.js");
   assert.match(co, /api\("\/api\/geoip"\)/);
-  assert.match(co, /renderDatabases\(info, areas\)/);
+  assert.match(co, /renderDatabases\(info, areas, \(\) => run\(\(\) => updateGeo\(api\)\)\)/);
+  assert.match(co, /"\/api\/geoip\/update", \{ method: "POST" \}/);
+  assert.match(here("modules/history.js"), /countryTotals\(remotes, \(ip\) => geo\.info\(ip\), geo\.lang\)/);
   const app = here("app.js");
   assert.match(app, /databases: \$\("components-databases"\)/);
   assert.match(here("index.html"), /id="components-databases"/);
   // the screens share one helper, none keeps a copy
   assert.doesNotMatch(here("modules/overview.js"), /async function fillGeo/);
+});
+
+test("countryTotals: by country, the busiest first; private, unknown and country-less addresses are left out", () => {
+  const info = {
+    "203.0.113.1": { country: "DE" },
+    "203.0.113.2": { country: "DE" },
+    "198.51.100.1": { country: "US" },
+    "198.51.100.2": { country: "" },
+    "10.0.0.1": { private: true },
+  };
+  const remotes = [
+    { ip: "203.0.113.1", flows: 2, bytes: 100 },
+    { ip: "203.0.113.2", flows: 1, bytes: 50 },
+    { ip: "198.51.100.1", flows: 4, bytes: 400 },
+    { ip: "198.51.100.2", flows: 9, bytes: 9000 },
+    { ip: "10.0.0.1", flows: 9, bytes: 9000 },
+    { ip: "192.0.2.9", flows: 9, bytes: 9000 },
+  ];
+  const rows = countryTotals(remotes, (ip) => info[ip] || null, "en");
+  assert.deepEqual(rows.map((r) => [r.code, r.addresses, r.flows, r.bytes]), [["US", 1, 4, 400], ["DE", 2, 3, 150]]);
+  assert.equal(rows[0].name, "United States");
+  assert.equal(countryTotals(remotes, (ip) => info[ip] || null, "en", 1).length, 1);
+  assert.deepEqual(countryTotals(null, () => null, "en"), []);
+});
+
+test("countriesShown: a country is shown in the modes that show one", () => {
+  assert.deepEqual(["off", "country", "owner", "full"].map(countriesShown), [false, true, false, true]);
 });

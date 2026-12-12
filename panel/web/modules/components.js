@@ -39,6 +39,12 @@ async function reload(api) {
   return res.output || "Rules reloaded";
 }
 
+async function updateGeo(api) {
+  if (!confirm("Download the GeoIP databases now?")) return null;
+  const res = await api("/api/geoip/update", { method: "POST" });
+  return res.output || "GeoIP databases updated";
+}
+
 // What each component is for, in a few words, so a name like "watch" says
 // something to a person who did not read the manual.
 export const ABOUT = {
@@ -130,7 +136,7 @@ export function render(status, areas, run) {
 // the source and state of each database, how old the set is and the notices
 // its sources ask for. The databases renew themselves by a timer, so the card
 // reports and does not ask for anything. Without the lookup it hides.
-export function renderDatabases(info, areas, nowSec = Date.now() / 1000) {
+export function renderDatabases(info, areas, update = null, nowSec = Date.now() / 1000) {
   if (!areas.databases) return;
   const v = databaseCard(info, nowSec);
   areas.databases.hidden = !v;
@@ -152,7 +158,20 @@ export function renderDatabases(info, areas, nowSec = Date.now() / 1000) {
   when.append(el("span", "", "Updated"), ": ", el("span", "", age));
   card.append(when);
   if (v.error) card.append(el("pre", "comp-reason result", v.error));
-  card.append(el("p", "muted", "A timer renews the databases. To fetch them now, run dpistack geoip update on the host."));
+  card.append(el("p", "muted", "A timer renews the databases."));
+  if (update) {
+    const go = el("button", "", "Update now");
+    go.type = "button";
+    go.addEventListener("click", async () => {
+      go.disabled = true;
+      try {
+        await update();
+      } finally {
+        go.disabled = false;
+      }
+    });
+    card.append(go);
+  }
   const credit = creditOf({ attributions: info.attributions });
   if (credit.childNodes.length) card.append(credit);
   areas.databases.replaceChildren(card);
@@ -177,7 +196,7 @@ export function start(api, areas, onError) {
       render(status, areas, run);
       // the databases are a card of their own; a failure to read them leaves the components as they are
       api("/api/geoip")
-        .then((info) => running && seq.current(ticket) && renderDatabases(info, areas))
+        .then((info) => running && seq.current(ticket) && renderDatabases(info, areas, () => run(() => updateGeo(api))))
         .catch(() => {});
     } catch (err) {
       if (!running || !seq.current(ticket)) return;
