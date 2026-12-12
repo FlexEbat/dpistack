@@ -63,6 +63,17 @@ export function talkers(conns, n = 6) {
   return rows.map((d) => ({ ip: d.ip, bytes: d.total, flows: d.flows, share: top ? d.total / top : 0 }));
 }
 
+// remotes is the list of the busiest addresses that are not on this network,
+// the other ends of the flows, by bytes, with the share of the busiest one so
+// the bars compare. Who they are and where they are is added by the screen.
+export function remotes(conns, n = 6) {
+  const rows = devices(conns, { external: true })
+    .filter((d) => !d.local && d.total > 0)
+    .slice(0, n);
+  const top = rows.length ? rows[0].total : 0;
+  return rows.map((d) => ({ ip: d.ip, bytes: d.total, flows: d.flows, peers: d.peers, share: top ? d.total / top : 0 }));
+}
+
 // fromHistory turns the answer of /api/traffic/history into the same shape
 // timeline() gives, plus the share of each application in the whole span. An
 // answer with no traffic at all gives null, and the caller falls back to the

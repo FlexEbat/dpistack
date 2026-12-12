@@ -56,6 +56,7 @@ SCHEMA_PATTERN[EVE_REDIS]='^[A-Za-z0-9_/][A-Za-z0-9._:/@-]*$'
 SCHEMA_PATTERN[RULES_SOURCES]="^[A-Za-z0-9_][A-Za-z0-9._/-]*( [A-Za-z0-9_][A-Za-z0-9._/-]*)*\$"
 SCHEMA_PATTERN[RULES_URLS]="^https?://${_url}( https?://${_url})*\$"
 SCHEMA_PATTERN[RULES_GROUPS]="^${_word}(,${_word})*\$"
+SCHEMA_PATTERN[GEOIP_UPDATE_CALENDAR]='^[A-Za-z0-9*:/,. -]+$'
 SCHEMA_PATTERN[RULES_UPDATE_CALENDAR]='^[A-Za-z0-9*:/,. -]+$'
 SCHEMA_PATTERN[EVEBOX_ES_URL]="^https?://${_url}\$"
 SCHEMA_PATTERN[TEST_HTTPS_URL]="^https?://${_url}\$"
@@ -214,12 +215,15 @@ schema_init() {
 	_schema_add 'DETECT_NOTIFY|enum|no|yes,no|advanced|watch|watch|light|no'
 	_schema_add 'ALERT_INDEX|enum|yes|yes,no|advanced|watch|watch|light|no'
 	_schema_add 'ALERT_INDEX_DAYS|int|30|1..365|advanced|watch|watch|light|no'
-	_schema_add 'GEOIP|enum|on|on,off|advanced|components|verify|light|no'
-	_schema_add 'GEOIP_COUNTRY_SOURCE|enum|dbip|dbip,open,maxmind,custom,off|advanced|components|verify|light|no'
-	_schema_add 'GEOIP_CITY_SOURCE|enum|dbip|dbip,maxmind,custom,off|advanced|components|verify|light|no'
-	_schema_add 'GEOIP_ASN_SOURCE|enum|dbip|dbip,open,maxmind,custom,off|advanced|components|verify|light|no'
-	_schema_add 'GEOIP_CUSTOM_URLS|free|||advanced|components|verify|light|no'
-	_schema_add 'GEOIP_DIR|free|auto||advanced|components|verify|light|no'
+	_schema_add 'GEOIP|enum|on|on,off|advanced|components|geoip panel|light|no'
+	_schema_add 'GEOIP_COUNTRY_SOURCE|enum|dbip|dbip,open,maxmind,custom,off|advanced|components|geoip|light|no'
+	_schema_add 'GEOIP_CITY_SOURCE|enum|dbip|dbip,maxmind,custom,off|advanced|components|geoip|light|no'
+	_schema_add 'GEOIP_ASN_SOURCE|enum|dbip|dbip,open,maxmind,custom,off|advanced|components|geoip|light|no'
+	_schema_add 'GEOIP_CUSTOM_URLS|free|||advanced|components|geoip|light|no'
+	_schema_add 'GEOIP_SHOW|enum|full|full,country,owner,off|advanced|components|panel|light|no'
+	_schema_add 'GEOIP_DIR|free|auto||advanced|components|geoip panel|light|no'
+	_schema_add 'GEOIP_UPDATE|enum|on|on,off|advanced|components|geoip|light|no'
+	_schema_add 'GEOIP_UPDATE_CALENDAR|free|weekly||advanced|components|geoip|light|no'
 	_schema_add 'HISTORY_ENABLE|enum|no|yes,no|advanced|watch|watch|light|no'
 	_schema_add 'HISTORY_DAYS|int|90|1..3650|advanced|watch|watch|light|no'
 	_schema_add 'DEVICE_NEW_NOTIFY|enum|no|yes,no|advanced|watch|watch|light|no'
@@ -240,7 +244,7 @@ schema_init() {
 	_schema_add 'ALERT_TG_TOKEN|free|||advanced|watch|watch|light|yes'
 	_schema_add 'ALERT_SMTP_URL|free|||advanced|watch|watch|light|yes'
 	_schema_add 'ALERT_WEBHOOK_URL|free|||advanced|watch|watch|light|yes'
-	_schema_add 'GEOIP_MAXMIND_KEY|free|||advanced|components|verify|light|yes'
+	_schema_add 'GEOIP_MAXMIND_KEY|free|||advanced|components|geoip|light|yes'
 	_schema_add 'METRICS_TOKEN|free|||advanced|metrics|metrics panel|heavy|yes'
 }
 
@@ -304,7 +308,8 @@ schema_depends_init() {
 	_schema_depend 'WATCH_ENABLE=yes ALERT_CHANNELS~webhook' 'ALERT_WEBHOOK_*'
 	_schema_depend 'WATCH_ENABLE=yes ALERT_CHANNELS~syslog' 'ALERT_SYSLOG_*'
 	_schema_depend 'WATCH_ENABLE=yes SURICATA_ENABLE=yes' DETECT_NOTIFY
-	_schema_depend 'GEOIP=on' 'GEOIP_*_SOURCE' GEOIP_CUSTOM_URLS GEOIP_MAXMIND_KEY GEOIP_DIR
+	_schema_depend 'GEOIP=on' 'GEOIP_*_SOURCE' GEOIP_CUSTOM_URLS GEOIP_MAXMIND_KEY GEOIP_DIR GEOIP_UPDATE GEOIP_SHOW
+	_schema_depend 'GEOIP=on GEOIP_UPDATE=on' GEOIP_UPDATE_CALENDAR
 	_schema_depend 'WATCH_ENABLE=yes SURICATA_ENABLE=yes' ALERT_INDEX
 	_schema_depend 'WATCH_ENABLE=yes SURICATA_ENABLE=yes ALERT_INDEX=yes' ALERT_INDEX_DAYS
 	_schema_depend 'WATCH_ENABLE=yes SURICATA_ENABLE=yes' HISTORY_ENABLE
@@ -321,6 +326,7 @@ SCHEMA_STEP_LABEL=(
 	[suricata]="Suricata"
 	[ndpi]="the nDPI plugin"
 	[rules]="the rules and their updater"
+	[geoip]="the GeoIP databases and their updater"
 	[verify]="the test checks"
 	[evebox]="EveBox"
 	[access]="nginx, the firewall and the listen addresses"

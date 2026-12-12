@@ -27,7 +27,7 @@ When the dashboard is opened over plain HTTP (the address starts with `http://`)
 
 | Screen | What is on it |
 | --- | --- |
-| Overview | the overall status of the stack, the state of the components, key figures |
+| Overview | the overall status of the stack, the state of the components, key figures; the busiest addresses outside this network with their country, city and the owner of the network (a menu on that block chooses how much is shown, and `GEOIP_SHOW` is the default for those who have not chosen), and the same line under the other end of each latest alert |
 | Network | the capture chain (host, capture interfaces, Suricata, `eve.json`, EveBox) and the table of interfaces; read only |
 | Traffic | devices, applications, domains and connections from the newest `flow`, `dns` and `tls` events, with a filter, a detail view of one device and a link to ntopng; read only |
 | Components | start, stop and restart of every component, **Why?** on a part that does not run (its state and the last lines of its log), the IDS/IPS mode with a confirmation and a countdown, capture interfaces |

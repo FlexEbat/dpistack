@@ -74,7 +74,7 @@ source "$LIB_DIR/ips.sh"
 # shellcheck source=lib/migrate.sh
 source "$LIB_DIR/migrate.sh"
 
-STEPS_ORDER=(preflight selfinstall ndpi suricata rules redis ntopng evebox metrics nodeexp grafana access panel watch verify)
+STEPS_ORDER=(preflight selfinstall ndpi suricata rules geoip redis ntopng evebox metrics nodeexp grafana access panel watch verify)
 for _step in "${STEPS_ORDER[@]}"; do
 	# shellcheck disable=SC1090
 	source "$LIB_DIR/step_${_step}.sh"
@@ -1398,6 +1398,52 @@ check_rules_age() {
 	fi
 }
 
+# geoip.age - the GeoIP databases the timer renews by itself. A database that
+# is 45 days old has missed a month of DB-IP files, and 90 days is a quarter; the
+# numbers are fixed, not keys, because the sources renew monthly or daily and
+# nobody has a reason to tune them. A failed update is a warning, the old
+# databases keep working.
+check_geoip_age() {
+	if [[ "${CONF[GEOIP]:-on}" != "on" || "${CONF[GEOIP_UPDATE]:-on}" != "on" ]]; then
+		record geoip.age na "" "GeoIP is off or is not renewed by itself"
+		return
+	fi
+	local dir="${CONF[GEOIP_DIR]:-auto}" status updated err age_sec age_days have=0 f
+	if [[ "$dir" == auto ]]; then
+		dir="$(path_state_dir)/geoip"
+	else
+		dir="${DPISTACK_ROOT}${dir}"
+	fi
+	for f in "$dir"/current/*.mmdb; do
+		[[ -s "$f" ]] && have=1
+	done
+	status="$dir/geoip.json"
+	if [[ ! -f "$status" ]]; then
+		# the step has not run yet (a host that was not reconfigured since the
+		# upgrade): nothing was tried, so nothing has failed
+		record geoip.age na "" "GeoIP has not been set up yet"
+		return
+	fi
+	if ((!have)); then
+		err=$(jq -r '.last_error // ""' "$status" 2>/dev/null)
+		record geoip.age warn "" "no GeoIP databases yet${err:+: $err}"
+		return
+	fi
+	updated=$(jq -r '.updated_epoch // 0' "$status" 2>/dev/null || echo 0)
+	err=$(jq -r '.last_error // ""' "$status" 2>/dev/null)
+	age_sec=$(($(now) - updated))
+	age_days=$(awk -v s="$age_sec" 'BEGIN{printf "%.2f", s / 86400}')
+	if ge "$age_sec" "$((90 * 86400))"; then
+		record geoip.age crit "$age_days" "GeoIP databases are $age_days days old${err:+; the last update failed: $err}"
+	elif ge "$age_sec" "$((45 * 86400))"; then
+		record geoip.age warn "$age_days" "GeoIP databases are $age_days days old${err:+; the last update failed: $err}"
+	elif [[ -n "$err" ]]; then
+		record geoip.age warn "$age_days" "the last GeoIP update failed: $err"
+	else
+		record geoip.age ok "$age_days" ""
+	fi
+}
+
 rank() {
 	case "$1" in
 	ok) echo 0 ;;
@@ -2127,6 +2173,7 @@ main() {
 	check_redis_stream
 	check_migrate_pending
 	check_rules_age
+	check_geoip_age
 	check_tls_renew
 	prune_exceptions
 
@@ -2763,7 +2810,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.88.0"
+DPISTACK_VERSION="0.90.0"
 
 : "${DRY_RUN:=0}"
 
@@ -7673,18 +7720,29 @@ GEOIP_DBIP_ATTRIBUTION="IP Geolocation by DB-IP (https://db-ip.com)"
 GEOIP_MAXMIND_ATTRIBUTION="This product includes GeoLite2 data created by MaxMind, available from https://www.maxmind.com"
 GEOIP_OPEN_BASE="https://github.com/sapics/ip-location-db/releases/download/latest"
 
-# geoip_conf <KEY> <default> - one key as the file has it. The verbs do not load
-# the whole configuration (the panel calls them too), they read the key they
-# need, the secret one from secrets.conf, as backup_conf does.
+# geoip_conf <KEY> <default> - one key. During an install or a reconfigure the
+# configuration is loaded and its value is the one in force; a verb run by hand
+# or by the timer does not load it (the panel calls the verbs too), so the key is
+# read from dpistack.conf, the secret one from secrets.conf, as backup_conf does.
 geoip_conf() {
 	local key="$1" def="$2" file line val=""
-	case "$key" in
-	GEOIP_MAXMIND_KEY) file="$(path_secrets)" ;;
-	*) file="$(path_conf)" ;;
-	esac
-	if [[ -r "$file" ]]; then
-		line=$(grep -E "^${key}=" "$file" | tail -n 1)
-		val="${line#*=}"
+	# shellcheck disable=SC2153 # CONF and SECRETS come from lib/config.sh
+	if declare -p CONF >/dev/null 2>&1; then
+		if [[ "$key" == GEOIP_MAXMIND_KEY ]]; then
+			val="${SECRETS[$key]:-}"
+		else
+			val="${CONF[$key]:-}"
+		fi
+	fi
+	if [[ -z "$val" ]]; then
+		case "$key" in
+		GEOIP_MAXMIND_KEY) file="$(path_secrets)" ;;
+		*) file="$(path_conf)" ;;
+		esac
+		if [[ -r "$file" ]]; then
+			line=$(grep -E "^${key}=" "$file" | tail -n 1)
+			val="${line#*=}"
+		fi
 	fi
 	printf '%s\n' "${val:-$def}"
 }
@@ -8692,7 +8750,10 @@ declare -gA KEY_HINT=(
 	[GEOIP_CITY_SOURCE]='Where the city database comes from: dbip is the free Lite database (licence CC BY 4.0), maxmind is GeoLite2 and needs a licence key, custom is the address you give below, off shows no city.'
 	[GEOIP_ASN_SOURCE]='Where the network (autonomous system) database comes from: dbip is the free Lite database (licence CC BY 4.0), open is IPtoASN (public domain, renewed daily), maxmind is GeoLite2 and needs a licence key, custom is the address you give below, off shows no network.'
 	[GEOIP_CUSTOM_URLS]='A database of your own for every kind whose source is custom, as kind=https address pairs separated by commas, for example country=https://example.org/country.mmdb.gz. A plain .mmdb file, a .mmdb.gz file or a .tar.gz archive with one .mmdb file in it.'
+	[GEOIP_SHOW]='What the panel shows beside a remote address when a user has not chosen for themselves: full is country, city and the owner of the network, country, owner, or off for nothing. Each user can change it for themselves.'
 	[GEOIP_DIR]='Where the database files are kept; auto is /var/lib/dpistack/geoip.'
+	[GEOIP_UPDATE]='Renew the databases by themselves on a timer, and fetch them at once when they are missing. Off leaves updating to the command dpistack geoip update.'
+	[GEOIP_UPDATE_CALENDAR]='When the timer renews the databases, in the systemd calendar form: weekly, daily or a date such as Mon 03:00. A random delay of up to an hour is added.'
 	[HISTORY_ENABLE]='Keep a daily summary of traffic, applications, devices and alerts, for dpistack report and dpistack devices.'
 	[HISTORY_DAYS]='How many days of daily summaries to keep.'
 	[DEVICE_NEW_NOTIFY]='Send a message when an address of a private range shows up that was never seen before. Needs HISTORY_ENABLE=yes.'
@@ -9544,7 +9605,8 @@ menu_key_skipped() {
 	ALERT_MAIL_* | ALERT_SMTP_URL) [[ "${CONF[WATCH_ENABLE]:-yes}" == "$n" || ",${CONF[ALERT_CHANNELS]:-}," != *",mail,"* ]] && return 0 ;;
 	ALERT_WEBHOOK_*) [[ "${CONF[WATCH_ENABLE]:-yes}" == "$n" || ",${CONF[ALERT_CHANNELS]:-}," != *",webhook,"* ]] && return 0 ;;
 	ALERT_SYSLOG_*) [[ "${CONF[WATCH_ENABLE]:-yes}" == "$n" || ",${CONF[ALERT_CHANNELS]:-}," != *",syslog,"* ]] && return 0 ;;
-	GEOIP_COUNTRY_SOURCE | GEOIP_CITY_SOURCE | GEOIP_ASN_SOURCE | GEOIP_CUSTOM_URLS | GEOIP_MAXMIND_KEY | GEOIP_DIR) [[ "${CONF[GEOIP]:-on}" == off ]] && return 0 ;;
+	GEOIP_COUNTRY_SOURCE | GEOIP_CITY_SOURCE | GEOIP_ASN_SOURCE | GEOIP_CUSTOM_URLS | GEOIP_MAXMIND_KEY | GEOIP_DIR | GEOIP_UPDATE | GEOIP_SHOW) [[ "${CONF[GEOIP]:-on}" == off ]] && return 0 ;;
+	GEOIP_UPDATE_CALENDAR) [[ "${CONF[GEOIP]:-on}" == off || "${CONF[GEOIP_UPDATE]:-on}" == off ]] && return 0 ;;
 	ALERT_INDEX) [[ "${CONF[WATCH_ENABLE]:-yes}" == "$n" || "$suri" == "$n" ]] && return 0 ;;
 	ALERT_INDEX_DAYS) [[ "${CONF[WATCH_ENABLE]:-yes}" == "$n" || "$suri" == "$n" || "${CONF[ALERT_INDEX]:-yes}" != "$y" ]] && return 0 ;;
 	HISTORY_ENABLE) [[ "${CONF[WATCH_ENABLE]:-yes}" == "$n" || "$suri" == "$n" ]] && return 0 ;;
@@ -11360,6 +11422,8 @@ path_suricata_src_dir() { echo "${DPISTACK_ROOT}/usr/local/src/dpistack-suricata
 path_suricata_service_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/suricata.service"; }
 path_rules_service_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-rules.service"; }
 path_rules_timer_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-rules.timer"; }
+path_geoip_service_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-geoip.service"; }
+path_geoip_timer_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-geoip.timer"; }
 path_suricata_socket() { echo "${DPISTACK_ROOT}/run/suricata-command.socket"; }
 
 path_evebox_yaml() { echo "${DPISTACK_ROOT}/etc/evebox/evebox.yaml"; }
@@ -13000,6 +13064,7 @@ SCHEMA_PATTERN[EVE_REDIS]='^[A-Za-z0-9_/][A-Za-z0-9._:/@-]*$'
 SCHEMA_PATTERN[RULES_SOURCES]="^[A-Za-z0-9_][A-Za-z0-9._/-]*( [A-Za-z0-9_][A-Za-z0-9._/-]*)*\$"
 SCHEMA_PATTERN[RULES_URLS]="^https?://${_url}( https?://${_url})*\$"
 SCHEMA_PATTERN[RULES_GROUPS]="^${_word}(,${_word})*\$"
+SCHEMA_PATTERN[GEOIP_UPDATE_CALENDAR]='^[A-Za-z0-9*:/,. -]+$'
 SCHEMA_PATTERN[RULES_UPDATE_CALENDAR]='^[A-Za-z0-9*:/,. -]+$'
 SCHEMA_PATTERN[EVEBOX_ES_URL]="^https?://${_url}\$"
 SCHEMA_PATTERN[TEST_HTTPS_URL]="^https?://${_url}\$"
@@ -13158,12 +13223,15 @@ schema_init() {
 	_schema_add 'DETECT_NOTIFY|enum|no|yes,no|advanced|watch|watch|light|no'
 	_schema_add 'ALERT_INDEX|enum|yes|yes,no|advanced|watch|watch|light|no'
 	_schema_add 'ALERT_INDEX_DAYS|int|30|1..365|advanced|watch|watch|light|no'
-	_schema_add 'GEOIP|enum|on|on,off|advanced|components|verify|light|no'
-	_schema_add 'GEOIP_COUNTRY_SOURCE|enum|dbip|dbip,open,maxmind,custom,off|advanced|components|verify|light|no'
-	_schema_add 'GEOIP_CITY_SOURCE|enum|dbip|dbip,maxmind,custom,off|advanced|components|verify|light|no'
-	_schema_add 'GEOIP_ASN_SOURCE|enum|dbip|dbip,open,maxmind,custom,off|advanced|components|verify|light|no'
-	_schema_add 'GEOIP_CUSTOM_URLS|free|||advanced|components|verify|light|no'
-	_schema_add 'GEOIP_DIR|free|auto||advanced|components|verify|light|no'
+	_schema_add 'GEOIP|enum|on|on,off|advanced|components|geoip panel|light|no'
+	_schema_add 'GEOIP_COUNTRY_SOURCE|enum|dbip|dbip,open,maxmind,custom,off|advanced|components|geoip|light|no'
+	_schema_add 'GEOIP_CITY_SOURCE|enum|dbip|dbip,maxmind,custom,off|advanced|components|geoip|light|no'
+	_schema_add 'GEOIP_ASN_SOURCE|enum|dbip|dbip,open,maxmind,custom,off|advanced|components|geoip|light|no'
+	_schema_add 'GEOIP_CUSTOM_URLS|free|||advanced|components|geoip|light|no'
+	_schema_add 'GEOIP_SHOW|enum|full|full,country,owner,off|advanced|components|panel|light|no'
+	_schema_add 'GEOIP_DIR|free|auto||advanced|components|geoip panel|light|no'
+	_schema_add 'GEOIP_UPDATE|enum|on|on,off|advanced|components|geoip|light|no'
+	_schema_add 'GEOIP_UPDATE_CALENDAR|free|weekly||advanced|components|geoip|light|no'
 	_schema_add 'HISTORY_ENABLE|enum|no|yes,no|advanced|watch|watch|light|no'
 	_schema_add 'HISTORY_DAYS|int|90|1..3650|advanced|watch|watch|light|no'
 	_schema_add 'DEVICE_NEW_NOTIFY|enum|no|yes,no|advanced|watch|watch|light|no'
@@ -13184,7 +13252,7 @@ schema_init() {
 	_schema_add 'ALERT_TG_TOKEN|free|||advanced|watch|watch|light|yes'
 	_schema_add 'ALERT_SMTP_URL|free|||advanced|watch|watch|light|yes'
 	_schema_add 'ALERT_WEBHOOK_URL|free|||advanced|watch|watch|light|yes'
-	_schema_add 'GEOIP_MAXMIND_KEY|free|||advanced|components|verify|light|yes'
+	_schema_add 'GEOIP_MAXMIND_KEY|free|||advanced|components|geoip|light|yes'
 	_schema_add 'METRICS_TOKEN|free|||advanced|metrics|metrics panel|heavy|yes'
 }
 
@@ -13248,7 +13316,8 @@ schema_depends_init() {
 	_schema_depend 'WATCH_ENABLE=yes ALERT_CHANNELS~webhook' 'ALERT_WEBHOOK_*'
 	_schema_depend 'WATCH_ENABLE=yes ALERT_CHANNELS~syslog' 'ALERT_SYSLOG_*'
 	_schema_depend 'WATCH_ENABLE=yes SURICATA_ENABLE=yes' DETECT_NOTIFY
-	_schema_depend 'GEOIP=on' 'GEOIP_*_SOURCE' GEOIP_CUSTOM_URLS GEOIP_MAXMIND_KEY GEOIP_DIR
+	_schema_depend 'GEOIP=on' 'GEOIP_*_SOURCE' GEOIP_CUSTOM_URLS GEOIP_MAXMIND_KEY GEOIP_DIR GEOIP_UPDATE GEOIP_SHOW
+	_schema_depend 'GEOIP=on GEOIP_UPDATE=on' GEOIP_UPDATE_CALENDAR
 	_schema_depend 'WATCH_ENABLE=yes SURICATA_ENABLE=yes' ALERT_INDEX
 	_schema_depend 'WATCH_ENABLE=yes SURICATA_ENABLE=yes ALERT_INDEX=yes' ALERT_INDEX_DAYS
 	_schema_depend 'WATCH_ENABLE=yes SURICATA_ENABLE=yes' HISTORY_ENABLE
@@ -13265,6 +13334,7 @@ SCHEMA_STEP_LABEL=(
 	[suricata]="Suricata"
 	[ndpi]="the nDPI plugin"
 	[rules]="the rules and their updater"
+	[geoip]="the GeoIP databases and their updater"
 	[verify]="the test checks"
 	[evebox]="EveBox"
 	[access]="nginx, the firewall and the listen addresses"
@@ -14756,6 +14826,129 @@ step_evebox_plan() {
 	echo "evebox: render $(path_evebox_yaml)"
 }
 DPISTACK_BUNDLE_END
+put lib/step_geoip.sh 644 <<'DPISTACK_BUNDLE_END'
+#!/usr/bin/env bash
+# "geoip" step (task 87): the country, city and autonomous-system databases are
+# downloaded by themselves when they are missing, and a systemd timer renews
+# them, so the user enters nothing. The work of fetching, checking and switching
+# is `dpistack geoip update` (lib/geoip.sh); this step decides when to run it and
+# writes the timer. A host without a network is only a warning: the rest of the
+# install does not wait for a database.
+
+GEOIP_TIMER="dpistack-geoip.timer"
+
+geoip_enabled() {
+	[[ "${CONF[GEOIP]:-on}" == "on" ]]
+}
+
+geoip_timer_wanted() {
+	geoip_enabled && [[ "${CONF[GEOIP_UPDATE]:-on}" == "on" ]]
+}
+
+geoip_render_service() {
+	render_template "$SCRIPT_DIR/templates/dpistack-geoip.service.tpl" \
+		"LIB_DIR=$(path_installer_copy_dir)/lib" \
+		"CTL_BIN=$(path_ctl_bin)"
+}
+
+geoip_render_timer() {
+	render_template "$SCRIPT_DIR/templates/dpistack-geoip.timer.tpl" \
+		"CALENDAR=${CONF[GEOIP_UPDATE_CALENDAR]:-weekly}"
+}
+
+geoip_file_matches() {
+	# geoip_file_matches <path> <expected-content>
+	[[ -f "$1" ]] || return 1
+	[[ "$(printf '%s\n' "$2" | state_hash_content)" == "$(state_hash_content <"$1")" ]]
+}
+
+# geoip_databases_ok - 0 when every database that is on is in place and comes
+# from the source configured for it.
+geoip_databases_ok() {
+	local dir kind source have
+	dir=$(geoip_dir)
+	for kind in "${GEOIP_KINDS[@]}"; do
+		source=$(geoip_source "$kind")
+		[[ "$source" == off ]] && continue
+		[[ -s "$dir/current/$kind.mmdb" ]] || return 1
+		have=$(jq -r --arg k "$kind" '.sources[$k] // ""' "$dir/geoip.json" 2>/dev/null)
+		[[ "$have" == "$source" ]] || return 1
+	done
+	return 0
+}
+
+geoip_remove_units() {
+	if [[ "${DRY_RUN:-0}" != "1" && (-f "$(path_geoip_timer_unit)" || -f "$(path_geoip_service_unit)") ]]; then
+		run systemctl disable --now "$GEOIP_TIMER"
+		rm -f "$(path_geoip_timer_unit)" "$(path_geoip_service_unit)"
+		run systemctl daemon-reload
+	fi
+	return 0
+}
+
+step_geoip_check() {
+	if ! geoip_enabled; then
+		[[ ! -f "$(path_geoip_timer_unit)" && ! -f "$(path_geoip_service_unit)" ]]
+		return
+	fi
+	if geoip_timer_wanted; then
+		geoip_file_matches "$(path_geoip_service_unit)" "$(geoip_render_service)" || return 1
+		geoip_file_matches "$(path_geoip_timer_unit)" "$(geoip_render_timer)" || return 1
+	else
+		[[ ! -f "$(path_geoip_timer_unit)" && ! -f "$(path_geoip_service_unit)" ]] || return 1
+	fi
+	command -v jq >/dev/null 2>&1 || return 1
+	geoip_databases_ok
+}
+
+step_geoip_apply() {
+	if ! geoip_enabled; then
+		geoip_remove_units
+		return 0
+	fi
+	command -v jq >/dev/null 2>&1 || pkg_install jq || return 1
+	command -v curl >/dev/null 2>&1 || pkg_install curl || return 1
+
+	if geoip_timer_wanted; then
+		write_rendered_file "$(path_geoip_service_unit)" "$(geoip_render_service)"
+		write_rendered_file "$(path_geoip_timer_unit)" "$(geoip_render_timer)"
+		run systemctl daemon-reload || return 1
+		run systemctl enable --now "$GEOIP_TIMER" || return 1
+		# A changed calendar needs the timer restarted to take effect.
+		run systemctl restart "$GEOIP_TIMER" || return 1
+	else
+		geoip_remove_units
+	fi
+
+	if [[ "${DRY_RUN:-0}" == "1" ]]; then
+		printf '+ %s\n' "$(path_ctl_bin) geoip update"
+	elif ! geoip_databases_ok; then
+		# In a subshell: the verb leaves through `fail`. A host that is offline
+		# or a server that is down is a warning, the timer tries again.
+		if ! (geoip_update); then
+			echo "warning: the GeoIP databases could not be downloaded now; the timer tries again, or run dpistack geoip update" >&2
+		fi
+	fi
+	return 0
+}
+
+step_geoip_plan() {
+	if ! geoip_enabled; then
+		echo "geoip: GEOIP=off, no databases and no timer"
+		return 0
+	fi
+	local kind line=""
+	for kind in "${GEOIP_KINDS[@]}"; do
+		line+="$kind=$(geoip_source "$kind") "
+	done
+	echo "geoip: databases ${line% } in $(geoip_dir), downloaded when missing"
+	if geoip_timer_wanted; then
+		echo "geoip: timer $GEOIP_TIMER, OnCalendar=${CONF[GEOIP_UPDATE_CALENDAR]:-weekly}"
+	else
+		echo "geoip: GEOIP_UPDATE=off, the timer is not created/is removed"
+	fi
+}
+DPISTACK_BUNDLE_END
 put lib/step_grafana.sh 644 <<'DPISTACK_BUNDLE_END'
 #!/usr/bin/env bash
 # Grafana: dashboards over the metrics backend. Optional (GRAFANA_ENABLE),
@@ -15912,6 +16105,10 @@ panel_args() {
 	# same directory and needs no eve.json, so the option is always there.
 	args+=" -traffic-file $(path_traffic_json)"
 	args+=" -prefs-file $(path_prefs_json)"
+	# where an address is and who owns it: the databases are files on this host
+	if [[ "${CONF[GEOIP]:-on}" == "on" ]]; then
+		args+=" -geoip-dir $(geoip_dir) -geoip-show ${CONF[GEOIP_SHOW]:-full}"
+	fi
 	# The Tests and Alerts screens read these two files whatever /metrics does.
 	args+=" -tests-file $(path_tests_last_json) -events-file $(path_events_jsonl)"
 	# Without a token file /metrics does not exist (404).
@@ -18575,6 +18772,30 @@ ExecStart=@@CTL@@ fw restore
 
 [Install]
 WantedBy=multi-user.target
+DPISTACK_BUNDLE_END
+put templates/dpistack-geoip.service.tpl 644 <<'DPISTACK_BUNDLE_END'
+[Unit]
+Description=dpistack GeoIP databases update
+# Skipped, not failed, until the installer copy exists.
+ConditionPathExists=@@LIB_DIR@@/paths.sh
+ConditionPathExists=@@CTL_BIN@@
+
+[Service]
+Type=oneshot
+ExecStart=@@CTL_BIN@@ geoip update
+TimeoutStartSec=1800
+DPISTACK_BUNDLE_END
+put templates/dpistack-geoip.timer.tpl 644 <<'DPISTACK_BUNDLE_END'
+[Unit]
+Description=dpistack GeoIP databases update timer
+
+[Timer]
+OnCalendar=@@CALENDAR@@
+Persistent=true
+RandomizedDelaySec=3600
+
+[Install]
+WantedBy=timers.target
 DPISTACK_BUNDLE_END
 put templates/dpistack-panel.service.tpl 644 <<'DPISTACK_BUNDLE_END'
 [Unit]

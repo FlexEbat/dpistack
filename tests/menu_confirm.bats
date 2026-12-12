@@ -150,11 +150,11 @@ run_menu() {
 		--set SURICATA_SOURCE=oisf --set NDPI_ENABLE=no \
 		--set EVEBOX_ENABLE=no --set NTOPNG_ENABLE=no --set PANEL_ENABLE=no --set RULES_ENABLE=no
 	[ "$status" -eq 0 ]
-	[[ "$output" == *"[5/15] rules ... no changes"* ]]
-	[[ "$output" == *"[6/15] redis ... no changes"* ]]
-	[[ "$output" == *"[7/15] ntopng ... no changes"* ]]
-	[[ "$output" == *"[8/15] evebox ... no changes"* ]]
-	[[ "$output" == *"[13/15] panel ... no changes"* ]]
+	[[ "$output" == *"[5/16] rules ... no changes"* ]]
+	[[ "$output" == *"[7/16] redis ... no changes"* ]]
+	[[ "$output" == *"[8/16] ntopng ... no changes"* ]]
+	[[ "$output" == *"[9/16] evebox ... no changes"* ]]
+	[[ "$output" == *"[14/16] panel ... no changes"* ]]
 }
 
 @test "Suricata off with nDPI or rules on is refused with a clear text" {
@@ -168,8 +168,8 @@ run_menu() {
 	run bash "$REPO_DIR/install.sh" install -y --dry-run \
 		--set SURICATA_ENABLE=no --set NDPI_ENABLE=no --set RULES_ENABLE=no
 	[ "$status" -eq 0 ]
-	[[ "$output" == *"[4/15] suricata ... no changes"* ]]
-	[[ "$output" == *"[15/15] verify ... no changes"* ]]
+	[[ "$output" == *"[4/16] suricata ... no changes"* ]]
+	[[ "$output" == *"[16/16] verify ... no changes"* ]]
 }
 
 @test "the guided setup reaches every key of the components group and the rest, nothing is left out" {

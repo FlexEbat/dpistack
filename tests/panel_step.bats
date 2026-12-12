@@ -103,7 +103,7 @@ unit_file() {
 	[ -x "$DPISTACK_ROOT/usr/local/bin/dpistack-panel" ]
 	grep -q "^go build .* -o .* ./cmd/panel" "$MOCK_CALLS_LOG"
 	ver=$(sed -n 's/^DPISTACK_VERSION="\(.*\)"/\1/p' "$REPO_DIR/lib/common.sh")
-	grep -qx "ExecStart=$DPISTACK_ROOT/usr/local/bin/dpistack-panel -addr 127.0.0.1:9800 -access localhost -auth-file $DPISTACK_ROOT/etc/dpistack/panel.auth -users-file $DPISTACK_ROOT/etc/dpistack/users.json -health-file $DPISTACK_ROOT/var/lib/dpistack/health.json -ctl $DPISTACK_ROOT/usr/local/sbin/dpistack -metrics-file $DPISTACK_ROOT/var/lib/dpistack/metrics.json -audit-file $DPISTACK_ROOT/var/lib/dpistack/audit/audit.jsonl -backups-dir $DPISTACK_ROOT/var/lib/dpistack/archives -version $ver -tls-cert $DPISTACK_ROOT/etc/dpistack/tls/panel.crt -tls-key $DPISTACK_ROOT/etc/dpistack/tls/panel.key -eve-file $DPISTACK_ROOT/var/log/suricata/eve.json -traffic-file $DPISTACK_ROOT/var/lib/dpistack/traffic/traffic.json -prefs-file $DPISTACK_ROOT/var/lib/dpistack/prefs/prefs.json -tests-file $DPISTACK_ROOT/var/lib/dpistack/tests-last.json -events-file $DPISTACK_ROOT/var/lib/dpistack/events.jsonl -metrics-token-file $DPISTACK_ROOT/etc/dpistack/metrics.token -rules-file $DPISTACK_ROOT/var/lib/suricata/rules/suricata.rules -disk-paths $DPISTACK_ROOT/var/log/suricata,$DPISTACK_ROOT/var/lib/evebox" "$(unit_file)"
+	grep -qx "ExecStart=$DPISTACK_ROOT/usr/local/bin/dpistack-panel -addr 127.0.0.1:9800 -access localhost -auth-file $DPISTACK_ROOT/etc/dpistack/panel.auth -users-file $DPISTACK_ROOT/etc/dpistack/users.json -health-file $DPISTACK_ROOT/var/lib/dpistack/health.json -ctl $DPISTACK_ROOT/usr/local/sbin/dpistack -metrics-file $DPISTACK_ROOT/var/lib/dpistack/metrics.json -audit-file $DPISTACK_ROOT/var/lib/dpistack/audit/audit.jsonl -backups-dir $DPISTACK_ROOT/var/lib/dpistack/archives -version $ver -tls-cert $DPISTACK_ROOT/etc/dpistack/tls/panel.crt -tls-key $DPISTACK_ROOT/etc/dpistack/tls/panel.key -eve-file $DPISTACK_ROOT/var/log/suricata/eve.json -traffic-file $DPISTACK_ROOT/var/lib/dpistack/traffic/traffic.json -prefs-file $DPISTACK_ROOT/var/lib/dpistack/prefs/prefs.json -geoip-dir $DPISTACK_ROOT/var/lib/dpistack/geoip -geoip-show full -tests-file $DPISTACK_ROOT/var/lib/dpistack/tests-last.json -events-file $DPISTACK_ROOT/var/lib/dpistack/events.jsonl -metrics-token-file $DPISTACK_ROOT/etc/dpistack/metrics.token -rules-file $DPISTACK_ROOT/var/lib/suricata/rules/suricata.rules -disk-paths $DPISTACK_ROOT/var/log/suricata,$DPISTACK_ROOT/var/lib/evebox" "$(unit_file)"
 	grep -q "^systemctl enable --now dpistack-panel.service" "$MOCK_CALLS_LOG"
 }
 
@@ -520,4 +520,17 @@ panel_override_warning() {
 	grep -q "^chown dpistack:dpistack $DPISTACK_ROOT/var/lib/dpistack/prefs\$" "$MOCK_CALLS_LOG"
 	grep -q '"lang":"ru"' "$DPISTACK_ROOT/var/lib/dpistack/prefs/prefs.json"
 	grep -q -- "-prefs-file $DPISTACK_ROOT/var/lib/dpistack/prefs/prefs.json" "$(unit_file)"
+}
+
+@test "the unit names the GeoIP directory, and not when GEOIP=off" {
+	run install_base
+	[ "$status" -eq 0 ]
+	grep -q -- "-geoip-dir $DPISTACK_ROOT/var/lib/dpistack/geoip -geoip-show full" "$(unit_file)"
+	run install_base --set GEOIP_SHOW=owner
+	[ "$status" -eq 0 ]
+	grep -q -- "-geoip-show owner" "$(unit_file)"
+	run install_base --set GEOIP=off
+	[ "$status" -eq 0 ]
+	run grep -q -- "-geoip-dir" "$(unit_file)"
+	[ "$status" -eq 1 ]
 }

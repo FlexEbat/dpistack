@@ -322,6 +322,52 @@ check_rules_age() {
 	fi
 }
 
+# geoip.age - the GeoIP databases the timer renews by itself. A database that
+# is 45 days old has missed a month of DB-IP files, and 90 days is a quarter; the
+# numbers are fixed, not keys, because the sources renew monthly or daily and
+# nobody has a reason to tune them. A failed update is a warning, the old
+# databases keep working.
+check_geoip_age() {
+	if [[ "${CONF[GEOIP]:-on}" != "on" || "${CONF[GEOIP_UPDATE]:-on}" != "on" ]]; then
+		record geoip.age na "" "GeoIP is off or is not renewed by itself"
+		return
+	fi
+	local dir="${CONF[GEOIP_DIR]:-auto}" status updated err age_sec age_days have=0 f
+	if [[ "$dir" == auto ]]; then
+		dir="$(path_state_dir)/geoip"
+	else
+		dir="${DPISTACK_ROOT}${dir}"
+	fi
+	for f in "$dir"/current/*.mmdb; do
+		[[ -s "$f" ]] && have=1
+	done
+	status="$dir/geoip.json"
+	if [[ ! -f "$status" ]]; then
+		# the step has not run yet (a host that was not reconfigured since the
+		# upgrade): nothing was tried, so nothing has failed
+		record geoip.age na "" "GeoIP has not been set up yet"
+		return
+	fi
+	if ((!have)); then
+		err=$(jq -r '.last_error // ""' "$status" 2>/dev/null)
+		record geoip.age warn "" "no GeoIP databases yet${err:+: $err}"
+		return
+	fi
+	updated=$(jq -r '.updated_epoch // 0' "$status" 2>/dev/null || echo 0)
+	err=$(jq -r '.last_error // ""' "$status" 2>/dev/null)
+	age_sec=$(($(now) - updated))
+	age_days=$(awk -v s="$age_sec" 'BEGIN{printf "%.2f", s / 86400}')
+	if ge "$age_sec" "$((90 * 86400))"; then
+		record geoip.age crit "$age_days" "GeoIP databases are $age_days days old${err:+; the last update failed: $err}"
+	elif ge "$age_sec" "$((45 * 86400))"; then
+		record geoip.age warn "$age_days" "GeoIP databases are $age_days days old${err:+; the last update failed: $err}"
+	elif [[ -n "$err" ]]; then
+		record geoip.age warn "$age_days" "the last GeoIP update failed: $err"
+	else
+		record geoip.age ok "$age_days" ""
+	fi
+}
+
 rank() {
 	case "$1" in
 	ok) echo 0 ;;
@@ -1051,6 +1097,7 @@ main() {
 	check_redis_stream
 	check_migrate_pending
 	check_rules_age
+	check_geoip_age
 	check_tls_renew
 	prune_exceptions
 

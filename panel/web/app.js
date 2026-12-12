@@ -30,6 +30,7 @@ import * as shell from "./modules/shell.js";
 import * as i18n from "./modules/i18n.js";
 import * as theme from "./modules/theme.js";
 import { start as startPrefs } from "./modules/prefs.js";
+import { createGeo } from "./modules/geo.js";
 import { start as startVersion } from "./modules/version.js";
 import { menu, noteHeight, revealOnce, skipLink } from "./modules/chrome.js";
 
@@ -96,7 +97,7 @@ const SCREENS = {
   overview: () =>
     startOverview(
       api,
-      { overall: $("overall"), components: $("components"), checks: $("checks"), error: $("overview-error"), hostBox: $("host-box"), host: $("host"), ifaces: $("host-ifaces"), glanceBox: $("glance-box"), cards: $("glance-cards"), warnings: $("glance-warnings"), alertsBox: $("alerts-box"), severity: $("alerts-severity"), recent: $("alerts-recent"), trafficBox: $("traffic-box"), traffic: $("traffic"), flowBox: $("flow-box"), flowNote: $("flow-note"), flowRange: $("flow-range"), flowGroup: $("flow-group"), flowTitle: $("flow-title"), appsTitle: $("apps-title"), flowLegend: $("flow-legend"), flowChart: $("flow-chart"), appsBox: $("apps-box"), apps: $("apps-list"), talkersBox: $("talkers-box"), talkers: $("talkers-list"), systemToggle: $("system-toggle"), systemBox: $("system-box") },
+      { overall: $("overall"), components: $("components"), checks: $("checks"), error: $("overview-error"), hostBox: $("host-box"), host: $("host"), ifaces: $("host-ifaces"), glanceBox: $("glance-box"), cards: $("glance-cards"), warnings: $("glance-warnings"), alertsBox: $("alerts-box"), severity: $("alerts-severity"), recent: $("alerts-recent"), trafficBox: $("traffic-box"), traffic: $("traffic"), flowBox: $("flow-box"), flowNote: $("flow-note"), flowRange: $("flow-range"), flowGroup: $("flow-group"), flowTitle: $("flow-title"), appsTitle: $("apps-title"), flowLegend: $("flow-legend"), flowChart: $("flow-chart"), appsBox: $("apps-box"), apps: $("apps-list"), talkersBox: $("talkers-box"), talkers: $("talkers-list"), remoteBox: $("remote-box"), remote: $("remote-list"), remoteCredit: $("remote-credit"), geoMode: $("geo-mode"), get geo() { return geo; }, systemToggle: $("system-toggle"), systemBox: $("system-box") },
       showLogin,
     ),
   components: () => {
@@ -471,6 +472,8 @@ let stopVersion = null;
 // The preferences of the signed-in user (theme, language, the system block): kept on
 // the server, started after each sign-in and stopped when the sign-in page shows.
 let prefsSync = null;
+// Where an address is and who owns it (task 87): one cache for the page, one per sign-in.
+let geo = null;
 
 const notice = httpsNotice.createNotice({
   dialog: $("https-notice"),
@@ -483,7 +486,8 @@ async function showOverview() {
   me = await api("/api/me").catch(() => me);
   // What this user chose in another browser is applied before the first screen.
   prefsSync?.stop();
-  prefsSync = startPrefs({ api, theme, i18n, storage: store }); // store: the browser storage, or one that keeps nothing
+  geo = createGeo({ api, storage: store, lang: () => i18n.lang, onMode: (m) => prefsSync?.save("geo", m) });
+  prefsSync = startPrefs({ api, theme, i18n, storage: store, onGeo: (m) => geo?.adopt(m) }); // store: the browser storage, or one that keeps nothing
   await prefsSync.ready;
   for (const b of document.querySelectorAll("#nav button[data-view]")) {
     b.hidden = !account.visibleViews([b.dataset.view], me.perms).length;

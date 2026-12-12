@@ -56,6 +56,8 @@ func run(args []string) error {
 	authFile := fs.String("auth-file", "/etc/dpistack/panel.auth", "argon2id hash of the panel password (the old one-password panel; used when users.json is absent)")
 	auditFile := fs.String("audit-file", "/var/lib/dpistack/audit.jsonl", "audit log (one JSON line per action); empty switches it off")
 	usersFile := fs.String("users-file", "/etc/dpistack/users.json", "users, roles and password hashes")
+	geoipDir := fs.String("geoip-dir", "", "GEOIP_DIR: the directory of the GeoIP databases (current/country.mmdb, city.mmdb, asn.mmdb); empty switches the address lookup off")
+	geoipShow := fs.String("geoip-show", "full", "GEOIP_SHOW: what the screens show beside a remote address until a user chooses: full, country, owner or off")
 	prefsFile := fs.String("prefs-file", "", "prefs.json: the theme, language and the like of each user, kept for the next browser; empty keeps them in memory")
 	backupsDir := fs.String("backups-dir", "", "the archives of `dpistack backup`, for downloading them from the Backups screen; empty switches the download off")
 	healthFile := fs.String("health-file", "/var/lib/dpistack/health.json", "watchdog report")
@@ -182,6 +184,8 @@ func run(args []string) error {
 		Policy:       policy,
 		AuthFile:     *authFile,
 		UsersFile:    *usersFile,
+		GeoIPDir:     *geoipDir,
+		GeoIPShow:    *geoipShow,
 		PrefsFile:    *prefsFile,
 		TokensFile:   filepath.Join(filepath.Dir(*usersFile), "api-tokens.json"),
 		BackupsDir:   *backupsDir,

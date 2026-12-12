@@ -6,13 +6,21 @@
 import { plan, valid } from "./prefs-model.js";
 
 export const SYSTEM_KEY = "dpistack.overview.system";
+export const GEO_KEY = "dpistack.geo";
 
 const WAIT_MS = 2500;
 
 // start({api, theme, i18n, storage}) returns {save, stop}. api is the page's
 // fetch helper (it throws on an error status); theme and i18n are the modules.
-export function start({ api, theme, i18n, storage, wait = WAIT_MS }) {
+export function start({ api, theme, i18n, storage, wait = WAIT_MS, onGeo = () => {} }) {
   let active = true;
+  const notify = (v) => {
+    try {
+      onGeo(v);
+    } catch {
+      /* a screen that is not there */
+    }
+  };
 
   const local = () => {
     const get = (k) => {
@@ -26,9 +34,11 @@ export function start({ api, theme, i18n, storage, wait = WAIT_MS }) {
     const t = get(theme.STORE_KEY);
     const l = get(i18n.STORE_KEY);
     const s = get(SYSTEM_KEY);
+    const g = get(GEO_KEY);
     if (t !== null) out.theme = t;
     if (l !== null) out.lang = l;
     if (s !== null) out.system_box = s;
+    if (g !== null) out.geo = g;
     return out;
   };
 
@@ -48,6 +58,14 @@ export function start({ api, theme, i18n, storage, wait = WAIT_MS }) {
         } catch {
           /* not kept */
         }
+      }
+      if (apply.geo) {
+        try {
+          storage.setItem(GEO_KEY, apply.geo);
+        } catch {
+          /* not kept */
+        }
+        notify(apply.geo);
       }
       if (Object.keys(upload).length) await put(upload);
     } catch {

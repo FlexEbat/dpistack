@@ -172,6 +172,10 @@ panel_args() {
 	# same directory and needs no eve.json, so the option is always there.
 	args+=" -traffic-file $(path_traffic_json)"
 	args+=" -prefs-file $(path_prefs_json)"
+	# where an address is and who owns it: the databases are files on this host
+	if [[ "${CONF[GEOIP]:-on}" == "on" ]]; then
+		args+=" -geoip-dir $(geoip_dir) -geoip-show ${CONF[GEOIP_SHOW]:-full}"
+	fi
 	# The Tests and Alerts screens read these two files whatever /metrics does.
 	args+=" -tests-file $(path_tests_last_json) -events-file $(path_events_jsonl)"
 	# Without a token file /metrics does not exist (404).
