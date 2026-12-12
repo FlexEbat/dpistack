@@ -265,11 +265,26 @@ json_escape() {
 # pending (the database is there and suricata.yaml has not been rendered with
 # it yet: dpistack reconfigure) or active.
 ctl_suricata_geoip() {
-	[[ "$(geoip_conf GEOIP on)" == on ]] || { echo off; return; }
-	[[ "$(component_runtime suricata)" == docker ]] && { echo container; return; }
-	command -v suricata >/dev/null 2>&1 || { echo absent; return; }
-	geoip_suricata_has_support || { echo unsupported; return; }
-	[[ -s "$(path_geoip_share_dir)/GeoLite2-Country.mmdb" ]] || { echo no-database; return; }
+	[[ "$(geoip_conf GEOIP on)" == on ]] || {
+		echo off
+		return
+	}
+	[[ "$(component_runtime suricata)" == docker ]] && {
+		echo container
+		return
+	}
+	command -v suricata >/dev/null 2>&1 || {
+		echo absent
+		return
+	}
+	geoip_suricata_has_support || {
+		echo unsupported
+		return
+	}
+	[[ -s "$(path_geoip_share_dir)/GeoLite2-Country.mmdb" ]] || {
+		echo no-database
+		return
+	}
 	if grep -q '^geoip-database:' "$(path_suricata_yaml)" 2>/dev/null; then echo active; else echo pending; fi
 }
 
