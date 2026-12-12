@@ -259,6 +259,20 @@ json_escape() {
 	printf '%s' "$s"
 }
 
+# ctl_suricata_geoip - whether the `geoip` rule keyword of this Suricata has a
+# database: off (GEOIP=off), container (a Suricata in Docker is not wired),
+# absent (no Suricata), unsupported (built without GeoIP2), no-database,
+# pending (the database is there and suricata.yaml has not been rendered with
+# it yet: dpistack reconfigure) or active.
+ctl_suricata_geoip() {
+	[[ "$(geoip_conf GEOIP on)" == on ]] || { echo off; return; }
+	[[ "$(component_runtime suricata)" == docker ]] && { echo container; return; }
+	command -v suricata >/dev/null 2>&1 || { echo absent; return; }
+	geoip_suricata_has_support || { echo unsupported; return; }
+	[[ -s "$(path_geoip_share_dir)/GeoLite2-Country.mmdb" ]] || { echo no-database; return; }
+	if grep -q '^geoip-database:' "$(path_suricata_yaml)" 2>/dev/null; then echo active; else echo pending; fi
+}
+
 ctl_cmd_status() {
 	local json=0
 	case "${1:-}" in
@@ -269,8 +283,9 @@ ctl_cmd_status() {
 	[[ $# -le 1 ]] || fail 2 "status: extra arguments"
 
 	((json)) || migrate_notice
-	local plugin=absent
+	local plugin=absent geo
 	[[ -e "$(path_suricata_ndpi_plugin)" ]] && plugin=loaded
+	geo=$(ctl_suricata_geoip)
 
 	local id unit runtime state enabled version first=1
 	((json)) && printf '{"components":['
@@ -300,9 +315,10 @@ ctl_cmd_status() {
 		fi
 	done
 	if ((json)); then
-		printf '],"ndpi_plugin":"%s"}\n' "$plugin"
+		printf '],"ndpi_plugin":"%s","suricata_geoip":"%s"}\n' "$plugin" "$geo"
 	else
 		echo "ndpi_plugin      $plugin"
+		echo "suricata_geoip   $geo"
 	fi
 }
 

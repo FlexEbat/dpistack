@@ -329,3 +329,48 @@ load_step() {
 		[ "$status" -eq 1 ]
 	done
 }
+
+# suricata_render_geoip: the line is on only with a database, support and a native Suricata (D366)
+geo_line() {
+	# <build-info yes|no> <make the file yes|no> <extra CONF line>
+	local bin
+	bin="$(mktemp -d)"
+	printf '#!/usr/bin/env bash\n[[ "$1" == "--build-info" ]] && { [[ "%s" == yes ]] && echo "GeoIP2 support:                          yes" || echo "GeoIP2 support:                          no"; exit 0; }\n' "$1" >"$bin/suricata"
+	chmod +x "$bin/suricata"
+	mkdir -p "$DPISTACK_ROOT/var/lib/GeoIP"
+	rm -f "$DPISTACK_ROOT/var/lib/GeoIP/GeoLite2-Country.mmdb"
+	[[ "$2" == yes ]] && echo db >"$DPISTACK_ROOT/var/lib/GeoIP/GeoLite2-Country.mmdb"
+	PATH="$bin:$PATH" bash -c '
+		SCRIPT_DIR="'"$REPO_DIR"'"
+		source "'"$REPO_DIR"'/lib/paths.sh"
+		source "'"$REPO_DIR"'/lib/common.sh"
+		source "'"$REPO_DIR"'/lib/schema.sh"
+		source "'"$REPO_DIR"'/lib/config.sh"
+		source "'"$REPO_DIR"'/lib/render.sh"
+		source "'"$REPO_DIR"'/lib/geoip.sh"
+		config_reset
+		config_load_defaults
+		'"$3"'
+		source "'"$REPO_DIR"'/lib/step_suricata.sh"
+		suricata_render_geoip
+	'
+}
+
+@test "geoip-database: active with the country database and a Suricata built with GeoIP2, a comment otherwise" {
+	local file="$DPISTACK_ROOT/var/lib/GeoIP/GeoLite2-Country.mmdb"
+	run geo_line yes yes ':'
+	[ "$output" = "geoip-database: $file" ]
+	run geo_line no yes ':'
+	[ "$output" = "#geoip-database: $file" ]
+	run geo_line yes no ':'
+	[ "$output" = "#geoip-database: $file" ]
+	run geo_line yes yes 'CONF[GEOIP]=off'
+	[ "$output" = "#geoip-database: $file" ]
+	run geo_line yes yes 'CONF[SURICATA_RUNTIME]=docker'
+	[ "$output" = "#geoip-database: $file" ]
+}
+
+@test "geoip-database: the line reaches suricata.yaml in the place of the comment of the template" {
+	grep -q '^@@GEOIP_DATABASE@@$' "$REPO_DIR/templates/suricata.yaml.tpl"
+	! grep -q 'usr/local/share/GeoLite2' "$REPO_DIR/templates/suricata.yaml.tpl"
+}

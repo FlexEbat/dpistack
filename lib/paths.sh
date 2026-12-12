@@ -111,6 +111,8 @@ path_suricata_src_dir() { echo "${DPISTACK_ROOT}/usr/local/src/dpistack-suricata
 path_suricata_service_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/suricata.service"; }
 path_rules_service_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-rules.service"; }
 path_rules_timer_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-rules.timer"; }
+# Where ntopng and Suricata look for GeoLite2 files on Linux (D366).
+path_geoip_share_dir() { echo "${DPISTACK_ROOT}/var/lib/GeoIP"; }
 path_geoip_service_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-geoip.service"; }
 path_geoip_timer_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-geoip.timer"; }
 path_suricata_socket() { echo "${DPISTACK_ROOT}/run/suricata-command.socket"; }

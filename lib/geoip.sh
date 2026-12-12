@@ -29,6 +29,12 @@ GEOIP_DBIP_ATTRIBUTION="IP Geolocation by DB-IP (https://db-ip.com)"
 GEOIP_MAXMIND_ATTRIBUTION="This product includes GeoLite2 data created by MaxMind, available from https://www.maxmind.com"
 GEOIP_OPEN_BASE="https://github.com/sapics/ip-location-db/releases/download/latest"
 
+# The names that ntopng and Suricata look for (D366). ntopng reads
+# GeoLite2-City.mmdb and GeoLite2-ASN.mmdb from /var/lib/GeoIP, Suricata is
+# given GeoLite2-Country.mmdb by `geoip-database`. The files hold the GeoLite2
+# record layout whatever the source is, so the names are only names.
+GEOIP_SHARE_NAMES=(country:GeoLite2-Country city:GeoLite2-City asn:GeoLite2-ASN)
+
 # geoip_conf <KEY> <default> - one key. During an install or a reconfigure the
 # configuration is loaded and its value is the one in force; a verb run by hand
 # or by the timer does not load it (the panel calls the verbs too), so the key is
@@ -287,6 +293,7 @@ geoip_update() {
 	if ! { ln -sfn "$stamp" "$dir/.current.new" && mv -T -f "$dir/.current.new" "$dir/current"; }; then
 		fail 1 "geoip: cannot switch to the new databases"
 	fi
+	geoip_publish "$dir/$stamp"
 	local old
 	for old in "$dir"/db-*; do
 		[[ -d "$old" && "$(basename "$old")" != "$stamp" ]] && rm -rf "$old"
@@ -296,6 +303,98 @@ geoip_update() {
 	echo "geoip: updated, files in $dir/current ($(jq -r 'to_entries | map(.key + ": " + .value) | join(", ")' <<<"$sources"))"
 	geoip_attributions "$sources"
 	return 0
+}
+
+geoip_published_list() { echo "$(geoip_dir)/published.list"; }
+
+# geoip_is_ours <path> - 0 when this verb wrote that file earlier. A file that
+# is not in the list (the ntopng-data package, geoipupdate, the owner) is never
+# replaced or removed.
+geoip_is_ours() {
+	[[ -f "$(geoip_published_list)" ]] && grep -qxF -- "$1" "$(geoip_published_list)"
+}
+
+geoip_list_add() {
+	geoip_is_ours "$1" || printf '%s\n' "$1" >>"$(geoip_published_list)"
+}
+
+geoip_list_drop() {
+	local list tmp
+	list=$(geoip_published_list)
+	[[ -f "$list" ]] || return 0
+	tmp=$(mktemp "$list.XXXXXX") || return 0
+	grep -vxF -- "$1" "$list" >"$tmp" || true
+	mv -f "$tmp" "$list"
+}
+
+# geoip_publish <set-dir> - puts the files of a set where ntopng and Suricata
+# look (GEOIP_SHARE_NAMES, in path_geoip_share_dir). A hard link keeps one copy
+# on disk and stays valid when the set is removed; across file systems it is a
+# copy. Each file appears by a rename, so a reader never sees half of one. A
+# file of the same name that is not ours is left alone and said so; a kind that
+# is off loses the file this verb put there.
+geoip_publish() {
+	local set="$1" share entry kind name src dst tmp
+	share=$(path_geoip_share_dir)
+	mkdir -p "$share" 2>/dev/null || {
+		log WARN "geoip: cannot create $share, the files are not published for ntopng and Suricata"
+		return 0
+	}
+	chmod 0755 "$share" 2>/dev/null || true
+	for entry in "${GEOIP_SHARE_NAMES[@]}"; do
+		kind=${entry%%:*}
+		name=${entry#*:}.mmdb
+		src="$set/$kind.mmdb"
+		dst="$share/$name"
+		if [[ ! -s "$src" ]]; then
+			if geoip_is_ours "$dst"; then
+				rm -f "$dst"
+				geoip_list_drop "$dst"
+			fi
+			continue
+		fi
+		if [[ (-e "$dst" || -L "$dst") ]] && ! geoip_is_ours "$dst"; then
+			echo "geoip: $dst is not ours and is left as it is" >&2
+			continue
+		fi
+		tmp="$share/.$name.new"
+		rm -f "$tmp"
+		if { ln -f "$src" "$tmp" 2>/dev/null || cp -f "$src" "$tmp"; } && chmod 0644 "$tmp" && mv -f "$tmp" "$dst"; then
+			geoip_list_add "$dst"
+		else
+			rm -f "$tmp"
+			log WARN "geoip: cannot publish $dst"
+		fi
+	done
+	return 0
+}
+
+# geoip_publish_current - publishes the set that is in use, with no download.
+geoip_publish_current() {
+	local set
+	set=$(readlink -f "$(geoip_dir)/current" 2>/dev/null) || return 0
+	[[ -d "$set" ]] && geoip_publish "$set"
+	return 0
+}
+
+# geoip_published_ok - 0 when every kind that is on is where ntopng looks,
+# ours or somebody else's.
+geoip_published_ok() {
+	local entry kind
+	for entry in "${GEOIP_SHARE_NAMES[@]}"; do
+		kind=${entry%%:*}
+		[[ "$(geoip_source "$kind")" == off ]] && continue
+		[[ -s "$(path_geoip_share_dir)/${entry#*:}.mmdb" ]] || return 1
+	done
+	return 0
+}
+
+# geoip_suricata_has_support - 0 when the Suricata that is installed was built
+# with GeoIP2 (`suricata --build-info`: "GeoIP2 support: yes"). Without the
+# binary there is nothing to ask, and the answer is no.
+geoip_suricata_has_support() {
+	command -v suricata >/dev/null 2>&1 || return 1
+	suricata --build-info 2>/dev/null | grep -Eqi '^[[:space:]]*GeoIP2?[[:space:]]+support:[[:space:]]*yes'
 }
 
 # geoip_status [--json] - what is on this host, where from, and how old it is.

@@ -189,6 +189,20 @@ suricata_worker_cpu_set() {
 	echo "$out"
 }
 
+# suricata_render_geoip - the line `geoip-database`. It is on only when the
+# country database has been published, the lookup is on, Suricata runs on the
+# host and was built with GeoIP2; otherwise the line stays a comment, as
+# Suricata ships it (D366).
+suricata_render_geoip() {
+	local file
+	file="$(path_geoip_share_dir)/GeoLite2-Country.mmdb"
+	if [[ "$(geoip_conf GEOIP on)" == on && "${CONF[SURICATA_RUNTIME]:-native}" != docker && -s "$file" ]] && geoip_suricata_has_support; then
+		echo "geoip-database: $file"
+	else
+		echo "#geoip-database: $file"
+	fi
+}
+
 # suricata_render_yaml -> full suricata.yaml on stdout
 suricata_render_yaml() {
 	render_template "$SCRIPT_DIR/templates/suricata.yaml.tpl" \
@@ -204,7 +218,8 @@ suricata_render_yaml() {
 		"CPU_AFFINITY=$(suricata_cpu_affinity)" \
 		"WORKER_CPU_SET=$(suricata_worker_cpu_set)" \
 		"PLUGINS_BLOCK=$(suricata_render_plugins_block)" \
-		"COMMAND_SOCKET=$(suricata_command_socket)"
+		"COMMAND_SOCKET=$(suricata_command_socket)" \
+		"GEOIP_DATABASE=$(suricata_render_geoip)"
 }
 
 # suricata_command_socket - where Suricata creates its command socket, the
@@ -417,7 +432,7 @@ suricata_build_from_source() {
 	# path".
 	local configure_args=(--prefix=/usr/local --sysconfdir="${DPISTACK_ROOT}/etc"
 		--localstatedir="${DPISTACK_ROOT}/var" --libdir="${DPISTACK_ROOT}/usr/lib"
-		--disable-gccmarch-native --enable-hiredis)
+		--disable-gccmarch-native --enable-hiredis --enable-geoip)
 	if [[ "${CONF[NDPI_ENABLE]:-no}" == "yes" ]]; then
 		configure_args+=(--enable-ndpi --with-ndpi="$(path_ndpi_src_dir)")
 	fi

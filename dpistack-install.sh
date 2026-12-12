@@ -2815,7 +2815,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.92.0"
+DPISTACK_VERSION="0.93.0"
 
 : "${DRY_RUN:=0}"
 
@@ -3995,6 +3995,20 @@ json_escape() {
 	printf '%s' "$s"
 }
 
+# ctl_suricata_geoip - whether the `geoip` rule keyword of this Suricata has a
+# database: off (GEOIP=off), container (a Suricata in Docker is not wired),
+# absent (no Suricata), unsupported (built without GeoIP2), no-database,
+# pending (the database is there and suricata.yaml has not been rendered with
+# it yet: dpistack reconfigure) or active.
+ctl_suricata_geoip() {
+	[[ "$(geoip_conf GEOIP on)" == on ]] || { echo off; return; }
+	[[ "$(component_runtime suricata)" == docker ]] && { echo container; return; }
+	command -v suricata >/dev/null 2>&1 || { echo absent; return; }
+	geoip_suricata_has_support || { echo unsupported; return; }
+	[[ -s "$(path_geoip_share_dir)/GeoLite2-Country.mmdb" ]] || { echo no-database; return; }
+	if grep -q '^geoip-database:' "$(path_suricata_yaml)" 2>/dev/null; then echo active; else echo pending; fi
+}
+
 ctl_cmd_status() {
 	local json=0
 	case "${1:-}" in
@@ -4005,8 +4019,9 @@ ctl_cmd_status() {
 	[[ $# -le 1 ]] || fail 2 "status: extra arguments"
 
 	((json)) || migrate_notice
-	local plugin=absent
+	local plugin=absent geo
 	[[ -e "$(path_suricata_ndpi_plugin)" ]] && plugin=loaded
+	geo=$(ctl_suricata_geoip)
 
 	local id unit runtime state enabled version first=1
 	((json)) && printf '{"components":['
@@ -4036,9 +4051,10 @@ ctl_cmd_status() {
 		fi
 	done
 	if ((json)); then
-		printf '],"ndpi_plugin":"%s"}\n' "$plugin"
+		printf '],"ndpi_plugin":"%s","suricata_geoip":"%s"}\n' "$plugin" "$geo"
 	else
 		echo "ndpi_plugin      $plugin"
+		echo "suricata_geoip   $geo"
 	fi
 }
 
@@ -7725,6 +7741,12 @@ GEOIP_DBIP_ATTRIBUTION="IP Geolocation by DB-IP (https://db-ip.com)"
 GEOIP_MAXMIND_ATTRIBUTION="This product includes GeoLite2 data created by MaxMind, available from https://www.maxmind.com"
 GEOIP_OPEN_BASE="https://github.com/sapics/ip-location-db/releases/download/latest"
 
+# The names that ntopng and Suricata look for (D366). ntopng reads
+# GeoLite2-City.mmdb and GeoLite2-ASN.mmdb from /var/lib/GeoIP, Suricata is
+# given GeoLite2-Country.mmdb by `geoip-database`. The files hold the GeoLite2
+# record layout whatever the source is, so the names are only names.
+GEOIP_SHARE_NAMES=(country:GeoLite2-Country city:GeoLite2-City asn:GeoLite2-ASN)
+
 # geoip_conf <KEY> <default> - one key. During an install or a reconfigure the
 # configuration is loaded and its value is the one in force; a verb run by hand
 # or by the timer does not load it (the panel calls the verbs too), so the key is
@@ -7983,6 +8005,7 @@ geoip_update() {
 	if ! { ln -sfn "$stamp" "$dir/.current.new" && mv -T -f "$dir/.current.new" "$dir/current"; }; then
 		fail 1 "geoip: cannot switch to the new databases"
 	fi
+	geoip_publish "$dir/$stamp"
 	local old
 	for old in "$dir"/db-*; do
 		[[ -d "$old" && "$(basename "$old")" != "$stamp" ]] && rm -rf "$old"
@@ -7992,6 +8015,98 @@ geoip_update() {
 	echo "geoip: updated, files in $dir/current ($(jq -r 'to_entries | map(.key + ": " + .value) | join(", ")' <<<"$sources"))"
 	geoip_attributions "$sources"
 	return 0
+}
+
+geoip_published_list() { echo "$(geoip_dir)/published.list"; }
+
+# geoip_is_ours <path> - 0 when this verb wrote that file earlier. A file that
+# is not in the list (the ntopng-data package, geoipupdate, the owner) is never
+# replaced or removed.
+geoip_is_ours() {
+	[[ -f "$(geoip_published_list)" ]] && grep -qxF -- "$1" "$(geoip_published_list)"
+}
+
+geoip_list_add() {
+	geoip_is_ours "$1" || printf '%s\n' "$1" >>"$(geoip_published_list)"
+}
+
+geoip_list_drop() {
+	local list tmp
+	list=$(geoip_published_list)
+	[[ -f "$list" ]] || return 0
+	tmp=$(mktemp "$list.XXXXXX") || return 0
+	grep -vxF -- "$1" "$list" >"$tmp" || true
+	mv -f "$tmp" "$list"
+}
+
+# geoip_publish <set-dir> - puts the files of a set where ntopng and Suricata
+# look (GEOIP_SHARE_NAMES, in path_geoip_share_dir). A hard link keeps one copy
+# on disk and stays valid when the set is removed; across file systems it is a
+# copy. Each file appears by a rename, so a reader never sees half of one. A
+# file of the same name that is not ours is left alone and said so; a kind that
+# is off loses the file this verb put there.
+geoip_publish() {
+	local set="$1" share entry kind name src dst tmp
+	share=$(path_geoip_share_dir)
+	mkdir -p "$share" 2>/dev/null || {
+		log WARN "geoip: cannot create $share, the files are not published for ntopng and Suricata"
+		return 0
+	}
+	chmod 0755 "$share" 2>/dev/null || true
+	for entry in "${GEOIP_SHARE_NAMES[@]}"; do
+		kind=${entry%%:*}
+		name=${entry#*:}.mmdb
+		src="$set/$kind.mmdb"
+		dst="$share/$name"
+		if [[ ! -s "$src" ]]; then
+			if geoip_is_ours "$dst"; then
+				rm -f "$dst"
+				geoip_list_drop "$dst"
+			fi
+			continue
+		fi
+		if [[ (-e "$dst" || -L "$dst") ]] && ! geoip_is_ours "$dst"; then
+			echo "geoip: $dst is not ours and is left as it is" >&2
+			continue
+		fi
+		tmp="$share/.$name.new"
+		rm -f "$tmp"
+		if { ln -f "$src" "$tmp" 2>/dev/null || cp -f "$src" "$tmp"; } && chmod 0644 "$tmp" && mv -f "$tmp" "$dst"; then
+			geoip_list_add "$dst"
+		else
+			rm -f "$tmp"
+			log WARN "geoip: cannot publish $dst"
+		fi
+	done
+	return 0
+}
+
+# geoip_publish_current - publishes the set that is in use, with no download.
+geoip_publish_current() {
+	local set
+	set=$(readlink -f "$(geoip_dir)/current" 2>/dev/null) || return 0
+	[[ -d "$set" ]] && geoip_publish "$set"
+	return 0
+}
+
+# geoip_published_ok - 0 when every kind that is on is where ntopng looks,
+# ours or somebody else's.
+geoip_published_ok() {
+	local entry kind
+	for entry in "${GEOIP_SHARE_NAMES[@]}"; do
+		kind=${entry%%:*}
+		[[ "$(geoip_source "$kind")" == off ]] && continue
+		[[ -s "$(path_geoip_share_dir)/${entry#*:}.mmdb" ]] || return 1
+	done
+	return 0
+}
+
+# geoip_suricata_has_support - 0 when the Suricata that is installed was built
+# with GeoIP2 (`suricata --build-info`: "GeoIP2 support: yes"). Without the
+# binary there is nothing to ask, and the answer is no.
+geoip_suricata_has_support() {
+	command -v suricata >/dev/null 2>&1 || return 1
+	suricata --build-info 2>/dev/null | grep -Eqi '^[[:space:]]*GeoIP2?[[:space:]]+support:[[:space:]]*yes'
 }
 
 # geoip_status [--json] - what is on this host, where from, and how old it is.
@@ -11057,7 +11172,7 @@ pkg_build_deps() {
 		local -a pkgs=(build-essential git autoconf automake libtool pkg-config make libpcap-dev)
 		if [[ "$1" == "suricata" ]]; then
 			pkgs+=(libpcre2-dev libyaml-dev libjansson-dev libmagic-dev zlib1g-dev
-				libcap-ng-dev libnet1-dev liblz4-dev libhiredis-dev python3-yaml cargo rustc)
+				libcap-ng-dev libnet1-dev liblz4-dev libhiredis-dev libmaxminddb-dev python3-yaml cargo rustc)
 			# A git checkout generates its Rust headers with cbindgen.
 			pkg_available cbindgen && pkgs+=(cbindgen)
 		fi
@@ -11067,7 +11182,7 @@ pkg_build_deps() {
 		local -a pkgs=(gcc gcc-c++ make git autoconf automake libtool pkgconf-pkg-config libpcap-devel)
 		if [[ "$1" == "suricata" ]]; then
 			pkgs+=(pcre2-devel libyaml-devel jansson-devel file-devel zlib-devel
-				libcap-ng-devel libnet-devel lz4-devel hiredis-devel python3-pyyaml cargo rust)
+				libcap-ng-devel libnet-devel lz4-devel hiredis-devel libmaxminddb-devel python3-pyyaml cargo rust)
 			pkg_available cbindgen && pkgs+=(cbindgen)
 		fi
 		pkg_install "${pkgs[@]}"
@@ -11433,6 +11548,8 @@ path_suricata_src_dir() { echo "${DPISTACK_ROOT}/usr/local/src/dpistack-suricata
 path_suricata_service_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/suricata.service"; }
 path_rules_service_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-rules.service"; }
 path_rules_timer_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-rules.timer"; }
+# Where ntopng and Suricata look for GeoLite2 files on Linux (D366).
+path_geoip_share_dir() { echo "${DPISTACK_ROOT}/var/lib/GeoIP"; }
 path_geoip_service_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-geoip.service"; }
 path_geoip_timer_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-geoip.timer"; }
 path_suricata_socket() { echo "${DPISTACK_ROOT}/run/suricata-command.socket"; }
@@ -12813,6 +12930,7 @@ ${common}
     volumes:
       - ${root}/etc/ntopng:/etc/ntopng:ro
       - ${root}/var/lib/ntopng:/var/lib/ntopng
+      - ${root}/var/lib/GeoIP:/var/lib/GeoIP:ro
 BLOCK
 		;;
 	node_exporter)
@@ -12946,7 +13064,7 @@ docker_service_apply() {
 	# Host directories the containers mount must exist, or Docker creates
 	# them as root-owned and the services of the host cannot write there.
 	local d
-	for d in var/lib/suricata var/log/suricata run/suricata var/lib/evebox var/lib/dpistack/redis var/lib/ntopng etc/suricata etc/evebox etc/ntopng etc/dpistack var/lib/dpistack; do
+	for d in var/lib/suricata var/log/suricata run/suricata var/lib/evebox var/lib/dpistack/redis var/lib/ntopng var/lib/GeoIP etc/suricata etc/evebox etc/ntopng etc/dpistack var/lib/dpistack; do
 		run mkdir -p "${DPISTACK_ROOT}/${d}" || return 1
 	done
 	write_rendered_file "$(path_compose_yaml)" "$(docker_render_compose)" || return 1
@@ -14909,7 +15027,7 @@ step_geoip_check() {
 		[[ ! -f "$(path_geoip_timer_unit)" && ! -f "$(path_geoip_service_unit)" ]] || return 1
 	fi
 	command -v jq >/dev/null 2>&1 || return 1
-	geoip_databases_ok
+	geoip_databases_ok && geoip_published_ok
 }
 
 step_geoip_apply() {
@@ -14933,6 +15051,9 @@ step_geoip_apply() {
 
 	if [[ "${DRY_RUN:-0}" == "1" ]]; then
 		printf '+ %s\n' "$(path_ctl_bin) geoip update"
+	elif geoip_databases_ok && ! geoip_published_ok; then
+		# Downloaded before the files were published for ntopng and Suricata.
+		geoip_publish_current
 	elif ! geoip_databases_ok; then
 		# In a subshell: the verb leaves through `fail`. A host that is offline
 		# or a server that is down is a warning, the timer tries again.
@@ -17427,6 +17548,20 @@ suricata_worker_cpu_set() {
 	echo "$out"
 }
 
+# suricata_render_geoip - the line `geoip-database`. It is on only when the
+# country database has been published, the lookup is on, Suricata runs on the
+# host and was built with GeoIP2; otherwise the line stays a comment, as
+# Suricata ships it (D366).
+suricata_render_geoip() {
+	local file
+	file="$(path_geoip_share_dir)/GeoLite2-Country.mmdb"
+	if [[ "$(geoip_conf GEOIP on)" == on && "${CONF[SURICATA_RUNTIME]:-native}" != docker && -s "$file" ]] && geoip_suricata_has_support; then
+		echo "geoip-database: $file"
+	else
+		echo "#geoip-database: $file"
+	fi
+}
+
 # suricata_render_yaml -> full suricata.yaml on stdout
 suricata_render_yaml() {
 	render_template "$SCRIPT_DIR/templates/suricata.yaml.tpl" \
@@ -17442,7 +17577,8 @@ suricata_render_yaml() {
 		"CPU_AFFINITY=$(suricata_cpu_affinity)" \
 		"WORKER_CPU_SET=$(suricata_worker_cpu_set)" \
 		"PLUGINS_BLOCK=$(suricata_render_plugins_block)" \
-		"COMMAND_SOCKET=$(suricata_command_socket)"
+		"COMMAND_SOCKET=$(suricata_command_socket)" \
+		"GEOIP_DATABASE=$(suricata_render_geoip)"
 }
 
 # suricata_command_socket - where Suricata creates its command socket, the
@@ -17655,7 +17791,7 @@ suricata_build_from_source() {
 	# path".
 	local configure_args=(--prefix=/usr/local --sysconfdir="${DPISTACK_ROOT}/etc"
 		--localstatedir="${DPISTACK_ROOT}/var" --libdir="${DPISTACK_ROOT}/usr/lib"
-		--disable-gccmarch-native --enable-hiredis)
+		--disable-gccmarch-native --enable-hiredis --enable-geoip)
 	if [[ "${CONF[NDPI_ENABLE]:-no}" == "yes" ]]; then
 		configure_args+=(--enable-ndpi --with-ndpi="$(path_ndpi_src_dir)")
 	fi
@@ -20252,7 +20388,7 @@ unix-command:
 
 # GeoIP2 database file. Specify path and filename of GeoIP2 database
 # if using rules with "geoip" rule option.
-#geoip-database: /usr/local/share/GeoLite2/GeoLite2-Country.mmdb
+@@GEOIP_DATABASE@@
 
 legacy:
   uricontent: enabled
