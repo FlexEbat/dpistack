@@ -1145,7 +1145,18 @@
   "A database of your own for every kind whose source is custom, as kind=https address pairs separated by commas, for example country=https://example.org/country.mmdb.gz. A plain .mmdb file, a .mmdb.gz file or a .tar.gz archive with one .mmdb file in it.": "Своя база для каждого вида, источник которого custom: пары вид=адрес https через запятую, например country=https://example.org/country.mmdb.gz. Обычный файл .mmdb, файл .mmdb.gz или архив .tar.gz с одним файлом .mmdb.",
   "Renew the databases by themselves on a timer, and fetch them at once when they are missing. Off leaves updating to the command dpistack geoip update.": "Обновлять базы самостоятельно по таймеру и скачивать их сразу, если их нет. Выключено — обновление только командой dpistack geoip update.",
   "When the timer renews the databases, in the systemd calendar form: weekly, daily or a date such as Mon 03:00. A random delay of up to an hour is added.": "Когда таймер обновляет базы, в формате календаря systemd: weekly, daily или дата вроде Mon 03:00. К этому добавляется случайная задержка до часа.",
-  "Check the databases": "Проверить базы"
+  "Check the databases": "Проверить базы",
+  "Remote addresses": "Внешние адреса",
+  "Show where an address is and who owns it": "Показывать, где находится адрес и кому он принадлежит",
+  "Country, city and owner": "Страна, город и владелец",
+  "Country only": "Только страна",
+  "Owner only": "Только владелец",
+  "Nothing": "Ничего",
+  "The busiest addresses outside this network in the newest flows, where each is and who owns its network. The databases are files on this host; no address is sent anywhere.": "Самые активные адреса вне этой сети в последних потоках: где каждый находится и кому принадлежит его сеть. Базы — файлы на этом хосте; ни один адрес никуда не отправляется.",
+  "private network": "частная сеть",
+  "too many addresses: at most 100 in one request": "слишком много адресов: не больше 100 в одном запросе",
+  "bad address in ip": "неверный адрес в параметре ip",
+  "What the panel shows beside a remote address when a user has not chosen for themselves: full is country, city and the owner of the network, country, owner, or off for nothing. Each user can change it for themselves.": "Что панель показывает рядом с внешним адресом, если пользователь сам не выбрал: full — страна, город и владелец сети, country, owner или off — ничего. Каждый пользователь может изменить это для себя."
  },
  "patterns": [
   {

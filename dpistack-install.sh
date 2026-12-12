@@ -2810,7 +2810,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.89.0"
+DPISTACK_VERSION="0.90.0"
 
 : "${DRY_RUN:=0}"
 
@@ -8750,6 +8750,7 @@ declare -gA KEY_HINT=(
 	[GEOIP_CITY_SOURCE]='Where the city database comes from: dbip is the free Lite database (licence CC BY 4.0), maxmind is GeoLite2 and needs a licence key, custom is the address you give below, off shows no city.'
 	[GEOIP_ASN_SOURCE]='Where the network (autonomous system) database comes from: dbip is the free Lite database (licence CC BY 4.0), open is IPtoASN (public domain, renewed daily), maxmind is GeoLite2 and needs a licence key, custom is the address you give below, off shows no network.'
 	[GEOIP_CUSTOM_URLS]='A database of your own for every kind whose source is custom, as kind=https address pairs separated by commas, for example country=https://example.org/country.mmdb.gz. A plain .mmdb file, a .mmdb.gz file or a .tar.gz archive with one .mmdb file in it.'
+	[GEOIP_SHOW]='What the panel shows beside a remote address when a user has not chosen for themselves: full is country, city and the owner of the network, country, owner, or off for nothing. Each user can change it for themselves.'
 	[GEOIP_DIR]='Where the database files are kept; auto is /var/lib/dpistack/geoip.'
 	[GEOIP_UPDATE]='Renew the databases by themselves on a timer, and fetch them at once when they are missing. Off leaves updating to the command dpistack geoip update.'
 	[GEOIP_UPDATE_CALENDAR]='When the timer renews the databases, in the systemd calendar form: weekly, daily or a date such as Mon 03:00. A random delay of up to an hour is added.'
@@ -9604,7 +9605,7 @@ menu_key_skipped() {
 	ALERT_MAIL_* | ALERT_SMTP_URL) [[ "${CONF[WATCH_ENABLE]:-yes}" == "$n" || ",${CONF[ALERT_CHANNELS]:-}," != *",mail,"* ]] && return 0 ;;
 	ALERT_WEBHOOK_*) [[ "${CONF[WATCH_ENABLE]:-yes}" == "$n" || ",${CONF[ALERT_CHANNELS]:-}," != *",webhook,"* ]] && return 0 ;;
 	ALERT_SYSLOG_*) [[ "${CONF[WATCH_ENABLE]:-yes}" == "$n" || ",${CONF[ALERT_CHANNELS]:-}," != *",syslog,"* ]] && return 0 ;;
-	GEOIP_COUNTRY_SOURCE | GEOIP_CITY_SOURCE | GEOIP_ASN_SOURCE | GEOIP_CUSTOM_URLS | GEOIP_MAXMIND_KEY | GEOIP_DIR | GEOIP_UPDATE) [[ "${CONF[GEOIP]:-on}" == off ]] && return 0 ;;
+	GEOIP_COUNTRY_SOURCE | GEOIP_CITY_SOURCE | GEOIP_ASN_SOURCE | GEOIP_CUSTOM_URLS | GEOIP_MAXMIND_KEY | GEOIP_DIR | GEOIP_UPDATE | GEOIP_SHOW) [[ "${CONF[GEOIP]:-on}" == off ]] && return 0 ;;
 	GEOIP_UPDATE_CALENDAR) [[ "${CONF[GEOIP]:-on}" == off || "${CONF[GEOIP_UPDATE]:-on}" == off ]] && return 0 ;;
 	ALERT_INDEX) [[ "${CONF[WATCH_ENABLE]:-yes}" == "$n" || "$suri" == "$n" ]] && return 0 ;;
 	ALERT_INDEX_DAYS) [[ "${CONF[WATCH_ENABLE]:-yes}" == "$n" || "$suri" == "$n" || "${CONF[ALERT_INDEX]:-yes}" != "$y" ]] && return 0 ;;
@@ -13222,12 +13223,13 @@ schema_init() {
 	_schema_add 'DETECT_NOTIFY|enum|no|yes,no|advanced|watch|watch|light|no'
 	_schema_add 'ALERT_INDEX|enum|yes|yes,no|advanced|watch|watch|light|no'
 	_schema_add 'ALERT_INDEX_DAYS|int|30|1..365|advanced|watch|watch|light|no'
-	_schema_add 'GEOIP|enum|on|on,off|advanced|components|geoip|light|no'
+	_schema_add 'GEOIP|enum|on|on,off|advanced|components|geoip panel|light|no'
 	_schema_add 'GEOIP_COUNTRY_SOURCE|enum|dbip|dbip,open,maxmind,custom,off|advanced|components|geoip|light|no'
 	_schema_add 'GEOIP_CITY_SOURCE|enum|dbip|dbip,maxmind,custom,off|advanced|components|geoip|light|no'
 	_schema_add 'GEOIP_ASN_SOURCE|enum|dbip|dbip,open,maxmind,custom,off|advanced|components|geoip|light|no'
 	_schema_add 'GEOIP_CUSTOM_URLS|free|||advanced|components|geoip|light|no'
-	_schema_add 'GEOIP_DIR|free|auto||advanced|components|geoip|light|no'
+	_schema_add 'GEOIP_SHOW|enum|full|full,country,owner,off|advanced|components|panel|light|no'
+	_schema_add 'GEOIP_DIR|free|auto||advanced|components|geoip panel|light|no'
 	_schema_add 'GEOIP_UPDATE|enum|on|on,off|advanced|components|geoip|light|no'
 	_schema_add 'GEOIP_UPDATE_CALENDAR|free|weekly||advanced|components|geoip|light|no'
 	_schema_add 'HISTORY_ENABLE|enum|no|yes,no|advanced|watch|watch|light|no'
@@ -13314,7 +13316,7 @@ schema_depends_init() {
 	_schema_depend 'WATCH_ENABLE=yes ALERT_CHANNELS~webhook' 'ALERT_WEBHOOK_*'
 	_schema_depend 'WATCH_ENABLE=yes ALERT_CHANNELS~syslog' 'ALERT_SYSLOG_*'
 	_schema_depend 'WATCH_ENABLE=yes SURICATA_ENABLE=yes' DETECT_NOTIFY
-	_schema_depend 'GEOIP=on' 'GEOIP_*_SOURCE' GEOIP_CUSTOM_URLS GEOIP_MAXMIND_KEY GEOIP_DIR GEOIP_UPDATE
+	_schema_depend 'GEOIP=on' 'GEOIP_*_SOURCE' GEOIP_CUSTOM_URLS GEOIP_MAXMIND_KEY GEOIP_DIR GEOIP_UPDATE GEOIP_SHOW
 	_schema_depend 'GEOIP=on GEOIP_UPDATE=on' GEOIP_UPDATE_CALENDAR
 	_schema_depend 'WATCH_ENABLE=yes SURICATA_ENABLE=yes' ALERT_INDEX
 	_schema_depend 'WATCH_ENABLE=yes SURICATA_ENABLE=yes ALERT_INDEX=yes' ALERT_INDEX_DAYS
@@ -16103,6 +16105,10 @@ panel_args() {
 	# same directory and needs no eve.json, so the option is always there.
 	args+=" -traffic-file $(path_traffic_json)"
 	args+=" -prefs-file $(path_prefs_json)"
+	# where an address is and who owns it: the databases are files on this host
+	if [[ "${CONF[GEOIP]:-on}" == "on" ]]; then
+		args+=" -geoip-dir $(geoip_dir) -geoip-show ${CONF[GEOIP_SHOW]:-full}"
+	fi
 	# The Tests and Alerts screens read these two files whatever /metrics does.
 	args+=" -tests-file $(path_tests_last_json) -events-file $(path_events_jsonl)"
 	# Without a token file /metrics does not exist (404).

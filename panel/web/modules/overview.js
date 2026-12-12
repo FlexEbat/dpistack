@@ -6,7 +6,8 @@ import { statCards, ifaceRows } from "./system.js";
 import { SERIES, seriesCard } from "./metrics.js";
 import { ringGauge, stackedChart } from "./charts.js";
 import { connections } from "./traffic-model.js";
-import { timeline, bucketOf, ranking, talkers, fromHistory } from "./overview-traffic.js";
+import { timeline, bucketOf, ranking, talkers, remotes, fromHistory } from "./overview-traffic.js";
+import { remoteEnd } from "./geo-model.js";
 import { humanBytes } from "./system.js";
 import { alertsOf, since, severityCounts, stateCards, warningItems } from "./overview-model.js";
 
@@ -159,6 +160,61 @@ function shareRow(name, text, share, tone) {
   return li;
 }
 
+// fillGeo writes where an address is and who owns it on the lines that wait for
+// it. The lines are drawn first, with the addresses alone; the answer of the
+// server is added when it comes, and a screen that has been drawn again in the
+// meantime is not touched (its lines are not in the page any more).
+async function fillGeo(geo, lines) {
+  if (!geo || geo.mode === "off" || !lines.length) return;
+  await geo.ensure(lines.map(([ip]) => ip));
+  for (const [ip, line] of lines) {
+    const p = geo.parts(ip);
+    line.textContent = p ? (p.private ? "private network" : [p.place, p.owner].filter(Boolean).join(" · ")) : "";
+    line.hidden = !line.textContent;
+  }
+}
+
+// creditOf draws the notices that the sources of the databases ask for.
+function creditOf(geo) {
+  const p = el("p", "muted geo-credit");
+  for (const a of (geo && geo.attributions) || []) {
+    if (!/^https:\/\//.test(a.url || "")) continue;
+    const link = el("a", "link", a.text);
+    link.href = a.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    p.append(link, " ");
+  }
+  return p;
+}
+
+// renderRemote draws the busiest addresses outside this network with their
+// origin and owner. Without flow events, or when the lookup is switched off on
+// the server and there is nothing to add, the block hides.
+export function renderRemote(conns, areas) {
+  if (!areas.remoteBox) return;
+  const geo = areas.geo;
+  const rows = remotes(conns);
+  areas.remoteBox.hidden = !rows.length;
+  if (!rows.length) return;
+  if (areas.geoMode && geo) {
+    areas.geoMode.value = geo.mode;
+    areas.geoMode.hidden = geo.enabled === false;
+  }
+  const list = el("ul", "shares");
+  const lines = [];
+  rows.forEach((d, i) => {
+    const row = shareRow(d.ip, `${humanBytes(d.bytes)} · ${d.flows} flows`, d.share, i === 0 ? "lead" : "");
+    const line = el("span", "muted geo-line");
+    line.hidden = true;
+    row.insertBefore(line, row.querySelector(".share-track"));
+    lines.push([d.ip, line]);
+    list.append(row);
+  });
+  areas.remote.replaceChildren(list);
+  fillGeo(geo, lines).then(() => areas.remoteCredit && areas.remoteCredit.replaceChildren(creditOf(geo)));
+}
+
 const SERIES_TONES = ["c1", "c2", "c3", "c4", "c5", "c6"];
 
 // renderFlows draws the traffic of the newest flows by application, the
@@ -178,7 +234,10 @@ export function renderFlows(flowRes, alerts, areas, history = null) {
   areas.flowBox.hidden = !have;
   areas.appsBox.hidden = !have;
   areas.talkersBox.hidden = !have;
-  if (!have) return;
+  if (!have) {
+    if (areas.remoteBox) areas.remoteBox.hidden = true;
+    return;
+  }
 
   const tones = line.names.map((n, i) => (n === "Other" || n === "Other devices" ? "c6" : SERIES_TONES[i % 5]));
   const fmt = (d) => new Date(d).toLocaleTimeString(dateLocale(), { hour: "2-digit", minute: "2-digit" });
@@ -232,6 +291,7 @@ export function renderFlows(flowRes, alerts, areas, history = null) {
   const whoList = el("ul", "shares");
   who.forEach((d, i) => whoList.append(shareRow(d.ip, `${humanBytes(d.bytes)} · ${d.flows} flows`, d.share, i === 0 ? "lead" : "")));
   areas.talkers.replaceChildren(who.length ? whoList : el("p", "muted empty", "No private addresses in the newest flows."));
+  renderRemote(conns, areas);
 }
 
 // drawPeriods keeps the period buttons in step with the choice; a stored
@@ -334,11 +394,20 @@ export function renderGlance({ status, system, mode, eve }, areas, now = Date.no
     areas.severity.replaceChildren(el("p", "muted", last24), total ? bar : el("span"), legend);
     const latest = alerts.slice(0, 6);
     const items = el("ul", "alert-list");
+    const geoLines = [];
     for (const a of latest) {
       const li = el("li", "alert sev-" + a.severity);
       const main = el("span", "alert-main");
       const path = [a.src && a.dst ? a.src + " → " + a.dst + (a.dport ? ":" + a.dport : "") : "", a.proto, a.app].filter(Boolean).join(" · ");
       main.append(el("strong", "", a.signature || a.text), el("span", "muted mono", path));
+      // where the other end is and who owns it, added when the lookup answers
+      const far = remoteEnd(a.src, a.dst);
+      if (far) {
+        const line = el("span", "muted geo-line");
+        line.hidden = true;
+        main.append(line);
+        geoLines.push([far, line]);
+      }
       const side = el("span", "alert-side");
       if (a.category) side.append(el("span", "tag", a.category));
       side.append(el("span", "muted mono", (SEVERITY_NAME[a.severity] || "").toLowerCase() + (a.time ? " · " + ago(a.time, now) : "")));
@@ -346,6 +415,7 @@ export function renderGlance({ status, system, mode, eve }, areas, now = Date.no
       items.append(li);
     }
     areas.recent.replaceChildren(latest.length ? items : el("p", "muted empty", "No alerts yet."));
+    fillGeo(areas.geo, geoLines);
   }
   areas.alertsBox.hidden = !alerts;
   areas.glanceBox.hidden = !cards.length;
@@ -397,6 +467,13 @@ export function start(api, areas, onError) {
     if (timer !== null) clearTimeout(timer);
     tick();
   };
+  // what is shown beside a remote address is a setting of the user
+  if (areas.geoMode && areas.geo) {
+    areas.geoMode.onchange = () => {
+      areas.geo.setMode(areas.geoMode.value);
+      refresh();
+    };
+  }
   // the group buttons, and a device in the list of devices
   if (areas.flowGroup) {
     areas.flowGroup.onclick = (e) => {

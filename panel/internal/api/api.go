@@ -9,6 +9,7 @@ import (
 	"errors"
 	"github.com/FlexEbat/dpistack/panel/internal/apphist"
 	"github.com/FlexEbat/dpistack/panel/internal/audit"
+	"github.com/FlexEbat/dpistack/panel/internal/geoip"
 	"github.com/FlexEbat/dpistack/panel/internal/ifhist"
 	"github.com/FlexEbat/dpistack/panel/internal/prefs"
 	"io/fs"
@@ -57,6 +58,8 @@ type Config struct {
 	AuthFile    string
 	Audit       *audit.Log     // nil: no audit log
 	UsersFile   string         // users.json (users and roles); AuthFile is the fallback of the old one-password panel
+	GeoIPShow   string         // GEOIP_SHOW: what a screen shows beside a remote address until the user chooses (full, country, owner, off)
+	GeoIPDir    string         // the GEOIP_DIR of the host (with current/country.mmdb ...); empty means no lookup
 	PrefsFile   string         // prefs.json: theme, language and the like per user; empty keeps them in memory
 	TokensFile  string         // api-tokens.json (panel security), beside users.json; empty means no API tokens
 	System      *system.Reader // the host state of /api/system; nil switches it off
@@ -144,6 +147,7 @@ type server struct {
 	// lockout counts failures per account name (the limiter counts per address).
 	lockout *auth.Lockout
 	prefs   *prefs.Store
+	geo     *geoip.Reader // nil when no GeoIPDir is given
 	// configMu serialises config saves, see configWrite.
 	configMu sync.Mutex
 	totp     *totpState
@@ -179,6 +183,9 @@ func New(cfg Config) http.Handler {
 
 		tokenLimiter: auth.NewLimiter(tokenFailMax, loginWindow, cfg.Now),
 	}
+	if cfg.GeoIPDir != "" {
+		s.geo = &geoip.Reader{Dir: cfg.GeoIPDir, Now: cfg.Now}
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/login", s.login)
 	mux.HandleFunc("POST /api/login/totp", s.loginTOTP)
@@ -188,6 +195,7 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/me", s.authed(s.me))
 	mux.HandleFunc("POST /api/me/password", s.authed(s.mePassword))
 	mux.HandleFunc("GET /api/me/prefs", s.authed(s.mePrefsGet))
+	mux.HandleFunc("GET /api/geoip", s.need(auth.PermView, s.geoipGet))
 	mux.HandleFunc("PUT /api/me/prefs", s.authed(s.mePrefsPut))
 	mux.HandleFunc("POST /api/me/totp/setup", s.authed(s.totpSetup))
 	mux.HandleFunc("POST /api/me/totp/enable", s.authed(s.totpEnable))

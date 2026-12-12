@@ -215,12 +215,13 @@ schema_init() {
 	_schema_add 'DETECT_NOTIFY|enum|no|yes,no|advanced|watch|watch|light|no'
 	_schema_add 'ALERT_INDEX|enum|yes|yes,no|advanced|watch|watch|light|no'
 	_schema_add 'ALERT_INDEX_DAYS|int|30|1..365|advanced|watch|watch|light|no'
-	_schema_add 'GEOIP|enum|on|on,off|advanced|components|geoip|light|no'
+	_schema_add 'GEOIP|enum|on|on,off|advanced|components|geoip panel|light|no'
 	_schema_add 'GEOIP_COUNTRY_SOURCE|enum|dbip|dbip,open,maxmind,custom,off|advanced|components|geoip|light|no'
 	_schema_add 'GEOIP_CITY_SOURCE|enum|dbip|dbip,maxmind,custom,off|advanced|components|geoip|light|no'
 	_schema_add 'GEOIP_ASN_SOURCE|enum|dbip|dbip,open,maxmind,custom,off|advanced|components|geoip|light|no'
 	_schema_add 'GEOIP_CUSTOM_URLS|free|||advanced|components|geoip|light|no'
-	_schema_add 'GEOIP_DIR|free|auto||advanced|components|geoip|light|no'
+	_schema_add 'GEOIP_SHOW|enum|full|full,country,owner,off|advanced|components|panel|light|no'
+	_schema_add 'GEOIP_DIR|free|auto||advanced|components|geoip panel|light|no'
 	_schema_add 'GEOIP_UPDATE|enum|on|on,off|advanced|components|geoip|light|no'
 	_schema_add 'GEOIP_UPDATE_CALENDAR|free|weekly||advanced|components|geoip|light|no'
 	_schema_add 'HISTORY_ENABLE|enum|no|yes,no|advanced|watch|watch|light|no'
@@ -307,7 +308,7 @@ schema_depends_init() {
 	_schema_depend 'WATCH_ENABLE=yes ALERT_CHANNELS~webhook' 'ALERT_WEBHOOK_*'
 	_schema_depend 'WATCH_ENABLE=yes ALERT_CHANNELS~syslog' 'ALERT_SYSLOG_*'
 	_schema_depend 'WATCH_ENABLE=yes SURICATA_ENABLE=yes' DETECT_NOTIFY
-	_schema_depend 'GEOIP=on' 'GEOIP_*_SOURCE' GEOIP_CUSTOM_URLS GEOIP_MAXMIND_KEY GEOIP_DIR GEOIP_UPDATE
+	_schema_depend 'GEOIP=on' 'GEOIP_*_SOURCE' GEOIP_CUSTOM_URLS GEOIP_MAXMIND_KEY GEOIP_DIR GEOIP_UPDATE GEOIP_SHOW
 	_schema_depend 'GEOIP=on GEOIP_UPDATE=on' GEOIP_UPDATE_CALENDAR
 	_schema_depend 'WATCH_ENABLE=yes SURICATA_ENABLE=yes' ALERT_INDEX
 	_schema_depend 'WATCH_ENABLE=yes SURICATA_ENABLE=yes ALERT_INDEX=yes' ALERT_INDEX_DAYS

@@ -87,7 +87,7 @@ test("start does not wait for a server that does not answer", async () => {
 
 test("the page starts the sync after sign-in, saves the menus and the system block, and stops it at the sign-in page", () => {
   const app = here("app.js");
-  assert.match(app, /prefsSync = startPrefs\(\{ api, theme, i18n, storage: store \}\)/);
+  assert.match(app, /prefsSync = startPrefs\(\{ api, theme, i18n, storage: store, onGeo: /);
   assert.match(app, /await prefsSync\.ready/);
   assert.match(app, /prefsSync\?\.save\("lang", code\)/);
   assert.match(app, /prefsSync\?\.save\("theme", code\)/);

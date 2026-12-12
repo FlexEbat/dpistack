@@ -1,4 +1,4 @@
-// What follows a user from one browser to another: the same three settings
+// What follows a user from one browser to another: the same settings
 // that the server keeps (internal/prefs). Pure functions, so the rule is
 // tested without a page.
 
@@ -6,6 +6,7 @@ export const VALUES = {
   theme: ["light", "dark", "system"],
   lang: ["en", "ru"],
   system_box: ["0", "1"],
+  geo: ["off", "country", "owner", "full"],
 };
 
 export function valid(key, value) {

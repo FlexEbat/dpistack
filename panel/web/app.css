@@ -634,3 +634,9 @@ dialog[open]::backdrop { animation: scrim-in var(--dur-3) var(--ease-decel); }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
   .js-reveal { opacity: 1; transform: none; transition: none; }
 }
+
+/* where an address is and who owns it: a quiet line under the address */
+.geo-line { display: block; font-size: var(--t-sm); overflow-wrap: anywhere; }
+.share .geo-line { margin: 4px 0 8px; }
+.geo-credit { margin: 8px 0 0; }
+#geo-mode { max-width: 14rem; }

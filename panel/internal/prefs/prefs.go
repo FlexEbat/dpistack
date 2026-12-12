@@ -1,6 +1,6 @@
 // Package prefs keeps the few settings of a screen that follow a user from
-// one browser to another: the theme, the language and whether the system
-// block of Overview is open. They are cosmetic: a file that cannot be read or
+// one browser to another: the theme, the language, whether the system block of
+// Overview is open and how much of the origin and owner of an address is shown. They are cosmetic: a file that cannot be read or
 // written costs the user a setting, never a sign-in.
 package prefs
 
@@ -20,6 +20,9 @@ var Allowed = map[string][]string{
 	"theme":      {"light", "dark", "system"},
 	"lang":       {"en", "ru"},
 	"system_box": {"0", "1"},
+	// geo is how much of the origin and owner of an address the screens show
+	// beside it: nothing, the country, the owner of the network, or both with the city.
+	"geo": {"off", "country", "owner", "full"},
 }
 
 // ErrBad is wrapped by every refusal of Set.

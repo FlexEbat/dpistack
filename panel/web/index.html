@@ -176,6 +176,20 @@
         <div id="talkers-list"></div>
       </section>
     </div>
+    <section id="remote-box" class="card panel" hidden>
+      <div class="section-head">
+        <h2>Remote addresses</h2>
+        <select id="geo-mode" aria-label="Show where an address is and who owns it">
+          <option value="full">Country, city and owner</option>
+          <option value="country">Country only</option>
+          <option value="owner">Owner only</option>
+          <option value="off">Nothing</option>
+        </select>
+      </div>
+      <p class="muted">The busiest addresses outside this network in the newest flows, where each is and who owns its network. The databases are files on this host; no address is sent anywhere.</p>
+      <div id="remote-list"></div>
+      <div id="remote-credit"></div>
+    </section>
     <div class="grid two">
       <section class="card panel">
         <div class="section-head"><h2>Components</h2><a href="#components" class="link">Manage</a></div>

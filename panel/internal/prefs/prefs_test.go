@@ -35,11 +35,12 @@ func TestSetRefusesBadPairsAndChangesNothing(t *testing.T) {
 	s := &Store{}
 	s.Set("an", map[string]string{"theme": "dark"})
 	for name, c := range map[string]map[string]string{
-		"unknown key":  {"colour": "red"},
-		"bad value":    {"theme": "purple"},
-		"one bad pair": {"lang": "ru", "theme": "x"},
-		"long value":   {"lang": string(make([]byte, 5000))},
-		"system_box 2": {"system_box": "2"},
+		"unknown key":   {"colour": "red"},
+		"bad value":     {"theme": "purple"},
+		"one bad pair":  {"lang": "ru", "theme": "x"},
+		"long value":    {"lang": string(make([]byte, 5000))},
+		"system_box 2":  {"system_box": "2"},
+		"geo is a word": {"geo": "everything"},
 	} {
 		err := s.Set("an", c)
 		if !errors.Is(err, ErrBad) {

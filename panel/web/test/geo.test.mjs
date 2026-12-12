@@ -1,0 +1,140 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parts, text, toAsk, remoteEnd, regionName, validMode } from "../modules/geo-model.js";
+import { createGeo } from "../modules/geo.js";
+import { readFileSync } from "node:fs";
+const here = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+
+const de = { ip: "203.0.113.9", country: "DE", city: "Berlin", asn: 64500, org: "Example Net GmbH" };
+
+test("parts: the mode decides what is shown", () => {
+  assert.deepEqual(parts(de, "full", "en"), { private: false, place: "Berlin, Germany", owner: "AS64500 Example Net GmbH" });
+  assert.deepEqual(parts(de, "country", "en"), { private: false, place: "Germany", owner: "" });
+  assert.deepEqual(parts(de, "owner", "en"), { private: false, place: "", owner: "AS64500 Example Net GmbH" });
+  assert.equal(parts(de, "off", "en"), null);
+});
+
+test("parts: the country is named in the language of the user, a bad code stays as it is", () => {
+  assert.equal(parts(de, "country", "ru").place, "Германия");
+  assert.equal(regionName("ZZ", "en"), "Unknown Region");
+  assert.equal(regionName("", "en"), "");
+  assert.equal(regionName("not a code!", "en"), "not a code!");
+});
+
+test("parts: partial knowledge and nothing", () => {
+  assert.deepEqual(parts({ ip: "x", asn: 15169 }, "full", "en"), { private: false, place: "", owner: "AS15169" });
+  assert.deepEqual(parts({ ip: "x", country: "US" }, "full", "en"), { private: false, place: "United States", owner: "" });
+  assert.equal(parts({ ip: "x" }, "full", "en"), null);
+  assert.equal(parts(null, "full", "en"), null);
+  assert.deepEqual(parts({ ip: "10.0.0.1", private: true }, "full", "en"), { private: true, place: "", owner: "" });
+  assert.equal(text(parts({ ip: "10.0.0.1", private: true }, "full", "en")), "");
+  assert.equal(text(parts(de, "full", "en")), "Berlin, Germany · AS64500 Example Net GmbH");
+  assert.equal(text(null), "");
+});
+
+test("toAsk: public addresses, once, not the known ones, at most the limit", () => {
+  const known = new Set(["8.8.8.8"]);
+  assert.deepEqual(toAsk(["8.8.8.8", "1.1.1.1", "1.1.1.1", "10.0.0.5", "192.168.1.1", "", "9.9.9.9"], known), ["1.1.1.1", "9.9.9.9"]);
+  assert.deepEqual(toAsk(["1.1.1.1", "9.9.9.9", "4.4.4.4"], new Set(), 2), ["1.1.1.1", "9.9.9.9"]);
+  assert.deepEqual(toAsk(null, new Set()), []);
+});
+
+test("remoteEnd: the public end, the source first", () => {
+  assert.equal(remoteEnd("203.0.113.9", "192.168.1.5"), "203.0.113.9");
+  assert.equal(remoteEnd("192.168.1.5", "203.0.113.9"), "203.0.113.9");
+  assert.equal(remoteEnd("192.168.1.5", "10.0.0.2"), "");
+  assert.equal(remoteEnd("", ""), "");
+});
+
+function fakeStorage(init = {}) {
+  const m = { ...init };
+  return { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => void (m[k] = v), m };
+}
+
+test("createGeo: asks once for each public address, in one request, and keeps the answer", async () => {
+  const calls = [];
+  const api = async (path) => {
+    calls.push(path);
+    return { enabled: true, attributions: [{ text: "IP Geolocation by DB-IP", url: "https://db-ip.com" }], results: { "203.0.113.9": de } };
+  };
+  const g = createGeo({ api, storage: fakeStorage() });
+  await g.ensure(["203.0.113.9", "10.0.0.1", "203.0.113.9"]);
+  await g.ensure(["203.0.113.9"]);
+  assert.deepEqual(calls, ["/api/geoip?ip=203.0.113.9"]);
+  assert.equal(g.text("203.0.113.9"), "Berlin, Germany · AS64500 Example Net GmbH");
+  assert.deepEqual(g.parts("10.0.0.1"), { private: true, place: "", owner: "" }); // no request for it
+  assert.equal(g.attributions[0].url, "https://db-ip.com");
+  assert.equal(g.enabled, true);
+});
+
+test("createGeo: switched off on the server or a failing server shows nothing and does not throw", async () => {
+  const off = createGeo({ api: async () => ({ enabled: false }), storage: fakeStorage() });
+  await off.ensure(["203.0.113.9"]);
+  assert.equal(off.enabled, false);
+  assert.equal(off.parts("203.0.113.9"), null);
+  const down = createGeo({ api: async () => { throw new Error("502"); }, storage: fakeStorage() });
+  await down.ensure(["203.0.113.9"]);
+  assert.equal(down.parts("203.0.113.9"), null);
+});
+
+test("createGeo: the mode comes from the browser, is changed by setMode and is not asked for when off", async () => {
+  const st = fakeStorage({ "dpistack.geo": "owner" });
+  const seen = [];
+  const calls = [];
+  const g = createGeo({ api: async (p) => (calls.push(p), { enabled: true, results: { "203.0.113.9": de } }), storage: st, onMode: (m) => seen.push(m) });
+  assert.equal(g.mode, "owner");
+  await g.ensure(["203.0.113.9"]);
+  assert.equal(g.text("203.0.113.9"), "AS64500 Example Net GmbH");
+  g.setMode("country");
+  g.setMode("country"); // no change, no callback
+  g.setMode("bogus");
+  assert.equal(g.text("203.0.113.9"), "Germany");
+  assert.deepEqual(seen, ["country"]);
+  assert.equal(st.m["dpistack.geo"], "country");
+  g.setMode("off");
+  const before = calls.length;
+  await g.ensure(["198.51.100.1"]);
+  assert.equal(calls.length, before);
+  assert.equal(g.parts("203.0.113.9"), null);
+  g.adopt("full");
+  assert.equal(g.mode, "full");
+  assert.ok(validMode("full") && !validMode("everything"));
+});
+
+test("the Overview draws the remote addresses, the geo line of an alert and the mode menu, and the page owns one geo cache per sign-in", () => {
+  const ov = here("modules/overview.js");
+  assert.match(ov, /renderRemote\(conns, areas\)/);
+  assert.match(ov, /remoteEnd\(a\.src, a\.dst\)/);
+  assert.match(ov, /areas\.geo\.setMode\(areas\.geoMode\.value\)/);
+  assert.match(ov, /\^https:\\\/\\\//); // only an https address becomes a link of the credit
+  const app = here("app.js");
+  assert.match(app, /geo = createGeo\(\{ api, storage: store/);
+  assert.match(app, /onMode: \(m\) => prefsSync\?\.save\("geo", m\)/);
+  assert.match(app, /remoteBox: \$\("remote-box"\)/);
+  const html = here("index.html");
+  assert.match(html, /id="remote-box"/);
+  for (const v of ["full", "country", "owner", "off"]) assert.match(html, new RegExp(`<option value="${v}">`));
+});
+
+test("createGeo: until the user chooses, the default of the server is used, and a choice is kept over it", async () => {
+  const api = async () => ({ enabled: true, default_mode: "owner", results: { "203.0.113.9": de } });
+  const g = createGeo({ api, storage: fakeStorage() });
+  assert.equal(g.mode, "full"); // before the first answer
+  await g.ensure(["203.0.113.9"]);
+  assert.equal(g.mode, "owner");
+  assert.equal(g.text("203.0.113.9"), "AS64500 Example Net GmbH");
+  // a user who chose keeps their choice whatever the server says
+  const mine = createGeo({ api, storage: fakeStorage({ "dpistack.geo": "country" }) });
+  await mine.ensure(["203.0.113.9"]);
+  assert.equal(mine.mode, "country");
+  // setting the default's own value is still a choice
+  const pick = createGeo({ api, storage: fakeStorage() });
+  pick.setMode("full");
+  await pick.ensure(["203.0.113.9"]);
+  assert.equal(pick.mode, "full");
+  // a default of off means nothing is asked of the server afterwards
+  const off = createGeo({ api: async () => ({ enabled: true, default_mode: "off", results: {} }), storage: fakeStorage() });
+  await off.ensure(["203.0.113.9"]);
+  assert.equal(off.mode, "off");
+  assert.equal(off.parts("203.0.113.9"), null);
+});

@@ -339,7 +339,7 @@ func (s *server) mePrefsPut(w http.ResponseWriter, r *http.Request) {
 	}
 	var changes map[string]string
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&changes); err != nil || len(changes) == 0 {
-		writeError(w, http.StatusBadRequest, `the body is {"theme":"light|dark|system","lang":"en|ru","system_box":"0|1"}, "" removes a key`)
+		writeError(w, http.StatusBadRequest, `the body is {"theme":"light|dark|system","lang":"en|ru","system_box":"0|1","geo":"off|country|owner|full"}, "" removes a key`)
 		return
 	}
 	if err := s.prefs.Set(who(r).Name, changes); err != nil {

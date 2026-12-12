@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { timeline, bucketOf, ranking, talkers } from "../modules/overview-traffic.js";
+import { timeline, bucketOf, ranking, talkers, remotes } from "../modules/overview-traffic.js";
 import { stackLayers } from "../modules/charts.js";
 
 const flow = (time, src, dst, app, sent, received) => ({ time, src, dst, app, sent, received });
@@ -129,4 +129,18 @@ test("fromHistory keeps what the series are: devices, or the applications of one
   assert.equal(one.device, "192.168.1.20");
   assert.equal(one.width, 900000);
   assert.equal(fromHistory({ ...base, by: "nonsense" }).by, "app");
+});
+
+test("remotes: the busiest addresses outside this network, with the share of the busiest", () => {
+  const r = remotes(rows);
+  assert.deepEqual(r.map((x) => x.ip), ["93.1.1.1", "198.51.100.20", "8.8.8.8"]);
+  assert.equal(r[0].bytes, 2000);
+  assert.equal(r[0].flows, 2);
+  assert.equal(r[0].share, 1);
+  assert.equal(r[1].share, 0.5);
+  assert.ok(r.every((x) => !x.ip.startsWith("10.")));
+  assert.deepEqual(remotes(rows, 1).map((x) => x.ip), ["93.1.1.1"]);
+  assert.deepEqual(remotes([]), []);
+  // a flow between two private addresses has no remote end
+  assert.deepEqual(remotes([flow(T(1), "10.0.0.5", "192.168.1.9", "smb", 5, 5)]), []);
 });

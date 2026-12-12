@@ -103,6 +103,8 @@ A database of your own is connected with `GEOIP_CUSTOM_URLS=country=https://exam
 
 The databases download and renew themselves. The install and every reconfigure fetch them when they are missing or when a source was changed (a host without a network only gets a warning), and a systemd timer, `dpistack-geoip.timer`, renews them (`GEOIP_UPDATE=on`, `GEOIP_UPDATE_CALENDAR=weekly` by default, with a random delay of up to an hour). `GEOIP_UPDATE=off` leaves the renewal to `dpistack geoip update`. The watchdog check `geoip.age` warns when the databases are 45 days old or when the last update failed, and is critical at 90 days.
 
+The panel reads the databases itself (`-geoip-dir`, set by the install when `GEOIP=on`) and answers `GET /api/geoip?ip=a,b,c` with the country (a code, which the screen names in the language of the user), the city and the owner of the network, `private: true` for an address that is not on the internet, and the age and sources of the databases. At most 100 addresses are asked at a time, and nothing is sent anywhere: each lookup is a read of a local file. A set of databases that is replaced while the panel runs is picked up within half a minute. What a screen shows beside an address is a setting: `GEOIP_SHOW` is the default for the whole panel and each user can change it for themselves.
+
 DB-IP Lite is licensed CC BY 4.0: IP Geolocation by [DB-IP](https://db-ip.com). `dpistack geoip status` prints the notice that the sources in use ask for.
 
 ## The metrics stack
