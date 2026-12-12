@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parts, text, toAsk, remoteEnd, regionName, validMode } from "../modules/geo-model.js";
+import { parts, text, toAsk, remoteEnd, regionName, validMode, databaseCard } from "../modules/geo-model.js";
 import { createGeo } from "../modules/geo.js";
 import { readFileSync } from "node:fs";
 const here = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
@@ -106,7 +106,7 @@ test("the Overview draws the remote addresses, the geo line of an alert and the 
   assert.match(ov, /renderRemote\(conns, areas\)/);
   assert.match(ov, /remoteEnd\(a\.src, a\.dst\)/);
   assert.match(ov, /areas\.geo\.setMode\(areas\.geoMode\.value\)/);
-  assert.match(ov, /\^https:\\\/\\\//); // only an https address becomes a link of the credit
+  assert.match(here("modules/geo.js"), /\^https:\\\/\\\//); // only an https address becomes a link of the credit
   const app = here("app.js");
   assert.match(app, /geo = createGeo\(\{ api, storage: store/);
   assert.match(app, /onMode: \(m\) => prefsSync\?\.save\("geo", m\)/);
@@ -137,4 +137,41 @@ test("createGeo: until the user chooses, the default of the server is used, and 
   await off.ensure(["203.0.113.9"]);
   assert.equal(off.mode, "off");
   assert.equal(off.parts("203.0.113.9"), null);
+});
+
+test("databaseCard: hidden without the lookup, and the tone follows the age, the error and the files", () => {
+  const day = 86400;
+  const now = 1_800_000_000;
+  const base = { enabled: true, databases: { country: true, city: true, asn: true }, sources: { country: "dbip", city: "dbip", asn: "open" }, updated_epoch: now - 3 * day, last_error: "" };
+  assert.equal(databaseCard(null, now), null);
+  assert.equal(databaseCard({ enabled: false }, now), null);
+  const ok = databaseCard(base, now);
+  assert.deepEqual([ok.tone, ok.state, ok.days], ["ok", "up to date", 3]);
+  assert.deepEqual(ok.rows.map((r) => [r.label, r.source, r.open]), [["Country", "DB-IP Lite", true], ["City", "DB-IP Lite", true], ["Network owner", "IPtoASN", true]]);
+  assert.equal(databaseCard({ ...base, updated_epoch: now - 45 * day }, now).state, "getting old");
+  assert.equal(databaseCard({ ...base, updated_epoch: now - 89 * day }, now).tone, "warn");
+  assert.equal(databaseCard({ ...base, updated_epoch: now - 90 * day }, now).tone, "crit");
+  const failed = databaseCard({ ...base, last_error: "download failed" }, now);
+  assert.deepEqual([failed.tone, failed.state, failed.error], ["warn", "last update failed", "download failed"]);
+  assert.equal(databaseCard({ ...base, databases: {}, updated_epoch: 0 }, now).state, "no database yet");
+  assert.equal(databaseCard({ ...base, updated_epoch: 0 }, now).days, null);
+  // a file that is not open does not hide the card; it says none
+  assert.equal(databaseCard({ ...base, databases: { country: true } }, now).rows[1].open, false);
+});
+
+test("Events, Traffic and Components ask the lookup for the address outside this network and for the databases", () => {
+  const ev = here("modules/events.js");
+  assert.match(ev, /remoteEnd\(ev\.event && ev\.event\.src_ip, ev\.event && ev\.event\.dest_ip\)/);
+  assert.match(ev, /fillGeo\(els\.geo, geoLines\)/);
+  const tr = here("modules/traffic.js");
+  assert.match(tr, /remoteEnd\(c\.src, c\.dst\)/);
+  assert.match(tr, /fillGeo\(geo, geoLines\)/);
+  const co = here("modules/components.js");
+  assert.match(co, /api\("\/api\/geoip"\)/);
+  assert.match(co, /renderDatabases\(info, areas\)/);
+  const app = here("app.js");
+  assert.match(app, /databases: \$\("components-databases"\)/);
+  assert.match(here("index.html"), /id="components-databases"/);
+  // the screens share one helper, none keeps a copy
+  assert.doesNotMatch(here("modules/overview.js"), /async function fillGeo/);
 });

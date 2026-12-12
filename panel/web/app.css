@@ -640,3 +640,4 @@ dialog[open]::backdrop { animation: scrim-in var(--dur-3) var(--ease-decel); }
 .share .geo-line { margin: 4px 0 8px; }
 .geo-credit { margin: 8px 0 0; }
 #geo-mode { max-width: 14rem; }
+.comp-db { margin: 0; padding: 0; list-style: none; font-size: var(--t-sm); }

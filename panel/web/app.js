@@ -103,7 +103,7 @@ const SCREENS = {
   components: () => {
     const stopList = startComponents(
       api,
-      { list: $("components-list"), error: $("components-error"), message: $("components-message") },
+      { list: $("components-list"), error: $("components-error"), message: $("components-message"), databases: $("components-databases") },
       showLogin,
     );
     const stopIfaces = startIfaces(
@@ -290,7 +290,7 @@ const SCREENS = {
   traffic: () =>
     startTraffic(
       api,
-      { error: $("traffic-error"), notes: $("traffic-notes"), controls: $("traffic-controls"), tabs: $("traffic-tabs"), text: $("traffic-q"), external: $("traffic-external"), detail: $("traffic-detail"), body: $("traffic-body") },
+      { error: $("traffic-error"), notes: $("traffic-notes"), controls: $("traffic-controls"), tabs: $("traffic-tabs"), text: $("traffic-q"), external: $("traffic-external"), detail: $("traffic-detail"), body: $("traffic-body"), get geo() { return geo; } },
       showLogin,
     ),
   alerts: () => {
@@ -440,6 +440,9 @@ const SCREENS = {
         exportJSON: $("ev-export-json"),
         exportCSV: $("ev-export-csv"),
         status: $("ev-status"),
+        get geo() {
+          return geo;
+        },
       },
       showLogin,
     ),

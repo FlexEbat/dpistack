@@ -105,6 +105,8 @@ The databases download and renew themselves. The install and every reconfigure f
 
 The panel reads the databases itself (`-geoip-dir`, set by the install when `GEOIP=on`) and answers `GET /api/geoip?ip=a,b,c` with the country (a code, which the screen names in the language of the user), the city and the owner of the network, `private: true` for an address that is not on the internet, and the age and sources of the databases. At most 100 addresses are asked at a time, and nothing is sent anywhere: each lookup is a read of a local file. A set of databases that is replaced while the panel runs is picked up within half a minute. What a screen shows beside an address is a setting: `GEOIP_SHOW` is the default for the whole panel and each user can change it for themselves.
 
+Where the panel shows it: the Overview (the busiest remote addresses and the latest alerts), Events (a line under each event that has an address outside this network), and the connections list of Traffic (a column, "Remote end"). Components has a card, "GeoIP databases": the source of each database, whether it is open, how old the set is, the last error of an update and the notices that the sources ask for; it hides when `GEOIP=off`. The card only reports: the timer renews the databases, and `dpistack geoip update` fetches them at once. Where an address is private the screens say so and do not look it up.
+
 DB-IP Lite is licensed CC BY 4.0: IP Geolocation by [DB-IP](https://db-ip.com). `dpistack geoip status` prints the notice that the sources in use ask for.
 
 ## The metrics stack

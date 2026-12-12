@@ -1,5 +1,7 @@
 // The Components screen: state of every component and its control buttons.
 import { tickets } from "./poll.js";
+import { databaseCard } from "./geo-model.js";
+import { creditOf } from "./geo.js";
 
 const POLL_MS = 10000;
 const STATE = { active: "running", inactive: "stopped", failed: "failed", absent: "not installed" };
@@ -124,6 +126,38 @@ export function render(status, areas, run) {
   areas.list.replaceChildren(grid);
 }
 
+// renderDatabases draws the card of the GeoIP databases under the components:
+// the source and state of each database, how old the set is and the notices
+// its sources ask for. The databases renew themselves by a timer, so the card
+// reports and does not ask for anything. Without the lookup it hides.
+export function renderDatabases(info, areas, nowSec = Date.now() / 1000) {
+  if (!areas.databases) return;
+  const v = databaseCard(info, nowSec);
+  areas.databases.hidden = !v;
+  if (!v) return areas.databases.replaceChildren();
+  const card = el("article", `comp tone-${v.tone}`);
+  card.dataset.component = "geoip";
+  const top = el("div", "comp-top");
+  top.append(el("i", "dot"), el("h3", "", "GeoIP databases"), el("span", "comp-state", v.state));
+  card.append(top, el("p", "comp-about", "Where an address is and who owns it, read from files on this host"));
+  const list = el("ul", "comp-db");
+  for (const r of v.rows) {
+    const li = el("li");
+    li.append(el("span", "", r.label), ": ", el("span", "", r.open ? r.source || "in use" : "none"));
+    list.append(li);
+  }
+  card.append(list);
+  const age = v.days === null ? "never" : v.days === 0 ? "today" : v.days === 1 ? "yesterday" : `${v.days} days ago`;
+  const when = el("p", "comp-version");
+  when.append(el("span", "", "Updated"), ": ", el("span", "", age));
+  card.append(when);
+  if (v.error) card.append(el("pre", "comp-reason result", v.error));
+  card.append(el("p", "muted", "A timer renews the databases. To fetch them now, run dpistack geoip update on the host."));
+  const credit = creditOf({ attributions: info.attributions });
+  if (credit.childNodes.length) card.append(credit);
+  areas.databases.replaceChildren(card);
+}
+
 // start polls while the tab is visible, refreshes at once after an action,
 // and returns stop().
 export function start(api, areas, onError) {
@@ -141,6 +175,10 @@ export function start(api, areas, onError) {
       const status = await api("/api/status");
       if (!running || !seq.current(ticket)) return;
       render(status, areas, run);
+      // the databases are a card of their own; a failure to read them leaves the components as they are
+      api("/api/geoip")
+        .then((info) => running && seq.current(ticket) && renderDatabases(info, areas))
+        .catch(() => {});
     } catch (err) {
       if (!running || !seq.current(ticket)) return;
       if (err.status === 401) return onError(err);
