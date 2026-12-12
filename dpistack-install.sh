@@ -1920,10 +1920,13 @@ eve_chunk_commit() {
 # addresses that are there (D193). Days older than HISTORY_DAYS are removed.
 
 # history_delta <file> - the per-day delta of the events in <file>, one JSON
-# object {day: {flows, bytes, apps, devices, alerts}}.
+# object {day: {flows, bytes, apps, devices, remotes, alerts}}. remotes holds
+# the addresses outside this network (not private, not multicast or loopback)
+# of the flows, with their flows and bytes: History turns them into countries.
 history_delta() {
 	jq -cR 'fromjson? | select(.event_type == "flow" or .event_type == "alert")' "$1" 2>/dev/null | jq -sc '
 		def private: (. // "") | test("^(10\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|169\\.254\\.|fe80:|f[cd][0-9a-f]{2}:)");
+		def public: (. // "") != "" and (private | not) and (test("^(127\\.|0\\.|22[4-9]\\.|2[3-5][0-9]\\.|ff[0-9a-f]{2}:|::1?$)") | not);
 		def day: (.timestamp // "")[0:10];
 		map(select(day | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))) | group_by(day) | map({
 			key: (.[0] | day),
@@ -1935,6 +1938,8 @@ history_delta() {
 				devices: (map(select(.event_type == "flow")) | map(. as $f | [$f.src_ip, $f.dest_ip] | map(select(private)) | unique[] | {ip: ., app: ($f.app_proto // "unknown"), bytes: (($f.flow.bytes_toserver // 0) + ($f.flow.bytes_toclient // 0))})
 					| group_by(.ip) | map({key: .[0].ip, value: {flows: length, bytes: (map(.bytes) | add),
 						apps: (group_by(.app) | map({key: .[0].app, value: length}) | from_entries)}}) | from_entries),
+				remotes: (map(select(.event_type == "flow")) | map(. as $f | [$f.src_ip, $f.dest_ip] | map(select(public)) | unique[] | {ip: ., bytes: (($f.flow.bytes_toserver // 0) + ($f.flow.bytes_toclient // 0))})
+					| group_by(.ip) | map({key: .[0].ip, value: {flows: length, bytes: (map(.bytes) | add)}}) | sort_by(-.value.bytes) | .[0:100] | from_entries),
 				alerts: (map(select(.event_type == "alert")) | group_by(.alert.signature_id) | map({key: (.[0].alert.signature_id | tostring),
 					value: {count: length, msg: (.[0].alert.signature // ""), severity: (.[0].alert.severity // 3)}}) | from_entries)
 			}}) | from_entries' 2>/dev/null
@@ -1961,8 +1966,8 @@ history_update() {
 			for day in $(jq -r 'keys[]' <<<"$delta"); do
 				local file="$dir/$day.json" cur="{}"
 				[[ -r "$file" ]] && cur=$(jq -c . "$file" 2>/dev/null || echo "{}")
-				jq -nc --argjson cur "$cur" --argjson add "$(jq -c --arg d "$day" '.[$d]' <<<"$delta")" --arg day "$day" \
-					"$HISTORY_JQ_MERGE"' {date: $day} + msum($cur; $add)' | atomic_write "$file"
+				jq -nc --argjson max "$HISTORY_REMOTES_MAX" --argjson cur "$cur" --argjson add "$(jq -c --arg d "$day" '.[$d]' <<<"$delta")" --arg day "$day" \
+					"$HISTORY_JQ_MERGE"' {date: $day} + msum($cur; $add) | if .remotes then .remotes |= (to_entries | sort_by(-.value.bytes) | .[0:$max] | from_entries) else . end' | atomic_write "$file"
 			done
 			history_devices "$delta" "$devices_file"
 		fi
@@ -2810,7 +2815,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.91.0"
+DPISTACK_VERSION="0.92.0"
 
 : "${DRY_RUN:=0}"
 
@@ -8086,6 +8091,11 @@ HISTORY_JQ_MERGE='def msum(a; b): reduce (b | to_entries[]) as $e (a;
 		else $e.value end));'
 
 HISTORY_TOP=10
+# The addresses outside this network that one day file keeps (the busiest by
+# traffic), and how many the report hands on for the countries of History.
+# shellcheck disable=SC2034 # used by history_update in bin/dpistack-watch
+HISTORY_REMOTES_MAX=200
+HISTORY_REMOTES_TOP=50
 
 history_today() { date -u -d "@$(now_epoch)" +%Y-%m-%d; }
 now_epoch() { echo "${DPISTACK_NOW:-$(date +%s)}"; }
@@ -8117,11 +8127,12 @@ history_report() {
 	[[ -r "$devices" ]] && known=$(jq -c . "$devices" 2>/dev/null || echo "{}")
 	local doc enabled=false
 	[[ "$(conf_get HISTORY_ENABLE no)" == "yes" ]] && enabled=true
-	doc=$(jq -nc --argjson s "$sum" --argjson k "$known" --arg from "$from" --arg to "$to" --arg label "$label" --argjson top "$HISTORY_TOP" --argjson enabled "$enabled" '
+	doc=$(jq -nc --argjson s "$sum" --argjson k "$known" --arg from "$from" --arg to "$to" --arg label "$label" --argjson top "$HISTORY_TOP" --argjson rtop "$HISTORY_REMOTES_TOP" --argjson enabled "$enabled" '
 		{label: $label, enabled: $enabled, from: $from, to: $to, days: ($s.days // []), flows: ($s.flows // 0), bytes: ($s.bytes // 0),
 		 apps: (($s.apps // {}) | to_entries | map({app: .key, flows: .value.flows, bytes: .value.bytes}) | sort_by(-.bytes, .app) | .[0:$top]),
 		 devices: (($s.devices // {}) | to_entries | map({ip: .key, flows: .value.flows, bytes: .value.bytes,
 			top_app: ((.value.apps // {}) | to_entries | sort_by(-.value, .key) | (.[0].key // ""))}) | sort_by(-.bytes, .ip) | .[0:$top]),
+		 remotes: (($s.remotes // {}) | to_entries | map({ip: .key, flows: .value.flows, bytes: .value.bytes}) | sort_by(-.bytes, .ip) | .[0:$rtop]),
 		 alerts: (($s.alerts // {}) | to_entries | map({sid: (.key | tonumber), count: .value.count, msg: .value.msg, severity: .value.severity}) | sort_by(-.count, .sid) | .[0:$top]),
 		 new_devices: ($k | to_entries | map(select(.value.first >= $from and .value.first <= $to)) | map(.key) | sort)}')
 	if ((json)); then

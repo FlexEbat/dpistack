@@ -199,3 +199,35 @@ new_device_lines() { grep -c 'new device' "$LOGGER_LOG" || true; }
 	[ "$status" -ne 0 ]
 	[[ "$output" == *"DEVICE_NEW_NOTIFY=yes needs HISTORY_ENABLE=yes"* ]]
 }
+
+@test "remotes: the public addresses of a flow with their flows and bytes, summed over runs; private, multicast and loopback are left out" {
+	run "$WATCH"
+	flow 2026-11-20 10.0.0.5 203.0.113.7 tls 100 900
+	flow 2026-11-20 198.51.100.1 10.0.0.5 http 10 90
+	flow 2026-11-20 10.0.0.5 239.255.255.250 "" 5 5
+	flow 2026-11-20 10.0.0.5 127.0.0.1 "" 5 5
+	flow 2026-11-20 192.168.1.20 2001:db8::7 quic 20 80
+	run "$WATCH"
+	flow 2026-11-20 10.0.0.5 203.0.113.7 tls 1 1
+	run "$WATCH"
+	[ "$status" -eq 0 ]
+	local f="$HIST/2026-11-20.json"
+	[ "$(jq -r '.remotes["203.0.113.7"].flows' "$f")" -eq 2 ]
+	[ "$(jq -r '.remotes["203.0.113.7"].bytes' "$f")" -eq 1002 ]
+	[ "$(jq -r '.remotes["198.51.100.1"].bytes' "$f")" -eq 100 ]
+	[ "$(jq -r '.remotes["2001:db8::7"].bytes' "$f")" -eq 100 ]
+	[ "$(jq -r '.remotes | keys | length' "$f")" -eq 3 ]
+}
+
+@test "remotes: a day file keeps only the busiest addresses (HISTORY_REMOTES_MAX)" {
+	run "$WATCH"
+	local i
+	for i in $(seq 1 230); do flow 2026-11-20 10.0.0.5 "203.0.113.$((i % 250 + 1))" tls "$i" 0; done
+	for i in $(seq 1 30); do flow 2026-11-20 10.0.0.5 "198.51.100.$i" tls $((i * 1000)) 0; done
+	run "$WATCH"
+	[ "$status" -eq 0 ]
+	local f="$HIST/2026-11-20.json"
+	[ "$(jq -r '.remotes | length' "$f")" -le 200 ]
+	# the biggest by traffic survive the cut
+	[ "$(jq -r '.remotes | has("198.51.100.30")' "$f")" = "true" ]
+}

@@ -118,3 +118,28 @@ teardown() { rm -rf "$DPISTACK_ROOT"; }
 	run "$CTL" devices bogus
 	[ "$status" -eq 2 ]
 }
+
+@test "remotes: the addresses outside this network, added up over the days, the biggest first; an old day file without them gives an empty list" {
+	cat >"$H/2026-09-22.json" <<'J'
+{"date":"2026-09-22","flows":3,"bytes":600,"apps":{},"devices":{},"remotes":{"203.0.113.7":{"flows":2,"bytes":500},"198.51.100.1":{"flows":1,"bytes":100}},"alerts":{}}
+J
+	cat >"$H/2026-09-23.json" <<'J'
+{"date":"2026-09-23","flows":1,"bytes":900,"apps":{},"devices":{},"remotes":{"198.51.100.1":{"flows":1,"bytes":900}},"alerts":{}}
+J
+	run "$CTL" report weekly --date 2026-09-23 --json
+	[ "$status" -eq 0 ]
+	[ "$(jq -r '.remotes | map(.ip) | join(",")' <<<"$output")" = "198.51.100.1,203.0.113.7" ]
+	[ "$(jq -r '.remotes[0].bytes' <<<"$output")" -eq 1000 ]
+	[ "$(jq -r '.remotes[0].flows' <<<"$output")" -eq 2 ]
+	run "$CTL" report daily --date 2026-09-21 --json
+	[ "$(jq -c '.remotes' <<<"$output")" = "[]" ]
+}
+
+@test "remotes: only the fifty biggest are handed on" {
+	local i body=""
+	for i in $(seq 1 70); do body+="\"203.0.113.$i\":{\"flows\":1,\"bytes\":$((i * 10))},"; done
+	printf '{"date":"2026-09-24","flows":70,"bytes":1,"apps":{},"devices":{},"remotes":{%s},"alerts":{}}' "${body%,}" >"$H/2026-09-24.json"
+	run "$CTL" report daily --date 2026-09-24 --json
+	[ "$(jq -r '.remotes | length' <<<"$output")" -eq 50 ]
+	[ "$(jq -r '.remotes[0].ip' <<<"$output")" = "203.0.113.70" ]
+}

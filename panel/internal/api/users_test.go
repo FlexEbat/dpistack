@@ -108,6 +108,7 @@ var routePerms = []struct {
 	{"GET", "/api/update/job", auth.PermView, false},
 	{"POST", "/api/components/suricata/restart", auth.PermComponentsCtl, false},
 	{"POST", "/api/suricata/reload", auth.PermComponentsCtl, false},
+	{"POST", "/api/geoip/update", auth.PermComponentsCtl, false},
 	{"GET", "/api/config", auth.PermConfigsEdit, false},
 	{"GET", "/api/config/suricata.yaml", auth.PermConfigsEdit, false},
 	{"PUT", "/api/config/suricata.yaml", auth.PermConfigsEdit, false},

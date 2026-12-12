@@ -13,6 +13,11 @@ HISTORY_JQ_MERGE='def msum(a; b): reduce (b | to_entries[]) as $e (a;
 		else $e.value end));'
 
 HISTORY_TOP=10
+# The addresses outside this network that one day file keeps (the busiest by
+# traffic), and how many the report hands on for the countries of History.
+# shellcheck disable=SC2034 # used by history_update in bin/dpistack-watch
+HISTORY_REMOTES_MAX=200
+HISTORY_REMOTES_TOP=50
 
 history_today() { date -u -d "@$(now_epoch)" +%Y-%m-%d; }
 now_epoch() { echo "${DPISTACK_NOW:-$(date +%s)}"; }
@@ -44,11 +49,12 @@ history_report() {
 	[[ -r "$devices" ]] && known=$(jq -c . "$devices" 2>/dev/null || echo "{}")
 	local doc enabled=false
 	[[ "$(conf_get HISTORY_ENABLE no)" == "yes" ]] && enabled=true
-	doc=$(jq -nc --argjson s "$sum" --argjson k "$known" --arg from "$from" --arg to "$to" --arg label "$label" --argjson top "$HISTORY_TOP" --argjson enabled "$enabled" '
+	doc=$(jq -nc --argjson s "$sum" --argjson k "$known" --arg from "$from" --arg to "$to" --arg label "$label" --argjson top "$HISTORY_TOP" --argjson rtop "$HISTORY_REMOTES_TOP" --argjson enabled "$enabled" '
 		{label: $label, enabled: $enabled, from: $from, to: $to, days: ($s.days // []), flows: ($s.flows // 0), bytes: ($s.bytes // 0),
 		 apps: (($s.apps // {}) | to_entries | map({app: .key, flows: .value.flows, bytes: .value.bytes}) | sort_by(-.bytes, .app) | .[0:$top]),
 		 devices: (($s.devices // {}) | to_entries | map({ip: .key, flows: .value.flows, bytes: .value.bytes,
 			top_app: ((.value.apps // {}) | to_entries | sort_by(-.value, .key) | (.[0].key // ""))}) | sort_by(-.bytes, .ip) | .[0:$top]),
+		 remotes: (($s.remotes // {}) | to_entries | map({ip: .key, flows: .value.flows, bytes: .value.bytes}) | sort_by(-.bytes, .ip) | .[0:$rtop]),
 		 alerts: (($s.alerts // {}) | to_entries | map({sid: (.key | tonumber), count: .value.count, msg: .value.msg, severity: .value.severity}) | sort_by(-.count, .sid) | .[0:$top]),
 		 new_devices: ($k | to_entries | map(select(.value.first >= $from and .value.first <= $to)) | map(.key) | sort)}')
 	if ((json)); then

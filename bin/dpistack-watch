@@ -844,10 +844,13 @@ eve_chunk_commit() {
 # addresses that are there (D193). Days older than HISTORY_DAYS are removed.
 
 # history_delta <file> - the per-day delta of the events in <file>, one JSON
-# object {day: {flows, bytes, apps, devices, alerts}}.
+# object {day: {flows, bytes, apps, devices, remotes, alerts}}. remotes holds
+# the addresses outside this network (not private, not multicast or loopback)
+# of the flows, with their flows and bytes: History turns them into countries.
 history_delta() {
 	jq -cR 'fromjson? | select(.event_type == "flow" or .event_type == "alert")' "$1" 2>/dev/null | jq -sc '
 		def private: (. // "") | test("^(10\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|169\\.254\\.|fe80:|f[cd][0-9a-f]{2}:)");
+		def public: (. // "") != "" and (private | not) and (test("^(127\\.|0\\.|22[4-9]\\.|2[3-5][0-9]\\.|ff[0-9a-f]{2}:|::1?$)") | not);
 		def day: (.timestamp // "")[0:10];
 		map(select(day | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))) | group_by(day) | map({
 			key: (.[0] | day),
@@ -859,6 +862,8 @@ history_delta() {
 				devices: (map(select(.event_type == "flow")) | map(. as $f | [$f.src_ip, $f.dest_ip] | map(select(private)) | unique[] | {ip: ., app: ($f.app_proto // "unknown"), bytes: (($f.flow.bytes_toserver // 0) + ($f.flow.bytes_toclient // 0))})
 					| group_by(.ip) | map({key: .[0].ip, value: {flows: length, bytes: (map(.bytes) | add),
 						apps: (group_by(.app) | map({key: .[0].app, value: length}) | from_entries)}}) | from_entries),
+				remotes: (map(select(.event_type == "flow")) | map(. as $f | [$f.src_ip, $f.dest_ip] | map(select(public)) | unique[] | {ip: ., bytes: (($f.flow.bytes_toserver // 0) + ($f.flow.bytes_toclient // 0))})
+					| group_by(.ip) | map({key: .[0].ip, value: {flows: length, bytes: (map(.bytes) | add)}}) | sort_by(-.value.bytes) | .[0:100] | from_entries),
 				alerts: (map(select(.event_type == "alert")) | group_by(.alert.signature_id) | map({key: (.[0].alert.signature_id | tostring),
 					value: {count: length, msg: (.[0].alert.signature // ""), severity: (.[0].alert.severity // 3)}}) | from_entries)
 			}}) | from_entries' 2>/dev/null
@@ -885,8 +890,8 @@ history_update() {
 			for day in $(jq -r 'keys[]' <<<"$delta"); do
 				local file="$dir/$day.json" cur="{}"
 				[[ -r "$file" ]] && cur=$(jq -c . "$file" 2>/dev/null || echo "{}")
-				jq -nc --argjson cur "$cur" --argjson add "$(jq -c --arg d "$day" '.[$d]' <<<"$delta")" --arg day "$day" \
-					"$HISTORY_JQ_MERGE"' {date: $day} + msum($cur; $add)' | atomic_write "$file"
+				jq -nc --argjson max "$HISTORY_REMOTES_MAX" --argjson cur "$cur" --argjson add "$(jq -c --arg d "$day" '.[$d]' <<<"$delta")" --arg day "$day" \
+					"$HISTORY_JQ_MERGE"' {date: $day} + msum($cur; $add) | if .remotes then .remotes |= (to_entries | sort_by(-.value.bytes) | .[0:$max] | from_entries) else . end' | atomic_write "$file"
 			done
 			history_devices "$delta" "$devices_file"
 		fi

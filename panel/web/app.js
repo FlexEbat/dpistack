@@ -273,6 +273,9 @@ const SCREENS = {
         message: $("history-message"),
         report: $("history-report"),
         known: $("history-known"),
+        get geo() {
+          return geo;
+        },
       },
       showLogin,
     ),

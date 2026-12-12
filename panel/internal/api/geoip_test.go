@@ -129,3 +129,31 @@ func TestGeoIPDefaultModeIsGEOIPSHOWOrFull(t *testing.T) {
 		}
 	}
 }
+
+func TestGeoIPUpdateRunsTheVerbForWhoMayControlComponents(t *testing.T) {
+	dir := geoipDir(t)
+	e := securityEnvWith(t, usersJSON(false), func(c *Config) { c.GeoIPDir = dir })
+	if w := e.as("vi", "POST", "/api/geoip/update", ""); !isForbidden(w) {
+		t.Fatalf("a viewer: %d %s", w.Code, w.Body)
+	}
+	if strings.Contains(e.calls(), "geoip update") {
+		t.Fatalf("a refused call reached ctl: %q", e.calls())
+	}
+	w := e.as("admin", "POST", "/api/geoip/update", "")
+	if w.Code != 200 || jsonOf(t, w)["ok"] != true {
+		t.Fatalf("admin: %d %s", w.Code, w.Body)
+	}
+	if got := e.calls(); !strings.Contains(got, "geoip update") {
+		t.Errorf("ctl was not asked to update: %q", got)
+	}
+}
+
+func TestGeoIPUpdateWhenSwitchedOffIsNotFound(t *testing.T) {
+	e := securityEnv(t) // no GeoIPDir: the lookup is off
+	if w := e.as("admin", "POST", "/api/geoip/update", ""); w.Code != 404 {
+		t.Errorf("off: %d %s", w.Code, w.Body)
+	}
+	if strings.Contains(e.calls(), "geoip") {
+		t.Errorf("ctl was asked while the lookup is off: %q", e.calls())
+	}
+}

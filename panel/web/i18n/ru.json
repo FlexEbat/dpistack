@@ -1172,8 +1172,15 @@
   "in use": "используется",
   "today": "сегодня",
   "yesterday": "вчера",
-  "A timer renews the databases. To fetch them now, run dpistack geoip update on the host.": "Базы обновляет таймер. Чтобы получить их сейчас, выполните на хосте dpistack geoip update.",
-  "Updated": "Обновлены"
+  "Updated": "Обновлены",
+  "A timer renews the databases.": "Базы обновляет таймер.",
+  "Download the GeoIP databases now?": "Скачать базы GeoIP сейчас?",
+  "GeoIP databases updated": "Базы GeoIP обновлены",
+  "Countries": "Страны",
+  "The busiest addresses outside this network, by country.": "Самые активные адреса вне этой сети, по странам.",
+  "Addresses": "Адреса",
+  "No country is known for these addresses.": "Для этих адресов страна неизвестна.",
+  "GeoIP is off (GEOIP=off)": "GeoIP выключен (GEOIP=off)"
  },
  "patterns": [
   {

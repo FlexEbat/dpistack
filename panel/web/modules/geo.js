@@ -75,6 +75,9 @@ export function createGeo({ api, storage, lang = () => "en", onMode = () => {} }
       const todo = toAsk(ips, cache);
       for (let i = 0; i < todo.length; i += BATCH) await ask(todo.slice(i, i + BATCH));
     },
+    get lang() {
+      return lang();
+    },
     info(ip) {
       if (isLocal(ip)) return { ip, private: true };
       return cache.get(ip) || null;
