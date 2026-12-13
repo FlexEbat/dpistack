@@ -283,6 +283,12 @@ load_step() {
 	grep -q 'hiredis-devel' "$REPO_DIR/lib/os.sh"
 }
 
+@test "the source build asks for GeoIP2 and installs libmaxminddb (D368)" {
+	grep -q -- '--enable-geoip' "$REPO_DIR/lib/step_suricata.sh"
+	grep -q 'libmaxminddb-dev' "$REPO_DIR/lib/os.sh"
+	grep -q 'libmaxminddb-devel' "$REPO_DIR/lib/os.sh"
+}
+
 @test "R211: TEST_BT_LIVE=yes lists the test rule file in suricata.yaml and no stays as it was" {
 	run load_step 'CONF[TEST_BT_LIVE]="yes"' 'suricata_render_yaml'
 	[ "$status" -eq 0 ]
