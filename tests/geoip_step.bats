@@ -151,3 +151,16 @@ install_base() {
 	[[ "$output" == *"geoip: databases country=dbip city=dbip asn=open"* ]]
 	[[ "$output" == *"geoip: timer dpistack-geoip.timer, OnCalendar=weekly"* ]]
 }
+
+@test "step apply: databases that were downloaded before the files were published are published without a download" {
+	install_base
+	[ -s "$DPISTACK_ROOT/var/lib/GeoIP/GeoLite2-City.mmdb" ]
+	rm -rf "$DPISTACK_ROOT/var/lib/GeoIP" "$GEO/published.list"
+	: >"$CURL_URLS"
+	run install_base
+	[ "$status" -eq 0 ]
+	[ -s "$DPISTACK_ROOT/var/lib/GeoIP/GeoLite2-Country.mmdb" ]
+	[ -s "$DPISTACK_ROOT/var/lib/GeoIP/GeoLite2-City.mmdb" ]
+	[ -s "$DPISTACK_ROOT/var/lib/GeoIP/GeoLite2-ASN.mmdb" ]
+	[ ! -s "$CURL_URLS" ]
+}

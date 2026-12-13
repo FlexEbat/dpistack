@@ -234,3 +234,12 @@ compose_cmd="docker compose -p dpistack -f"
 	[ "$status" -eq 0 ]
 	if grep -q ' rm -fsv ' "$MOCK_CALLS_LOG"; then false; fi
 }
+
+@test "ntopng in a container sees the GeoLite2 files read-only, and the host directory exists before Docker makes it root-owned" {
+	run install_mixed
+	[ "$status" -eq 0 ]
+	[ -d "$DPISTACK_ROOT/var/lib/GeoIP" ]
+	awk '/^  ntopng:/{f=1;next} /^  [a-z_]+:/{f=0} f' "$COMPOSE" | grep -q "$DPISTACK_ROOT/var/lib/GeoIP:/var/lib/GeoIP:ro"
+	# nothing else gets the mount: Suricata in a container is not wired to it
+	! awk '/^  suricata:/{f=1;next} /^  [a-z_]+:/{f=0} f' "$COMPOSE" | grep -q "GeoIP"
+}

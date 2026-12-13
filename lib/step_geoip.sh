@@ -69,7 +69,7 @@ step_geoip_check() {
 		[[ ! -f "$(path_geoip_timer_unit)" && ! -f "$(path_geoip_service_unit)" ]] || return 1
 	fi
 	command -v jq >/dev/null 2>&1 || return 1
-	geoip_databases_ok
+	geoip_databases_ok && geoip_published_ok
 }
 
 step_geoip_apply() {
@@ -93,6 +93,9 @@ step_geoip_apply() {
 
 	if [[ "${DRY_RUN:-0}" == "1" ]]; then
 		printf '+ %s\n' "$(path_ctl_bin) geoip update"
+	elif geoip_databases_ok && ! geoip_published_ok; then
+		# Downloaded before the files were published for ntopng and Suricata.
+		geoip_publish_current
 	elif ! geoip_databases_ok; then
 		# In a subshell: the verb leaves through `fail`. A host that is offline
 		# or a server that is down is a warning, the timer tries again.

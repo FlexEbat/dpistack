@@ -199,3 +199,48 @@ teardown() {
 	[ "$(echo "$output" | jq -r '.components[] | select(.id=="evebox") | .state')" = "active" ]
 	[ "$(echo "$output" | jq -r '.components[] | select(.id=="ntopng") | .state')" = "active" ]
 }
+
+# suricata_geoip: whether the geoip rule keyword of this Suricata has a database (D366)
+geo_suricata() {
+	# <build-info line or empty>
+	cat >"$FAKE_BIN/suricata" <<FAKE
+#!/usr/bin/env bash
+if [[ "\$1" == "--build-info" ]]; then
+	echo "Features: PCAP_SET_BUFF"
+	[[ -n "$1" ]] && echo "$1"
+	exit 0
+fi
+echo "This is Suricata version 8.0.1 RELEASE"
+FAKE
+	chmod +x "$FAKE_BIN/suricata"
+}
+
+geo_state() {
+	run "$CTL" status --json
+	[ "$status" -eq 0 ]
+	jq -r '.suricata_geoip' <<<"$output"
+}
+
+@test "status: suricata_geoip says why the geoip keyword has no database, and when it has one" {
+	mkdir -p "$DPISTACK_ROOT/etc/dpistack" "$DPISTACK_ROOT/etc/suricata" "$DPISTACK_ROOT/var/lib/GeoIP"
+	printf 'METRICS_BACKEND=none\n' >"$DPISTACK_ROOT/etc/dpistack/dpistack.conf"
+	# built without GeoIP2
+	geo_suricata ""
+	[ "$(geo_state)" = unsupported ]
+	# built with it, no database yet
+	geo_suricata "GeoIP2 support:                          yes"
+	[ "$(geo_state)" = no-database ]
+	# the database is there, suricata.yaml still has the line as a comment
+	: >"$DPISTACK_ROOT/var/lib/GeoIP/GeoLite2-Country.mmdb"
+	echo 'x' >"$DPISTACK_ROOT/var/lib/GeoIP/GeoLite2-Country.mmdb"
+	printf '#geoip-database: /x\n' >"$DPISTACK_ROOT/etc/suricata/suricata.yaml"
+	[ "$(geo_state)" = pending ]
+	printf 'geoip-database: /x\n' >"$DPISTACK_ROOT/etc/suricata/suricata.yaml"
+	[ "$(geo_state)" = active ]
+	# the text form carries the same word
+	run "$CTL" status
+	[[ "$output" == *"suricata_geoip   active"* ]]
+	# GEOIP=off
+	printf 'METRICS_BACKEND=none\nGEOIP=off\n' >"$DPISTACK_ROOT/etc/dpistack/dpistack.conf"
+	[ "$(geo_state)" = off ]
+}

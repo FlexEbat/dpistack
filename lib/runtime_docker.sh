@@ -187,6 +187,7 @@ ${common}
     volumes:
       - ${root}/etc/ntopng:/etc/ntopng:ro
       - ${root}/var/lib/ntopng:/var/lib/ntopng
+      - ${root}/var/lib/GeoIP:/var/lib/GeoIP:ro
 BLOCK
 		;;
 	node_exporter)
@@ -320,7 +321,7 @@ docker_service_apply() {
 	# Host directories the containers mount must exist, or Docker creates
 	# them as root-owned and the services of the host cannot write there.
 	local d
-	for d in var/lib/suricata var/log/suricata run/suricata var/lib/evebox var/lib/dpistack/redis var/lib/ntopng etc/suricata etc/evebox etc/ntopng etc/dpistack var/lib/dpistack; do
+	for d in var/lib/suricata var/log/suricata run/suricata var/lib/evebox var/lib/dpistack/redis var/lib/ntopng var/lib/GeoIP etc/suricata etc/evebox etc/ntopng etc/dpistack var/lib/dpistack; do
 		run mkdir -p "${DPISTACK_ROOT}/${d}" || return 1
 	done
 	write_rendered_file "$(path_compose_yaml)" "$(docker_render_compose)" || return 1

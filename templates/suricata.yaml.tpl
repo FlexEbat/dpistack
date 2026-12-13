@@ -974,7 +974,7 @@ unix-command:
 
 # GeoIP2 database file. Specify path and filename of GeoIP2 database
 # if using rules with "geoip" rule option.
-#geoip-database: /usr/local/share/GeoLite2/GeoLite2-Country.mmdb
+@@GEOIP_DATABASE@@
 
 legacy:
   uricontent: enabled

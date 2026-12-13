@@ -295,3 +295,70 @@ dbip_fixtures() {
 	[ "$status" -eq 0 ]
 	[ -s "$DPISTACK_ROOT/srv/geo/current/city.mmdb" ]
 }
+
+# --- the files for ntopng and Suricata (D366) ---
+
+SHARE_NAMES="GeoLite2-Country GeoLite2-City GeoLite2-ASN"
+
+@test "geoip update: the files are published as GeoLite2-*.mmdb where ntopng and Suricata look, one copy on disk" {
+	dbip_fixtures 2026-01
+	run "$CTL" geoip update
+	[ "$status" -eq 0 ]
+	local share="$DPISTACK_ROOT/var/lib/GeoIP" n
+	for n in $SHARE_NAMES; do
+		[ -s "$share/$n.mmdb" ]
+		[ "$(stat -c %a "$share/$n.mmdb")" = 644 ]
+	done
+	# a hard link: the same file as the set that is in use
+	[ "$(stat -c %i "$share/GeoLite2-City.mmdb")" = "$(stat -c %i "$GEO/current/city.mmdb")" ]
+	[ "$(wc -l <"$GEO/published.list")" -eq 3 ]
+	# the next update replaces them and the old set can go
+	set_now $((1767225600 + 86400))
+	dbip_fixtures 2026-01
+	printf 'newer' >>"$FIX/plain-city.mmdb"
+	run "$CTL" geoip update
+	[ "$status" -eq 0 ]
+	[ ! -e "$GEO/db-1767225600" ]
+	[ "$(stat -c %i "$share/GeoLite2-City.mmdb")" = "$(stat -c %i "$GEO/current/city.mmdb")" ]
+	[ -s "$share/GeoLite2-ASN.mmdb" ]
+}
+
+@test "geoip update: a file of that name that is not ours is left as it is, and the others are published" {
+	dbip_fixtures 2026-01
+	mkdir -p "$DPISTACK_ROOT/var/lib/GeoIP"
+	printf 'from a package' >"$DPISTACK_ROOT/var/lib/GeoIP/GeoLite2-City.mmdb"
+	run "$CTL" geoip update
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"GeoLite2-City.mmdb is not ours and is left as it is"* ]]
+	[ "$(cat "$DPISTACK_ROOT/var/lib/GeoIP/GeoLite2-City.mmdb")" = "from a package" ]
+	[ -s "$DPISTACK_ROOT/var/lib/GeoIP/GeoLite2-Country.mmdb" ]
+	run "$CTL" geoip update
+	[ "$(cat "$DPISTACK_ROOT/var/lib/GeoIP/GeoLite2-City.mmdb")" = "from a package" ]
+	! grep -q City "$GEO/published.list"
+}
+
+@test "geoip update: a kind that is switched off loses the file this verb published, and only that one" {
+	dbip_fixtures 2026-01
+	run "$CTL" geoip update
+	[ "$status" -eq 0 ]
+	printf 'GEOIP_CITY_SOURCE=off\n' >"$DPISTACK_ROOT/etc/dpistack/dpistack.conf"
+	set_now $((1767225600 + 86400))
+	run "$CTL" geoip update
+	[ "$status" -eq 0 ]
+	[ ! -e "$DPISTACK_ROOT/var/lib/GeoIP/GeoLite2-City.mmdb" ]
+	[ -s "$DPISTACK_ROOT/var/lib/GeoIP/GeoLite2-Country.mmdb" ]
+	[ -s "$DPISTACK_ROOT/var/lib/GeoIP/GeoLite2-ASN.mmdb" ]
+	! grep -q City "$GEO/published.list"
+}
+
+@test "geoip update: a failed download publishes nothing new" {
+	dbip_fixtures 2026-01
+	"$CTL" geoip update
+	local before
+	before=$(stat -c %i "$DPISTACK_ROOT/var/lib/GeoIP/GeoLite2-Country.mmdb")
+	rm -f "$FIX"/dbip-asn-lite-*
+	set_now $((1767225600 + 86400))
+	run "$CTL" geoip update
+	[ "$status" -ne 0 ]
+	[ "$(stat -c %i "$DPISTACK_ROOT/var/lib/GeoIP/GeoLite2-Country.mmdb")" = "$before" ]
+}
