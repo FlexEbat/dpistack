@@ -13,7 +13,8 @@ const ru = JSON.parse(read("help/ru.json"));
 const ids = [...read("index.html").matchAll(/\sdata-help="([^"]+)"/g)].map((m) => m[1]);
 
 test("every id the page uses has a text in both languages, and no text is left over", () => {
-  assert.ok(ids.length >= 9);
+  assert.ok(ids.length >= 8);
+  assert.ok(!ids.includes("overview.flow"), "flow-title is rewritten by overview.js and read by its text");
   assert.equal(new Set(ids).size, ids.length, "an id is used once on the page");
   assert.deepEqual(Object.keys(en).sort(), [...ids].sort());
   assert.deepEqual(Object.keys(ru).sort(), [...ids].sort());

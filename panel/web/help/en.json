@@ -1,5 +1,4 @@
 {
- "overview.flow": "Traffic the sensor saw, split by the application that nDPI recognised, for example tls, dns or http. Pick the period above the chart; it can also be grouped by device.",
  "overview.remote": "The busiest addresses outside your network. Country, city and owner show when the GeoIP databases are in place (Components, GeoIP databases); the menu beside the title chooses how much is shown.",
  "overview.checks": "The latest results of the watchdog checks of the stack. A check that fails names what is wrong and where to look.",
  "rules.sets": "A rule set is a published collection of Suricata rules, such as the open Emerging Threats set. Enable the sets you need; the rules update downloads them.",
