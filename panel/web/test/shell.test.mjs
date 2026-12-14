@@ -62,3 +62,27 @@ test("every screen is in exactly one group of the menu", () => {
   const groups = [...html.matchAll(/<div class="nav-group"[\s\S]*?<\/div>/g)].map((m) => [...m[0].matchAll(/data-view="(\w+)"/g)].map((x) => x[1]));
   assert.deepEqual(groups.flat().sort(), [...views].sort());
 });
+
+test("the menu follows the work: Overview, then six groups, and every screen has one place", () => {
+  const html = readFileSync(join(web, "index.html"), "utf8");
+  const nav = html.slice(html.indexOf('id="nav-links"'), html.indexOf('id="nav-collapse"'));
+  const groups = [...nav.matchAll(/<div class="nav-group" role="group" aria-label="([^"]+)">([\s\S]*?)\n      <\/div>/g)].map((m) => ({
+    name: m[1],
+    views: [...m[2].matchAll(/data-view="(\w+)"/g)].map((v) => v[1]),
+  }));
+  assert.deepEqual(groups.map((g) => g.name), ["Overview", "Detect", "Insights", "Protect", "Verify", "Platform", "Admin"]);
+  assert.deepEqual(groups.map((g) => g.views), [
+    ["overview"],
+    ["alerts", "events", "traffic", "network"],
+    ["metrics", "history"],
+    ["rules", "exceptions", "ips"],
+    ["tests"],
+    ["components", "logs", "backups", "configs"],
+    ["settings", "audit", "security", "account"],
+  ]);
+  const app = readFileSync(join(web, "app.js"), "utf8");
+  const views = JSON.parse(app.match(/const VIEWS = (\[.*?\]);/)[1]);
+  assert.deepEqual(groups.flatMap((g) => g.views).sort(), [...views].sort());
+  // a heading that only repeats its one entry is noise
+  assert.doesNotMatch(nav, /<p class="nav-label">Overview<\/p>/);
+});

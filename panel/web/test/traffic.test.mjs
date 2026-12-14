@@ -157,11 +157,11 @@ test("view: not ready gives no tables; ready applies the text, the device and th
   assert.deepEqual(view(data, { ...state, device: "10.0.0.3" }).domains, []);
 });
 
-test("the page has the Traffic screen: view, menu entry in Monitoring, route and start function", () => {
+test("the page has the Traffic screen: view, menu entry in Detect, route and start function", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
   assert.match(html, /id="view-traffic"/);
-  const monitoring = html.match(/aria-label="Monitoring">[\s\S]*?<\/div>/)[0];
+  const monitoring = html.match(/aria-label="Detect">[\s\S]*?<\/div>/)[0];
   assert.match(monitoring, /data-view="traffic"/);
   for (const id of ["traffic-error", "traffic-notes", "traffic-tabs", "traffic-q", "traffic-external", "traffic-detail", "traffic-body"]) assert.match(html, new RegExp('id="' + id + '"'), id);
   assert.match(app, /"network", "traffic", "components"/);

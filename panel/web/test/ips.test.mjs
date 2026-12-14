@@ -141,11 +141,11 @@ test("a failing test run shows its message and frees the button", async () => {
   assert.equal(f.areas.run.disabled, false);
 });
 
-test("the page has the IPS screen: view, menu entry in Protection, route and start function", () => {
+test("the page has the IPS screen: view, menu entry in Protect, route and start function", () => {
   const html = here("index.html");
   const app = here("app.js");
   assert.match(html, /id="view-ips"/);
-  const protection = html.match(/aria-label="Protection">[\s\S]*?<\/div>/)[0];
+  const protection = html.match(/aria-label="Protect">[\s\S]*?<\/div>/)[0];
   assert.match(protection, /data-view="ips"/);
   const ids = ["ips-error", "ips-summary", "ips-checks", "ips-counters", "ips-rules", "ips-blocked", "ips-sids", "ips-run", "ips-test-note", "ips-test-result"];
   for (const id of ids) {

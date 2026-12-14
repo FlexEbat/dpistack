@@ -98,11 +98,11 @@ test("the draft from an event is taken once", () => {
   assert.equal(takeDraft(), null);
 });
 
-test("the page: view, menu entry in Protection, route, element ids, and the button in the Events detail", () => {
+test("the page: view, menu entry in Protect, route, element ids, and the button in the Events detail", () => {
   const html = read("index.html");
   const app = read("app.js");
   assert.match(html, /id="view-exceptions"/);
-  const protection = html.match(/aria-label="Protection">[\s\S]*?<\/div>/)[0];
+  const protection = html.match(/aria-label="Protect">[\s\S]*?<\/div>/)[0];
   assert.match(protection, /data-view="exceptions"/);
   assert.match(app, /"rules", "exceptions", "logs"/);
   assert.match(app, /exceptions: \(\) =>/);
