@@ -1,11 +1,12 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v154** (2026-12-13)
-**Program version: v0.93.0** (task 87, fifth part: the files for ntopng and Suricata, `suricata_geoip` in `status` (18.103); fourth part, second half: the Update now button, the countries of History, the `remotes` of the day files (18.103); first half: the Databases card on Components, the remote end on Events and Traffic (18.103); third part: the lookup in the panel, the origin and owner of remote addresses on the Overview, `GEOIP_SHOW` and the setting of each user (18.103); second part: the geoip step, the timer and the watchdog check (18.103); first part: the GeoIP keys and `dpistack geoip status|update` (18.103); previous: (task 86 is complete: the theme, the language and the system block follow the user, 18.102; third part: an alert can be assigned to a user and listed by assignee (18.102); second part: a save over a config file that changed since it was opened is refused with 409 (18.102); first part: a lock on an account after wrong passwords, a manager unlocks it and ends the sessions of another account (18.102); task 90: the theme button opens a menu of themes (18.106); task 89: the top bar holds five controls, the globe opens a menu of languages (18.105); task 85: a Material Design 3 look with light, dark and system themes and liquid glass (18.101); task 84: the panel is available in Russian, a globe button chooses the language (18.100); task 83: the interface history survives a restart, and a stop of the panel waits for every history to be saved (18.99); task 82: the stored traffic history by device, with the applications of one device (18.98); task 81: the traffic history gets a directory the panel owns, a warning on the Overview is made only for a kind that has its link and tone, the marks of the config editor are checked against the real output of Suricata and drawn only for the file in the editor (18.97); task 80: Rules, Audit and Security with data, the sign-in steps, a history of the interface counters and a stored traffic history by application (18.96); task 79: IPS counters as cards, readable times and severity words on IPS and History, fixtures for IPS and History (18.95); task 78: Logs coloured by level, a tidy Settings list, one accent action on a screen, fixtures for more screens (18.94); task 77: a way out from each warning, bars and state on Network (18.93); task 76: the Alert Center reads by severity, the traffic chart fits a phone (18.92); task 75: severity on the Events rows, bars and chips on Traffic, the panel's own charts folded on Metrics (18.91); task 74: a graphite design for the whole panel, a new Overview with traffic by application, a new sign-in page and a code editor for Configs (18.90); task 73: "Why?" for a part that does not run (18.89); a screen-by-screen review of the panel (18.88); task 72: a grace period for the second factor policy (18.87); a review pass: one writer of users.json at a time (18.86); tasks 0-56 are done (18.58), 57 to 68 are all done (18.73, 18.81); two-factor sign-in can be required for all or for the privileged accounts (18.81, 18.82) and the security check names who has none (18.83); two-factor sign-in (18.80); Caddy as the other reverse proxy (18.79); a certificate is mandatory (18.78); the panel serves HTTPS itself (18.77); scheduled, retained and encrypted backups (18.76); settings that an update brings are asked for (18.75); the index of tasks, with what is done and what remains, is 18.0; the assumptions are in section 17)
+**Document version: v157** (2026-12-14)
+**Program version: v0.94.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
+- v0.94.0: task 92, first part (18.108). The menu follows the work of a SIEM: Overview alone on top, then Detect (Alerts, Events, Traffic, Network), Insights (Metrics, History), Protect (Rules, Exceptions, IPS), Verify (Tests), Platform (Components, Logs, Backups, Configs) and Admin (Settings, Audit, Security, Account); the old groups Monitoring, Protection and System are gone. The screens, their addresses (`#alerts`, `#ips` and the rest) and the roles are the same.
 - v0.93.0: task 87, fifth part (18.103). `geoip update` publishes the files as `GeoLite2-Country|City|ASN.mmdb` in `/var/lib/GeoIP` (hard links, never over a file that is not its own), `geoip-database` in `suricata.yaml` is on when the database is there and Suricata has GeoIP2, a source build gets `--enable-geoip`, ntopng in a container mounts the directory, and `dpistack status` ends with `suricata_geoip`.
 - v0.92.0: task 87, fourth part, second half (18.103). The Databases card has an "Update now" button (`POST /api/geoip/update`, `components.control`, runs `dpistack geoip update`); the watchdog keeps the busiest addresses outside the network in each day file (`remotes`, up to 200) and `dpistack report` names the 50 biggest; History has a "Countries" section made from them.
 - v0.91.0: task 87, fourth part, first half (18.103). Components has a card "GeoIP databases" (the source and state of each database, the age of the set, the last error, the notices of the sources), Events shows the country, city and owner under an event with an address outside this network, and the connections of Traffic have a "Remote end" column; the helpers `fillGeo` and `creditOf` are shared in `geo.js`.
@@ -39,6 +40,9 @@ Program changelog. Only the last five entries are kept; older ones are deleted (
 - v0.65.0: 18.82. `PANEL_2FA_REQUIRED=privileged` asks for a second factor only the accounts that may change the system; `-require-2fa` takes yes, privileged or no (bare means yes).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v157: v0.94.0. Task 92 first part, 18.108 with decisions D411 and D412. Task 91 stays as designed; the index has a row for task 92.
+- v156: the header line "Program version" is only the number. Task 91 (18.107): the assumptions were checked on a real Suricata 7.0.3, a replayed capture, a Go benchmark and the specifications (section 14); the first draft was corrected where the checks disagreed (an exception never touches the engine, the editor already colours rules, MCP on 2026-07-28); the owner's answers are recorded; AI is on by default; ntopng and EveBox stay optional; bypass and offloads keep their defaults; every setting explains itself (section 18). Superseded drafts removed. No code.
+- v155: task 91 (18.107) revised by the owner: full AI, full migration and removal of ntopng and EveBox, no compatibility constraint, an IDS that sees everything, ATT&CK, a suppressed log, small screens last. Sections 13 to 17, decisions D389 to D402, tasks 92 to 108, the assumptions listed. No code.
 - v154: task 91 (18.107): the design of panel v2 as wireframes, decisions D370 to D388, tasks 92 to 104 proposed. The index row of task 87 now says done. No code.
 - v153: v0.93.0 is released (PR 156 merged `dev` into `main` as `86fa1e4`, CI of `main` green, tag on `86fa1e4`). Two things were red on the way and are fixed: `shfmt` on `lib/ctl.sh`, and `tests/families.bats` (the pinned `dnf install` list needed `libmaxminddb-devel`). Lesson: a parallel local run (`bats -j`) lost a `not ok`; run a suspect file on its own. No code change in this entry.
 - v152: v0.93.0. Task 87 fifth part, decisions D366 to D369.
@@ -1449,7 +1453,8 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 88 | Capture of a whole network: capture modes | **planned** (18.104) | | 18.104 |
 | 89 | The top bar with five controls and a menu of languages | **done** (v0.82.0) (18.105) | v0.82.0 | 18.105 |
 | 90 | A menu of themes, like the menu of languages | **done** (v0.83.0) (18.106) | v0.83.0 | 18.106 |
-| 91 | Panel v2: a SIEM layout, tooltips, a tour, AI access | **planned** (18.107): wireframes and decisions D370 to D388 only; the work is proposed as tasks 92 to 104 | | 18.107 |
+| 92 | Panel v2, the shell: the menu groups, the top bar, the pivot menu, the tooltip dictionary, the guided tour | **in progress** (18.108): the menu groups are done (v0.94.0) | | 18.108 |
+| 91 | Panel v2: a SIEM layout, tooltips, a tour, AI access, the migration of ntopng and EveBox | **planned** (18.107): wireframes and decisions D370 to D410; the work is proposed as tasks 92 to 108 | | 18.107 |
 
 **Rules for the tasks not yet done.** Decided on the request of 2026-10-31 (`todo.md`), "choose yourself". General rules for all of them: (1) Nothing is shown that the program cannot really do: the IPS page does not say "dry run" unless a drop is really tested (task 42 calls what it does a "rule test"). (2) Every change of the system goes through a verb of section 4.5; the panel never writes outside `/var/lib/dpistack`. (3) Every action that changes something is written to the audit log (task 35) with the user, the time, the address and the result. (4) The permission of the user is checked in the panel for every route (task 34), the verbs trust the panel. (5) There are no resource budgets for the panel. (6) New screens follow the design of 9.1 and work in both themes.
 
@@ -3610,7 +3615,7 @@ Not in this task: Persian and Chinese (D322), a language kept per user on the se
 
 ### 18.107 Task 91: panel v2, a SIEM layout, tooltips, a tour and AI access (planned, mockups only)
 
-**Status:** planned. This entry is the design: wireframes and decisions, **no code**. Requested by the owner on 2026-12-13 in twelve points (the menu layout, ntopng and EveBox inside the dashboard, Network, Traffic, Metrics, Alerts and their channels, Rules, Exceptions, a Mode selector in place of IPS, Tests, Account, Settings, and an MCP server with an API endpoint). The implementation is split into tasks 92 to 104 (the end of this entry). Where something is not possible, the entry says so under the wireframe and does not draw it.
+**Status:** planned. This entry is the design: wireframes and decisions, **no code**. The slices are not started: for now this file is written and filled in, and nothing else changes. Requested by the owner on 2026-12-13 in twelve points (the menu layout, ntopng and EveBox inside the dashboard, Network, Traffic, Metrics, Alerts and their channels, Rules, Exceptions, a Mode selector in place of IPS, Tests, Account, Settings, and an MCP server with an API endpoint). The implementation is split into tasks 92 to 108 (section 16). **Sections 13 to 17 are the owner's revision of 2026-12-13 and take precedence over anything above that they contradict; the superseded decisions are marked.** Where something is not possible, the entry says so under the wireframe and does not draw it.
 
 **How to read the wireframes.**
 
@@ -3686,7 +3691,7 @@ Data: the counters beside the names are numbers the panel already has: new alert
 | Protection: Rules, Exceptions, IPS | Protect: Rules, Exceptions, **Mode** | IPS becomes Mode (point 8) |
 | System: Tests | **Verify**: Tests | a group of its own, it is the proof of the rest |
 | System: Components, Logs, Backups, Configs | Platform: the same four | none |
-| (none) | **AI**: AI | point 12, hidden until `AI_ENABLE=yes` |
+| (none) | **AI**: AI | point 12, on by default and inert until a token or a provider is added (D405) |
 | Admin: Settings, Audit, Security, Account | Admin: the same four | Security loses the personal parts, Account gains them (point 10) |
 
 The sidebar keeps what it has: a fold to icons, a floating bar under 60 rem, `aria-current`. A group a role may not see is not drawn (a viewer sees Overview, Detect, Insights, Verify and Account).
@@ -3701,7 +3706,7 @@ The sidebar keeps what it has: a fold to icons, a floating bar under 60 rem, `ar
                                                   every screen
 ```
 
-- **Global search** is one box with a small, documented syntax: `src:` `dst:` `ip:` `port:` `app:` `sni:` `domain:` `sid:` `sev:` `country:` `host:` and free text. A bare address, a bare sid or a bare domain is recognised. The result opens in Events with the query kept in the URL, so a search can be shared. Data: `eve.json` and its rotated files, the alert index `[have]`, the device history `[have]`. It is a filter over files, not a database (D375), and the screen says how far back the data goes.
+- **Global search** is one box with a small, documented syntax: `src:` `dst:` `ip:` `port:` `app:` `sni:` `domain:` `sid:` `sev:` `country:` `host:` and free text. A bare address, a bare sid or a bare domain is recognised. The result opens in Events with the query kept in the URL, so a search can be shared. Data: `eve.json` and its rotated files, the alert index `[have]`, the device history `[have]`. It reads the flow and alert store (D392) and the newest `eve.json` files, and the screen says how far back the data goes.
 - **One time range** for Detect and Insights (15 minutes, 1 hour, 24 hours, 7 days, a custom range). Today every screen has its own `since`; the range is kept per account and put in the URL.
 - **`?`** opens the help menu: the tour, the shortcut list, the page tooltips on or off, the documentation.
 
@@ -3722,7 +3727,7 @@ The sidebar keeps what it has: a fold to icons, a floating bar under 60 rem, `ar
 
 The items depend on what the chip is (an address, a domain, a rule number, an application, a country) and on the role: a viewer sees searches and look ups only, an operator sees the exception and the block. Every item is a link or a call that exists (`#events?q=...`, `#traffic?host=...`, `#network?asset=...`, `exceptions add`, `ips block`).
 
-**ntopng and EveBox inside the dashboard (point 1).** The panel does not embed the two tools (an `<iframe>` or a proxy would meet their own sign-in, their own plain HTTP ports and the frame and CSP rules of the panel, and would still need both installed). The panel instead builds the views that people use them for, from the data it already reads (D373). The honest scope:
+**ntopng and EveBox inside the dashboard (point 1).** The panel does not embed the two tools (an `<iframe>` or a proxy would meet their own sign-in, their own plain HTTP ports and the frame and CSP rules of the panel, and would still need both installed). The panel instead builds the views that people use them for, from the data it already reads (D373). The honest scope (the column "not possible" is the first draft; section 15 plans those parts):
 
 | What people use | Where it lives after the task | Possible from `eve.json` | Not possible, and said so |
 | --- | --- | --- | --- |
@@ -3734,7 +3739,7 @@ The items depend on what the chip is (an address, a domain, a rule number, an ap
 | ntopng historical flows for months | History (daily roll ups by application, device and remote address) | counts and totals per day, not single flows | any single flow older than the retention of `eve.json` |
 | ntopng pcap download of a flow | not built | no | the panel does not store packets; Suricata `pcap-log` is outside this task |
 
-A **parity checklist** per tool (a table of the items above with a test for each) ships with tasks 100 to 102. When every row has its test, a **new** install sets `NTOPNG_ENABLE=no` and `EVEBOX_ENABLE=no` by default and says so in the final report; an **existing** install is never changed and nothing is removed (D374). The two components stay installable for those who want the originals; their links stay hidden when they are off (as today).
+A **parity checklist** per tool (a table of the rows below with a test for each) ships with the tasks that build the views. ntopng and EveBox **stay optional components** (D391): the built in views work with or without them, so a host that does not install them loses nothing; when every row has its test, **new** installs default to `NTOPNG_ENABLE=no` and `EVEBOX_ENABLE=no` and say so in the final report, and an **existing** install is never changed. Nothing is removed.
 
 **First sign in: a short guided tour (point "intuitive").**
 
@@ -3967,7 +3972,7 @@ Alerts      Inbox  [ Notifications ]
  Message  [x] short   [ ] with details      Preview:  "[high] ET MALWARE Possible C2 beacon 10.0.0.23 -> ..."
 ```
 
-Data: the six channels and the limits are keys that exist `[have]` (`ALERT_CHANNELS`, `ALERT_TG_CHAT_ID`, `ALERT_MAIL_*`, `ALERT_WEBHOOK_FORMAT`, `ALERT_SYSLOG_*`, `DETECT_NOTIFY_MAX_PER_HOUR`, `DETECT_NOTIFY_DEDUP_MIN`); the **matrix** `[new]` generalises `DETECT_NOTIFY_SEVERITY` and `DETECT_NOTIFY_CHANNELS` (a key `ALERT_ROUTES`; the old keys stay and give the first values of the matrix, so no upgrade breaks, D379); **quiet hours** `[new]`; the **short or detailed message** with a preview `[new]` (fixed variables only, escaped); the **delivery log** `[new]` (a bounded file written by the sender, one line per attempt with the result: sent, failed with the reason, deduped, rate limited); **Test** sends one clearly marked message through one channel and writes the result to the log `[reader]`. Secrets (the bot token, the webhook URL) are write only: the screen shows that one is set and never the value (as Settings does today).
+Data: the six channels and the limits are keys that exist `[have]` (`ALERT_CHANNELS`, `ALERT_TG_CHAT_ID`, `ALERT_MAIL_*`, `ALERT_WEBHOOK_FORMAT`, `ALERT_SYSLOG_*`, `DETECT_NOTIFY_MAX_PER_HOUR`, `DETECT_NOTIFY_DEDUP_MIN`); the **matrix** `[new]` generalises `DETECT_NOTIFY_SEVERITY` and `DETECT_NOTIFY_CHANNELS` (a key `ALERT_ROUTES` that replaces `ALERT_CHANNELS`, `DETECT_NOTIFY_SEVERITY` and `DETECT_NOTIFY_CHANNELS`; `dpistack migrate` converts them, D390); **quiet hours** `[new]`; the **short or detailed message** with a preview `[new]` (fixed variables only, escaped); the **delivery log** `[new]` (a bounded file written by the sender, one line per attempt with the result: sent, failed with the reason, deduped, rate limited); **Test** sends one clearly marked message through one channel and writes the result to the log `[reader]`. Secrets (the bot token, the webhook URL) are write only: the screen shows that one is set and never the value (as Settings does today).
 
 #### 6. Rules: templates, and an editor that helps
 
@@ -4000,8 +4005,8 @@ Rules      Sets   Search   [ Editor: local.rules ]                              
 
 **The editor** (the vendored CodeMirror 6 of 9.1):
 
-- syntax colours for a Suricata rule: action, protocol, addresses and ports, options, the message and the values `[new]` (a small language definition);
-- problems under the line, live, from the same check as the Check button (`rules-local check`: syntax, a missing sid, a sid used twice, what `suricata -T` says) `[have]`;
+- syntax colours for a Suricata rule: action, protocol, addresses and ports, options, the message and the values `[have]` (the editor already has a Suricata rule language, `panel/web/vendor` built by `scripts/codemirror`);
+- problems under the line, **as you type** (0.6 s after you stop), from the same check as the Check button (`rules-local check`: syntax, a missing sid, a sid used twice, what `suricata -T` says): the check and the diagnostics of the editor exist `[have]`, running them while typing is `[new]`;
 - completion of keywords and options, and a hover text with a link to the Suricata documentation, from the keyword list of the installed Suricata (`suricata --list-keywords`) `[reader]`, so it matches the version that runs;
 - the next free `sid` and `rev` handled for you, `Ctrl` `/` to comment a line, a line count of rules and of how many alerts each local rule produced in 7 days (`alerts-index`) `[have]`;
 - **Explain**: one sentence that restates the rule in words, from a small parser of the header and the common options `[new]`; it says "cannot explain" for what it does not know and never guesses;
@@ -4020,6 +4025,7 @@ Rules      Sets   Search   [ Editor: local.rules ]                              
 | TLS and HTTP | Old TLS version | `alert tls any any -> any any (msg:"LOCAL TLS 1.0"; tls.version:1.0; classtype:policy-violation; sid:${sid}; rev:1;)` | none |
 | TLS and HTTP | Password in clear (HTTP basic) | `alert http $HOME_NET any -> any any (msg:"LOCAL HTTP basic auth in clear"; http.header; content:"Authorization|3a| Basic"; nocase; classtype:policy-violation; sid:${sid}; rev:1;)` | none |
 | Applications | Application (nDPI) | `alert ip $HOME_NET any -> any any (msg:"LOCAL application ${app}"; requires: keyword ndpi-protocol; ndpi-protocol:${app}; classtype:policy-violation; sid:${sid}; rev:1;)` | the nDPI plugin |
+| Applications | nDPI risk | `alert ip $HOME_NET any -> any any (msg:"LOCAL nDPI risk ${risk}"; requires: keyword ndpi-risk; ndpi-risk:${risk}; classtype:policy-violation; sid:${sid}; rev:1;)` | the nDPI plugin |
 | Applications | To a country (GeoIP) | `alert ip $HOME_NET any -> any any (msg:"LOCAL traffic to ${country}"; geoip:dst,${cc}; classtype:policy-violation; sid:${sid}; rev:1;)` | Suricata with GeoIP2 (`suricata_geoip` is `active`) |
 | Applications | Address list | `alert ip $HOME_NET any -> any any (msg:"LOCAL destination in list ${list}"; ip.dst; dataset:isset,${list},type ip,load ${list}.lst; classtype:bad-unknown; sid:${sid}; rev:1;)` | Suricata 7 |
 | Scans and floods | SYN burst from one source | `alert tcp any any -> $HOME_NET any (msg:"LOCAL many SYN from one source"; flags:S,12; threshold:type both, track by_src, count 30, seconds 10; classtype:attempted-recon; sid:${sid}; rev:1;)` | none |
@@ -4029,7 +4035,7 @@ Rules      Sets   Search   [ Editor: local.rules ]                              
 | Block and allow | Drop an address (IPS) | `drop ip $HOME_NET any -> ${ip} any (msg:"LOCAL drop to ${ip}"; classtype:policy-violation; sid:${sid}; rev:1;)` | IPS mode |
 | Block and allow | Pass an address | `pass ip ${ip} any <> any any (msg:"LOCAL pass ${ip}"; sid:${sid}; rev:1;)` | none |
 
-**Every template is tested**: a test inserts each one with sample values and runs `rules-local check` and `suricata -T` on a stub or the real binary, so a template that does not load fails the build (D380). The ones marked "needs" are tested for the right dimming as well. The set grows by adding a file.
+**Every template is tested**: a test inserts each one with sample values and runs `rules-local check` and `suricata -T` on a stub or the real binary, so a template that does not load fails the build (D380). The ones marked "needs" are tested for the right dimming as well. The set grows by adding a file. **Checked on 2026-12-13 on Suricata 7.0.3 (the Ubuntu package):** 14 of the 16 load. The two that do not are expected: the nDPI one (that build has no plugin) and the GeoIP one, because Suricata refuses a `geoip` rule while no `geoip-database` is set ("GeoIP rule matching is disabled"), which is why task 87 writes that line only when the file exists and why the template is dimmed without it. A capture replayed through the engine fired the domain, server name, SYN burst and clear password rules. Not checked here: the nDPI plugin (a template on `ndpi-risk` is added below) and Suricata 8.
 
 #### 7. Exceptions: state, impact, review
 
@@ -4039,7 +4045,7 @@ Today Exceptions lists the entries of `threshold.config` with who, when, until w
 Exceptions                                          [ Add exception v ]   search [          ]  State v
  Review queue: 2 expire within 7 days   [ Review ]                                       (?)
  +---------------------+------------------+-------------+---------+------------+--------------------+
- | Rule                | Applies to       | By, when    | State   | Expires    | Seen before it     |
+ | Rule                | Applies to       | By, when    | State   | Expires    | Hits, 7 days       |
  +---------------------+------------------+-------------+---------+------------+--------------------+
  | 2001219 ET SCAN ... | source 10.0.0.5  | admin 11-08 | active  | in 25 days | 214 times, 7 days  |
  | 2027865 ET MALWARE..| both 10.0.0.23   | ana   12-01 | expiring| in 3 days  | 9 times            |
@@ -4056,9 +4062,9 @@ Exceptions                                          [ Add exception v ]   search
  +--------------------------------------------------------------------------------------------------+
 ```
 
-Data: the entries, who, when, until when and why `[have]` (`exceptions list`); the **state** (active, expiring in 7 days, expired) `[reader]`; the **review queue** `[reader]`; **renew** is `exceptions add` with a new date `[have]`; the **impact preview** is computed from the newest `eve.json` events with the same matching rule `[reader]`, before anything is written; "Seen before it" is the count from the alert index at the time of the exception `[reader]`.
+Data: the entries, who, when, until when and why `[have]` (`exceptions list`); the **state** (active, expiring in 7 days, expired) `[reader]`; the **review queue** `[reader]`; **renew** is `exceptions add` with a new date `[have]`; the **impact preview** is computed from the newest `eve.json` events with the same matching rule `[reader]`, before anything is written; "Hits" is counted by the panel for each active exception from the suppressed log of section 15 `[new]`.
 
-Limits, written on the screen: Suricata does not log an alert that a suppress hides, so the panel **cannot count what an exception hides after it is created**. The column says "Seen before it" and the tooltip explains why. To check an old exception, the page offers "Disable it for a day" (a short expiry, not a removal), after which the alerts appear again and the review is real. Import and export are the lines of `threshold.config` with their comments (`exceptions list --json`, `exceptions add` per line, D381).
+The old limit (Suricata logs nothing for a suppress, so a hit cannot be counted) no longer applies: exceptions work in the panel layer and every hit is logged (D396, section 15). Import and export are the lines of `threshold.config` with their comments (`exceptions list --json`, `exceptions add` per line).
 
 #### 8. Mode: IDS or IPS, one page that follows the choice
 
@@ -4099,7 +4105,7 @@ Mode                                                    Current:  [ IDS ]  [ IPS
    Block list, Allow list    Rule test                                  [ Switch to IDS ]  (countdown, way back)
 ```
 
-Data: the readiness checks, counters, drop rule counts, latest blocked, block and allow lists and the rule test `[have]` (`ips status`, `ips test`, 18.42); capture and detection cards `[reader]` (the stats events, `rules-stats`); **what IPS would have done** `[reader]` and **assumption 1 of this entry**: in IDS mode a `drop` rule must log an alert whose `alert.action` says it was allowed; the panel counts those. If the first check on a real Suricata shows another field or another value, the section changes to match or is removed, and nothing is drawn that is not measured. The old address `#ips` keeps working and opens Mode (a redirect).
+Data: the readiness checks, counters, drop rule counts, latest blocked, block and allow lists and the rule test `[have]` (`ips status`, `ips test`, 18.42); capture and detection cards `[reader]` (the stats events, `rules-stats`); **what IPS would have done** `[reader]`: checked on 2026-12-13 by replaying a capture, a `drop` rule in IDS mode logs `action: allowed`, exactly like an `alert` rule, and 7.0.3 has no `verdict` field, so the panel reads the action of the rule from the loaded rule set by its sid (`rules-find`) and counts the alerts of drop rules. The old address `#ips` keeps working and opens Mode (a redirect).
 
 #### 9. Tests: a catalogue, a history, a schedule
 
@@ -4215,11 +4221,11 @@ What is new:
 
 #### 12. AI: an MCP server and an API endpoint
 
-A new menu item, **AI**, hidden until `AI_ENABLE=yes` (it is `no` by default). It makes the panel's data and a small set of safe actions available to AI clients (Claude Desktop, an IDE, an agent) in two forms that use one code path: an **MCP server** at `/mcp`, and a plain REST API at `/api/ai/v1` with an OpenAPI document. The Model Context Protocol is an open protocol: a client connects, lists the **tools** of a server and calls them; a server can also offer **resources** and **prompts**.
+A new menu item, **AI**, on by default (`AI_ENABLE=yes`; one switch in Settings turns it off and then `/mcp` and `/api/ai/v1` answer 404). With no token and no provider added it does nothing and nothing leaves the host. It makes the panel's data and a small set of safe actions available to AI clients (Claude Desktop, an IDE, an agent) in two forms that use one code path: an **MCP server** at `/mcp`, and a plain REST API at `/api/ai/v1` with an OpenAPI document. The Model Context Protocol is an open protocol: a client connects, lists the **tools** of a server and calls them; a server can also offer **resources** and **prompts**.
 
 ```
 AI      [ Connect ]  Tools  Activity  Approvals 2  Assistant (off)                          (?)
- AI access is OFF.   [ Turn on ]   (sets AI_ENABLE=yes; the endpoint is then served over the panel's HTTPS)
+ AI access is ON (the default).  No token and no provider yet: nothing can connect and nothing leaves this host.   [ Turn off ]
 
  Connect an AI client
    MCP endpoint   https://sensor.local:8443/mcp            [ Copy ]     transport: HTTP, JSON
@@ -4257,35 +4263,13 @@ AI      Connect  [ Tools ]  Activity  Approvals 2
 
 **The design (all of it is a decision, D385 to D388):**
 
-- **MCP server.** An endpoint `POST /mcp` that speaks JSON-RPC 2.0 over the Streamable HTTP transport, answering every request with a plain JSON body (no server initiated streaming, no session state), with `initialize`, `tools/list`, `tools/call`, `resources/list`, `resources/read`, `prompts/list` and `prompts/get`. The protocol revision is negotiated at `initialize`; the revision to implement is **checked against the current specification at the start of task 103** (assumption 6). Resources: `dpistack://status`, `dpistack://rules/local`, `dpistack://exceptions`. Prompts: "triage this alert", "summarise the day", "review exceptions".
+- **MCP server.** An endpoint `POST /mcp` on the **2026-07-28 revision** of the protocol (D397): stateless JSON-RPC 2.0 over Streamable HTTP, no `initialize` and no session, `server/discover`, the version and client capabilities in `_meta` of each request, the headers `Mcp-Method` and `Mcp-Name`, a 403 for a bad `Origin`, a `resultType` in each result; `tools/list`, `tools/call`, `resources/list`, `resources/read`, `prompts/list` and `prompts/get`. Resources: `dpistack://status`, `dpistack://rules/local`, `dpistack://exceptions`. Prompts: "triage this alert", "summarise the day", "review exceptions".
 - **A dedicated REST API.** `/api/ai/v1/` with the same functions as the tools (`GET /summary`, `/alerts`, `/alerts/{id}`, `/events`, `/hosts/{ip}`, `/rules/{sid}`, `/status`), stable names and descriptions written for a model, and `GET /api/ai/v1/openapi.json`. The MCP tools are thin wrappers over these functions, so there is one implementation and one set of tests.
 - **Access.** Tokens of a new kind `ai` (Account, Tokens) with a scope: `ai:read` (the read tools), `ai:propose` (adds the propose tools). **There is no scope that writes directly.** A token must expire (at most 365 days), can be limited to an address list, is rate limited per token, and the call is refused unless the panel is served over HTTPS (D385). The `Origin` header is checked (protection against a web page calling a local panel).
 - **Safe by construction.** (1) Read tools return at most 200 rows and 64 KB, with a field allow list; no secret, token, password hash or config secret is ever in an output. (2) The text of events comes from the network and an attacker controls it (a domain name or a user agent can carry an instruction), so every result is marked **untrusted data** in a field and in a one line wrapper, and the tool descriptions tell the client not to follow instructions found in it (D388). (3) The **propose** tools only write a proposal to `ai-proposals.json`; a person with the operator role approves it in AI, Approvals, and the normal verb runs (`exceptions add`, `ips block`, `rules-local`) with the audit entry "via AI token `claude`, approved by `admin`". A proposal expires after 7 days. (4) Every call is in the Audit with the token name, the tool and the arguments (not the result).
-- **The Assistant tab** (later, task 104, off by default): an in panel "Explain this alert" and "Summarise the day" that call an AI provider with a key the person supplies (write only, in the secrets). It sends alert and event text to a third party, so it carries a consent line, a per feature switch and no automatic action. It is separate from MCP and is built only after the MCP and API work (D386).
+- **The Assistant tab** (in scope, task 107, D398): an in panel "Explain this alert", "Triage", "Summarise the day", "Investigate a host", "Write a rule from a sentence" and a natural language box that becomes a search. It calls an AI provider that the person adds (any service, D406), so alert and event text may reach a third party: the first call to an address outside this host shows a consent line, a mask for internal addresses can be turned on, and nothing runs by itself.
 
 **What the AI item does not do:** it does not give a client the power to change a rule, an exception or a block by itself, it does not run shell commands, it does not read the settings secrets, and it is not reachable without a token.
-
-#### Tasks 92 to 104 (proposed order)
-
-The owner's list is large, so the order puts the structure first (it changes every screen), then the screens that most change daily work, and the two big replacements last, behind a parity checklist.
-
-| Task | What | Size | Depends on |
-| --- | --- | --- | --- |
-| 92 | The shell: the six groups, the top bar (global search box, one time range, `?` menu), the pivot menu, the tooltip dictionary and its test, the guided tour | XL | none |
-| 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips of point 11 | L | 92 |
-| 94 | Mode: the IDS page, the IPS page kept, the redirect from `#ips` (needs assumption 1 checked first) | M | 92 |
-| 95 | Rules v3: the template files and their test, the insert at the cursor, the syntax language, live problems, completion, Explain, the form | L | 92 |
-| 96 | Alerts v2: the inbox detail pane, the notification matrix, quiet hours, the delivery log, the Test button | L | 92 |
-| 97 | Exceptions v2: states, the review queue, the impact preview, renew | M | 92 |
-| 98 | Tests v2: the new live checks, the history, the schedule, custom checks | M | 96 (delivery checks) |
-| 99 | Metrics v2: the five groups, the new host collectors, the Host group without a fold | M | 92 |
-| 100 | Network v2: assets, tags, segments, the map, the interface cards | L | 92 |
-| 101 | Events as the EveBox replacement: the query syntax, the global search, the raw event, the parity checklist and its tests | XL | 92, 96 |
-| 102 | Traffic v2 as the ntopng replacement: flows, hosts, domains, countries, TLS, the parity checklist and its tests | XL | 92, 100 |
-| 103 | AI: `/mcp`, `/api/ai/v1`, `ai` tokens, the tools, approvals, the Audit entries, the documentation of both | L | 96, 97 |
-| 104 | The Assistant (optional) and the change of the installer defaults for ntopng and EveBox after tasks 101 and 102 pass their checklists | M | 101, 102, 103 |
-
-**Definition of done for each** (14): the wireframe of this entry is the acceptance picture; the screen is drawn from the same tokens; every new term has its tooltip in both languages; the browser check (`ui-check`) draws the screen with fixtures; every route has its entry in the permission table; docs in English and Russian; the gate and CI green on `dev` before the merge.
 
 #### Decisions of this entry ("choose yourself")
 
@@ -4295,29 +4279,337 @@ The owner's list is large, so the order puts the structure first (it changes eve
 | D371 | **The menu is regrouped, and only the named screens change.** Six groups in the order of the work (Detect, Insights, Protect, Verify, Platform) plus Overview, AI and Admin. History, Components, Logs, Backups, Configs, Audit and Security keep their content; Security loses the personal parts and gains Users |
 | D372 | **One pivot menu joins the screens.** Every address, domain, application, rule number and country is a chip with the same small menu, whose items depend on the kind and the role. It is the one idea that makes a set of screens feel like a SIEM, and it needs no new data |
 | D373 | **ntopng and EveBox are rebuilt in the panel, not embedded.** An iframe or a proxy meets their sign in, their plain HTTP ports and the CSP of the panel, and would still need both installed. The panel builds the views people use them for from the data it reads; the table above says what cannot be done |
-| D374 | **A parity checklist decides, not a date.** Only when every row has a test do new installs default to `NTOPNG_ENABLE=no` and `EVEBOX_ENABLE=no`. Existing installs are never changed and nothing is removed; the originals stay installable |
-| D375 | **Search is a filter over files, and says how far it reaches.** No database in this task: the global search reads `eve.json` and its rotated files and the indexes that exist. If it proves too slow over days, an index (SQLite) is decided in task 101 with a measurement, not now |
 | D376 | **Tooltips come from one dictionary and a test.** `help/en.json` and `help/ru.json` by id, 280 characters at most; a test fails for a missing or an unused id. A tooltip is never the only place for a warning |
 | D377 | **The tour is nine steps, once per person, and replayable.** It is a preference of the account, never starts for a token, skips menus the role cannot see and ends with `Esc` |
 | D378 | **The Host group of Metrics cannot be folded;** the other groups can, and the state is kept per account |
-| D379 | **The notification matrix generalises the existing keys.** `ALERT_ROUTES` is new; `DETECT_NOTIFY_SEVERITY` and `DETECT_NOTIFY_CHANNELS` keep working and give the matrix its first values, so an upgrade changes nothing. Secrets stay write only |
 | D380 | **Rule templates are data files, inserted at the cursor, and every one is tested.** The test loads each template with sample values through `rules-local check` and `suricata -T`; a template that needs a plugin or a build option is dimmed with the reason |
-| D381 | **An exception cannot be counted after it is made,** because Suricata does not log what a suppress hides. The page shows the impact before it is created and "seen before it" after, and offers a one day disable as the way to review |
 | D382 | **Mode replaces the IPS item and keeps its address.** `#ips` redirects to Mode; the switch keeps its confirmation, countdown and way back, and appears on Components and on Mode |
 | D383 | **Tests may be added by an operator, with limits,** and a check that reaches an outside address is off until the person turns it on and sees the address |
 | D384 | **Account is for the person, Security for access, Settings for the installation.** Sessions, tokens and sign in history move to Account; Users and the HTTPS notice move to Security; build info and the update panel move to Settings, About and updates |
-| D385 | **AI access is off by default, read first, and cannot write.** MCP at `/mcp` (Streamable HTTP, JSON responses, no session) and REST at `/api/ai/v1` share one implementation; tokens of kind `ai` with `ai:read` and `ai:propose`; HTTPS only; no scope writes directly |
-| D386 | **The in panel Assistant is a later, separate, optional step.** It needs the person's own provider key and sends data to a third party, so it is not part of the MCP and API task |
+| D385 | **AI access is on by default and does nothing until it is set up.** MCP at `/mcp` (Streamable HTTP, JSON responses, no session) and REST at `/api/ai/v1` share one implementation; tokens of kind `ai` with `ai:read` and `ai:propose`; HTTPS only; a person approves a change unless an admin has switched on auto approve for a named tool. Settles D405 |
 | D387 | **Changes by an AI go through a person.** A propose tool writes a proposal; an operator approves it; the existing verb runs and the Audit names the token and the approver |
 | D388 | **Anything from the network is untrusted text to a model.** Tool results are marked untrusted, bounded in rows and bytes, filtered by a field allow list, and never contain a secret |
 
-#### Assumptions of this entry (to check before the task that depends on them)
+#### 13. Revision of 2026-12-13: the owner's decisions
 
-1. **IDS mode and drop rules.** In IDS mode a `drop` rule should log an alert with an action that says it was allowed, so Mode can show "what IPS would have done". Check on a real Suricata with a drop rule and a replayed capture (task 94). If the field differs, the section follows what is measured.
-2. **MAC addresses.** `ethernet: yes` in the `eve-log` types adds the MAC to events, and Network uses it for a vendor name (task 100). Check the Suricata version that the stack installs.
-3. **MITRE fields in rule metadata.** Emerging Threats rules carry metadata such as `mitre_technique_id`; check on the rule set that is installed before the Alerts detail pane shows a technique (task 96). Nothing is shown for a rule that has none.
-4. **Keyword list.** `suricata --list-keywords` gives the names and documentation links used by completion and hover; check the output format on the installed version (task 95).
-5. **The editor bundle.** Snippets and completion need the CodeMirror `autocomplete` and `language` parts in the vendored file; check the size and rebuild `scripts/codemirror` (task 95).
-6. **The MCP specification revision.** The protocol is versioned and changes; read the current specification at the start of task 103 and implement the newest revision that common clients support, with the negotiation at `initialize`.
-7. **Alert payloads.** `payload-printable` in alert records grows `eve.json` and can hold private data; measure the growth before the key is offered (task 96).
-8. **Search speed.** The global search over rotated files must be measured on a busy `eve.json` (task 101) before D375 is final.
+The owner reviewed the design and decided eight things. They change the scope of this entry; where an earlier decision of this entry says otherwise, it is marked **superseded** above and the new one is here.
+
+| # | Owner decision | What it changes |
+| --- | --- | --- |
+| 1 | Full AI integration, **on by default**, any provider | The in panel Assistant is in scope; MCP is rebuilt on the current revision (D397); the AI item is enabled by default and inert until a token or provider is added, with a switch to turn it off (D405, D406) |
+| 2 | ntopng and EveBox are fully migrated, **and stay optional** | The panel does everything they did, with or without them installed. The parts the first draft called impossible are built (D392). The two components are not removed (D391) |
+| 3 | Compatibility with earlier versions is not required | New keys may replace old ones; every break comes with a step in `dpistack migrate`. The README already says that everything is subject to change (D390) |
+| 4 | List the assumptions | Section 14 below: what was verified, what must be verified, what the owner decides |
+| 5 | The IDS must see everything | A "Visibility" part of Mode, log and rule defaults that remove blind spots, and an honest list of what is skipped on purpose (a bypass, a BPF filter) or cannot be seen (encrypted content). Bypass and offloads keep their defaults (D393) |
+| 6 | MITRE ATT&CK, "it seems necessary" | Explained below; built into alerts, a matrix view and rule coverage (D395) |
+| 7 | A log of the alerts that an exception suppresses | Exceptions work in the panel by default, so nothing is lost and every hit is counted (D396) |
+| 8 | Small screens are not a priority | Wireframes are for a desktop screen; only basic care for small ones, a task of its own later (D389) |
+
+**What MITRE ATT&CK is.** MITRE is a non profit that keeps ATT&CK, a free public catalogue of how attackers behave. It has **tactics**, the goal of a step ("Initial Access", "Command and Control", "Exfiltration"), and **techniques**, the way it is done, each with an id ("T1071: Application Layer Protocol", used by malware to talk to its server over ordinary web or DNS traffic). A security team uses the ids as a shared language: "this alert is T1071 under Command and Control" tells an analyst what stage of an attack it is and what to look for next. Emerging Threats rules carry these ids in their `metadata` (`mitre_tactic_id`, `mitre_tactic_name`, `mitre_technique_id`, `mitre_technique_name`) and Suricata puts the metadata in the alert; about half of the rules were tagged when Proofpoint reported on it, so a rule without a tag shows none.
+
+```
+Alerts      Inbox  Matrix  Notifications                              Last 7 days v      (?)
+ ATT&CK matrix: alerts per technique (a darker cell is more alerts)                    [ Rule coverage ]
+ +--------------+--------------+--------------+---------------+--------------+--------------+
+ | Reconnaissance| Initial access| Execution   | Persistence   | C2           | Exfiltration |
+ | T1595  scan 9 | T1190  web  4 | T1059  .. 0 | T1053   ..  0 | T1071  C2 14 | T1041   ..  2|
+ | T1046  svc  3 | T1133  ..   0 | T1204  .. 1 |               | T1573  enc 6 | T1567   ..  1|
+ +--------------+--------------+--------------+---------------+--------------+--------------+
+  A click on a cell: the alerts of that technique.  Rule coverage: how many enabled rules map to each
+  technique (a technique with no enabled rule is a blind spot of the rule set, not proof of safety).
+  Alerts whose rule carries no ATT&CK tag: 31 (shown as "untagged", never guessed).
+```
+
+Data: the tags `[reader]` (the `metadata` of the alert, and the rule text for coverage); the names and the tactic of each technique from a **bundled snapshot of the ATT&CK enterprise data** `[new]` (MITRE's own JSON, redistributed with the attribution its terms ask for, refreshed by `dpistack update`); where a rule has no tag, an **estimate** from the `classtype` may be offered as a hint **marked "estimated"** and kept out of the matrix counts (D395).
+
+#### 14. Assumptions: checked, decided, left for the build
+
+The checks of 2026-12-13 ran on **Suricata 7.0.3** (the Ubuntu 24.04 package: GeoIP2 yes, no nDPI plugin), Go 1.27.5 and the repository's own editor build, with a capture made for the purpose (DNS, HTTP, TLS client hello, a SYN burst). The installer targets a newer Suricata, so each check that touches Suricata becomes a test of the task that depends on it, run on the Suricata that is installed (skipped when none is) and in CI; a check that fails there stops the build (D410).
+
+**Checked, with the result**
+
+| No | Assumption | Result |
+| --- | --- | --- |
+| V1 | The MCP revision to implement | The latest stable revision is **2026-07-28**: stateless, no `initialize`, no `Mcp-Session-Id`, `server/discover`, error `-32022` for a version mismatch, `_meta` per request, the headers `Mcp-Method` and `Mcp-Name`, 403 for a bad `Origin`, `resultType` in each result; SSE resumption removed, HTTP+SSE and dynamic client registration deprecated. The first draft (initialize, negotiation) was wrong for it (D397). Source: the specification changelog and a third party summary dated 2026-11-26, to be read again when task 106 starts |
+| V2 | A `drop` rule in IDS mode | **Replayed:** all five test alerts, the drop rule included, logged `action: allowed`; no `verdict` field in 7.0.3. The record does not say it was a drop rule, so the panel reads the action of the rule by sid |
+| V3 | Rule metadata and ATT&CK in an alert | **Replayed:** a bare `- alert` (as `EVE_TYPES` renders it) carries the rule `metadata`, with `mitre_tactic_id`, `mitre_tactic_name`, `mitre_technique_id` and `mitre_technique_name` as lists. Emerging Threats tags only part of its rules, so a missing tag is normal |
+| T2 | MAC addresses | Not logged by default. With `ethernet: yes` in `eve-log` an alert carries `ether.src_mac` and `ether.dest_mac` (replayed) |
+| T3 | The keyword list | `suricata --list-keywords=csv` prints `name;description;app layer;features;documentation`, the last column a link to the documentation of that version: 278 keywords on 7.0.3. Enough for completion and hover |
+| T4 | The editor bundle | The build in `scripts/codemirror` rebuilds the vendored file byte for byte (436,645 bytes). Adding `@codemirror/autocomplete` (completion and snippets) makes it 467,751 bytes: +31 KB, +7.1 %, about +11 KB gzipped. Accepted. The editor already has a Suricata rule language and a diagnostics API, so the first draft's "new syntax colours" was wrong (section 6 is corrected) |
+| T5 | The rule templates | 14 of 16 load on 7.0.3; the other two need the nDPI plugin and a GeoIP database, as expected (section 6). A GeoIP rule without `geoip-database` is refused by the engine, which confirms D368 |
+| T6 | The flow store | Measured with a pure Go SQLite (`ncruces/go-sqlite3`, no CGO), 1 CPU core: 1,000,000 flow rows inserted at **74,876 rows/s**, **147 bytes per row** with three indexes, top 10 sources over the range in 583 ms, a filtered count in 68 ms. Insert speed is far above a sensor's need; **disk is what binds**, so the page shows rows per day, size per day and the days left at the current rate (D409) |
+| T7 | The packet ring | `pcap-log` needs a file `limit` of **at least 4 MiB** and, in `multi` mode, a `%n` in the file name. `conditional: alerts` kept 16 of 58 packets and **5 of 8 packets of the HTTP flow: the ring keeps the flow from the alerting packet on, not the handshake before it**; whole flows need the `all` mode. `tcpdump -r ... 'tcp port N'` cuts one flow out (replayed). See D407 |
+| T8 | nDPI risks | Partly. The plugin has an `ndpi-risk` keyword and exports nDPI metadata into alert and netflow events (the plugin documentation and its pull request). The exact field names need the plugin running, which was not possible here; a template on `ndpi-risk` is in section 6 as the fallback |
+| T9 | Keep logging and stop the drop for one address | **No such thing in Suricata.** A `suppress` hides the alert but **the drop still happens** in IPS (OISF feature 1247 and bug 455, still open); `rate_filter` changes an action by counters (by rule, source or destination), not by an address. Section 15 and D396 are corrected: an exception that must let a host through in IPS is an **Allow** (a `pass` rule, the existing allow list), and it cannot keep an alert log |
+| T10 | Go libraries | `gosnmp` v1.47.0 and `ncruces/go-sqlite3` v0.39.0 build and run with `CGO_ENABLED=0`. `modernc.org/sqlite` could not be fetched from here (its host is blocked), so it is not measured; the flow store task runs the same benchmark on both and takes a pure Go driver that gives at least 20,000 rows/s and a 1,000,000 row aggregate under 2 s on one core |
+| T11 | Tunnels and decoders | `decoder.teredo`, `vxlan` and `geneve` are in the shipped configuration of 7.0.3. GRE and ERSPAN have no key there: whether they are decoded is replayed in task 94 |
+| T14 | ATT&CK redistribution | The MITRE terms grant a non exclusive, royalty free licence for research, development and commercial use if MITRE's copyright designation and the licence are reproduced in every copy. The bundle carries both texts and the About page shows them (D408) |
+
+**No longer assumptions**
+
+| No | Why |
+| --- | --- |
+| T12 offloads | The owner keeps the defaults: `NIC_OFFLOADS_OFF` stays `no`. Offloads are explained and offered as a one click option, never changed behind the user's back (D393) |
+| T13 cost of logging everything | Not a fixed claim: the settings that raise the logging show an estimate in plain words from the sensor's own rate, and the owner accepted the defaults |
+| T15 MCP clients | Bearer tokens first (answer to Q3); the shim for the two older revisions stays |
+
+**Decided by the owner on 2026-12-13**
+
+| No | Answer | Where it is written |
+| --- | --- | --- |
+| Q1 | Any AI service: Anthropic, OpenAI, Chinese services, local models | D406 |
+| Q2 | An AI action may run without approval, but not by default | D399 |
+| Q3 | Bearer tokens | D397 |
+| Q4 | The defaults stay (30 days, 10 GB); any value may be set, in days or hours and in MB, GB or TB | D403, D409 |
+| Q5 | Packet capture as proposed; the buffer size is a setting | D407 |
+| Q6 | ntopng and EveBox stay optional; their functions work without them | D391 |
+| Q7 | All logging and rules on in IDS; **bypass and offloads keep their defaults**; the cost shown in readable words | D393 |
+| Q9 | SNMP if needed: built, optional | D401 |
+| Q10 | The first behaviour checks as proposed | D400 |
+| Q12 | Everything in Russian too | D404 |
+| Q8, Q11 | Not answered; the defaults apply: one sensor per panel; `pcap.download` and `ai.manage` for operator and admin, `assets.edit` for analyst and above | D402 |
+
+**Left for the build** (it cannot be checked from here, and each has a place where it is checked)
+
+| Item | Checked in |
+| --- | --- |
+| Suricata 8: keywords, `verdict`, the templates, `metadata` | the live tests of D410, in tasks 94 to 96 |
+| The exact nDPI risk fields in EVE | task 102, with the plugin |
+| GRE and ERSPAN decoding | task 94 |
+| The flow store driver choice | task 100 |
+| The owner's MCP client against the 2026-07-28 endpoint | task 106 |
+| The disk a busy sensor needs | shown on the page from the sensor's own rate (D409) |
+
+
+#### 15. The new and changed screens
+
+**Mode, IDS: Visibility (point 5).** An IDS only reports what it can see. This part of Mode measures what the sensor cannot see and says what to do. It runs on the numbers Suricata and the host already give.
+
+```
+Mode  [ IDS ]  IPS                                                           Visibility score 78 / 100  (?)
+ Where the sensor looks                                      Skipped on purpose (you chose it)
+ +-------------------------------------------------------+   +-------------------------------------------------------+
+ | ok    Promiscuous mode on eth0, eth1                  |   | info  BPF filter "not port 22": SSH is not captured   |
+ | ok    VLAN tags decoded (3 VLANs seen)                |   |       about 9 % of the packets the card received (?)  |
+ | ok    Tunnels decoded: VXLAN, Geneve                  |   | info  Flow bypass is on: 1,204 flows were let go once |
+ | info  Offloads on eth1: gro, lro                      |   |       judged; their later packets are not inspected   |
+ |       Packets can arrive glued. [ Turn off ] (?)      |   |       [ Settings: bypass ] (?)                        |
+ | warn  Kernel drops 0.4 % on eth1 in the last hour     |   +-------------------------------------------------------+
+ |       [ Capture tuning ]                              |   Blind spots found
+ +-------------------------------------------------------+   +-------------------------------------------------------+
+ What is logged                                              | warn  Only 2 hosts talk to each other inside the LAN  |
+   alert, anomaly, flow, netflow, dns, http, tls, ssh,       |       Looks like a port mirror without the LAN side.  |
+   smb, smtp, ftp, files, dhcp, rdp, sip, nfs, krb5, mqtt    |       [ Capture modes ]                               |
+ What is detected     48,211 rules, all sets on              | warn  41 % of flows are seen in one direction only    |
+   4,102 drop rules (would drop in IPS)   3 local rules      |       Asymmetric routing or a one way mirror (?)      |
+                                                             | info  63 % of traffic is encrypted (TLS 1.3, QUIC)    |
+                                                             |       The IDS sees names and sizes, not content (?)   |
+                                                             +-------------------------------------------------------+
+```
+
+| Check | Source | Fix the page offers |
+| --- | --- | --- |
+| Promiscuous mode, VLAN, tunnels | the shipped `suricata.yaml` as rendered `[have]`, the interface flags | none needed, or the key to change |
+| Offloads on a capture interface | `ethtool -k` `[new]` | an info line and a button that runs `ethtool -K`; the default stays as the host has it (`NIC_OFFLOADS_OFF=no`, D393) |
+| Kernel drops, decoder errors, TCP gaps, memcap hits | the `stats` events `[reader]` | the tuning keys with a recommended value (ring size, threads, memcap) |
+| Mirror covers only one side, or no east west traffic | the share of flows seen in one direction `[reader]`; the number of host pairs inside `HOME_NET` `[reader]` | the capture modes of task 88 (gateway, bridge, tunnel) |
+| Encrypted share, DoH and DoT, QUIC | the `tls`, `quic` and `dns` events and the destination ports `[reader]` | an explanation; there is **no TLS decryption** in this program (D394) |
+| What is skipped on purpose: the BPF filter, flow bypass | `BPF_FILTER`, the bypass settings and the counters `flow.bypassed` of the stats events; the share the filter removes is the interface packet counter against the packets Suricata saw `[reader]` | the keys, named in words (D393) |
+| What is logged and what is detected | `EVE_TYPES`, the rule sets `[have]` | one switch, "Log and detect everything" |
+
+**What "sees everything" means here, and what it cannot mean.** Three things in this stack are called a bypass or a skip, and each makes traffic invisible **by design**: the **BPF filter** (`BPF_FILTER`: packets that do not match never reach Suricata), Suricata's **flow bypass** (after a flow is judged, its later packets skip inspection) and the IPS **queue bypass** (traffic passes unchecked when nothing listens on the queue). The owner keeps all of them as they are (D393); the page lists what each skips and by how much, in words, so nobody mistakes a skipped flow for a quiet one. Beyond that the sensor can inspect every packet that reaches it, and the defaults of IDS mode remove the other blind spots: every application layer type in `EVE_TYPES`, every shipped rule set enabled (an IDS cannot break traffic, so the cost is noise and disk), VLANs and tunnels decoded, the memory limits and ring sizes raised against drops. It cannot read inside encrypted traffic (D394), and it cannot see traffic that the network never sends to it; for that the page names the capture modes of task 88 and measures whether the mirror is complete.
+
+**Exceptions with a suppressed log (point 7).**
+
+```
+Exceptions      [ Exceptions ]  Suppressed log                                       (?)
+ Suppressed log   Last 7 days v   Rule v   Exception v   Host v                      [ Export ]
+ +----------+---------------------------+------------+---------------+------------------------+------+
+ | Time     | Rule                      | Source     | Destination   | Exception              | Hits |
+ +----------+---------------------------+------------+---------------+------------------------+------+
+ | 12:04:11 | ET SCAN Potential SSH Scan| 10.0.0.5   | 10.0.0.9:22   | #12 printer scans      |  3   |
+ | 11:58:40 | ET SCAN Potential SSH Scan| 10.0.0.5   | 10.0.0.9:22   | #12 printer scans      |  1   |
+ +----------+---------------------------+------------+---------------+------------------------+------+
+  A row opens the full alert, exactly as Suricata logged it, with a badge "suppressed by #12".
+  Per exception:  hits 24 hours 41   7 days 214   total 1,020   last hit 12:04   would have notified 38 times
+  [ Disable for a day ]  [ Renew ]  [ Remove ]   (an exception on a rule that drops in IPS says: "this still drops, use Allow")
+```
+
+How it works (D396): Suricata still logs the alert. The panel's ingester compares each alert with the active exceptions (the same fields as `threshold.config`: rule, track by source or destination, address) and marks it `suppressed_by`. A marked alert is **kept in the alert store and in `suppressed.jsonl`** (bounded by days), counted for its exception, and kept out of the inbox, the bell, the delivery channels, the counters of Overview and the default answers of the AI tools. Events and the global search show it with the badge and can filter on it. **An exception never touches the engine.** A `suppress` line would hide the alert and still let a `drop` rule drop (checked, T9), so it is not used. When a host must be let through in IPS, the page offers **Allow** instead: a `pass` rule from the existing allow list, which stops the packets being inspected at all, so that host has no alert log; the page says so before it is created.
+
+**Network: monitors and SNMP devices (point 2, the part of ntopng that is not packets).**
+
+```
+Network   Map  Assets  Interfaces  Segments  [ Monitors ]  Devices (SNMP)
+ Monitors: probes the sensor sends on a schedule                                  [ Add a monitor ]
+ +------------------+-----------+------------------------------+---------+----------+---------------+
+ | Name             | Kind      | Target                       | Every   | Last     | 24 hours      |
+ +------------------+-----------+------------------------------+---------+----------+---------------+
+ | Gateway          | ping      | 192.168.1.1                  | 30 s    | ok 1 ms  | ~~~~  100 %   |
+ | Internet DNS     | dns       | example.org via 1.1.1.1      | 60 s    | ok 18 ms | ~~~~  100 %   |
+ | Portal           | https     | https://portal.example.org   | 60 s    | fail 504 | ~~~~   97 %   |
+ +------------------+-----------+------------------------------+---------+----------+---------------+
+ A failure for N probes in a row is an alert (source "monitor") that goes through the routing matrix.
+ Devices (SNMP): switch-1  up 41 days   ports 24   in 310 Mb/s   out 120 Mb/s   errors 0    [ Ports ]
+```
+
+Data: probes are sent by the panel (ping, TCP connect, HTTP and HTTPS, DNS) `[new]` (a file `monitors.json`, a bounded results store); SNMP devices are polled by the panel with `gosnmp` `[new]` (a list of devices, v2c community or v3 user as secrets, interface counters, uptime, errors). Both are optional and off until a person adds one.
+
+**Traffic and Events, the parts that finish the migration (point 2).**
+
+```
+Flow detail   (extra rows over 3)
+ | Packets     [ Download packets (pcap) ]   ring: alerts only, 5 GB, oldest 2026-12-09     |
+ | Risks (nDPI): obsolete TLS version, known protocol on a non standard port                |
+ | Seen before: this host talked to this destination on 9 of the last 30 days               |
+ Flows over 30 days: a date range and a table, from the flow store (Task 100), not only the newest events
+```
+
+```
+Alerts   Inbox  Matrix  Behaviour  Notifications
+ Behaviour checks: what the sensor notices from traffic patterns, with no signature      [ Thresholds ]
+ +--------------------------+------------------------------------+----------+--------------------+
+ | Check                    | Latest finding                     | 24 hours | State              |
+ +--------------------------+------------------------------------+----------+--------------------+
+ | New device               | 10.0.0.77 first seen 12:01         | 1        | on                 |
+ | New country              | 10.0.0.23 -> first flow to BR      | 2        | on                 |
+ | Scan                     | 10.0.0.31 reached 240 hosts in 1 m | 0        | on                 |
+ | DNS tunnelling hint      | 10.0.0.23 long names, 400 in 10 m  | 0        | on                 |
+ | Large upload             | 10.0.0.5 sent 2.1 GB to 203.0.x.x  | 1        | on                 |
+ | Beaconing                | 10.0.0.23 -> 203.0.x.x every 60 s  | 1        | on                 |
+ | Old TLS version          | 3 flows with TLS 1.0               | 3        | on                 |
+ +--------------------------+------------------------------------+----------+--------------------+
+```
+
+A behaviour finding is an alert like any other (the same inbox, states, channels and exceptions) with the source "behaviour". The checks run in the ingester over the flow store; every threshold is a setting with a default and a tooltip.
+
+**What replaces what, with the new parts (the table of 1 completed):**
+
+| What people use | Where it lives | Built by |
+| --- | --- | --- |
+| EveBox: inbox, archive, escalate, comment, tags | Alerts (states, assign, notes, tags) | task 96 |
+| EveBox: search and the event pages | Events and the global search over the flow and alert store | tasks 100, 101 |
+| ntopng: live flows, hosts, applications, domains, countries, ASN, TLS | Traffic | task 102 |
+| ntopng: historical flows | Traffic with a date range, from the flow store | tasks 100, 102 |
+| ntopng: interfaces, topology, devices | Network (assets, interfaces, segments, devices) | task 103 |
+| ntopng: active monitoring | Network, Monitors | task 103 |
+| ntopng: SNMP | Network, Devices | task 103 |
+| ntopng: behaviour and flow risks | Alerts, Behaviour, and the nDPI risks on a flow | task 105 |
+| ntopng: pcap download | the flow detail, from a packet ring | task 104 |
+| EveBox with several sensors | not built (Q8) | none |
+
+#### 16. Tasks 92 to 108 (replaces the table of tasks 92 to 104)
+
+The order puts the structure and the foundations first. The flow store (100) is the base of search, Traffic, behaviour checks and the history beyond `eve.json`, so it comes before the two migrations that need it.
+
+| Task | What | Size | Depends on |
+| --- | --- | --- | --- |
+| 92 | The shell: the six groups, the top bar (global search, one range, `?`), the pivot menu, the tooltip dictionary and its test, the guided tour | XL | none |
+| 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | L | 92 |
+| 94 | Mode and Visibility: the IDS page, the IPS page kept, the redirect from `#ips`, the visibility checks and the list of what is skipped on purpose, the IDS defaults of D393 (all log types, all rule sets, memory and ring sizes; bypass and offloads unchanged), and task 88 (capture modes) brought forward | XL | 92, 88 |
+| 95 | Rules v3: template files and their test, insert at the cursor, syntax language, live problems, completion, Explain, the form | L | 92 |
+| 96 | Alerts v2: the inbox detail pane, ATT&CK tags and matrix, the notification matrix, quiet hours, the delivery log, Test | L | 92 |
+| 97 | Exceptions v2: states, the impact preview, the panel level scope, the suppressed log and its counters, the engine scope | M | 96 |
+| 98 | Tests v2: the new live checks, the history, the schedule, custom checks | M | 96 |
+| 99 | Metrics v2: five groups, the host collectors, the Host group without a fold | M | 92 |
+| 100 | The flow and alert store: the ingester, daily SQLite files, retention, the query layer under search and every table | XL | 92 |
+| 101 | Events as the EveBox replacement: the query syntax, the global search, the raw event, the checklist and its tests | L | 100, 96 |
+| 102 | Traffic v2 as the ntopng replacement: flows, hosts, applications, domains, countries, TLS, risks, date ranges | XL | 100 |
+| 103 | Network v2: assets, tags, segments, the map, interfaces, monitors, SNMP devices | XL | 100 |
+| 104 | Packets on demand: the `pcap-log` ring, the download of one flow, the permission and the Audit | L | 102 |
+| 105 | Behaviour checks over the flow store | L | 100, 96 |
+| 106 | AI, the server side: `/mcp` on the 2026-07-28 revision with the shim, `/api/ai/v1`, `ai` tokens, the tools, proposals, approvals and the optional auto approve, the Audit entries, `AI_ENABLE` on by default | L | 96, 97, 100 |
+| 107 | AI, the Assistant: the provider profiles (D406), the tool loop in the panel, Explain, Triage, Summarise, Investigate, "write a rule", natural language to a search | L | 106 |
+| 108 | The optional switch: when the checklists of 101 to 105 pass, new installs default `NTOPNG_ENABLE` and `EVEBOX_ENABLE` to `no`; docs and tests. Nothing is removed and no install is changed | S | 101 to 105 |
+
+Task 88 stays as written in 18.104 and is brought forward, because "the IDS must see everything" cannot be true without it.
+
+#### 17. Decisions of the revision
+
+D374, D375, D379, D381 and D386 were decisions of the first draft; the ones below replace them and the five are removed. A number is never reused.
+
+| No | Decision |
+| --- | --- |
+| D389 | **Small screens are not a priority.** "Small" means a phone or a narrow window, under about 640 px. Wireframes are drawn for a desktop width. The floating bar and the rules that exist stay, and a screen must not break at a small width (a wide table scrolls inside its box); there is no work on phone layouts, and a task of its own comes later |
+| D390 | **Compatibility with earlier versions is not a constraint.** A new key may replace an old one; every break has a step in `dpistack migrate` that rewrites the config and says what it did, the update runs it, and the README keeps saying that everything may change. `ALERT_ROUTES` replaces `ALERT_CHANNELS`, `DETECT_NOTIFY_SEVERITY` and `DETECT_NOTIFY_CHANNELS`, and `migrate` converts them |
+| D391 | **ntopng and EveBox are fully replaced in function and stay optional.** The panel does what they did, with or without them installed. They are not removed and no install is changed; when the parity checklists pass (task 108), new installs default both to `no`. Settles Q6 |
+| D392 | **What the originals had and the panel did not is built, with ready made parts.** A flow and alert store in daily SQLite files with a pure Go driver (one file per day, so retention is a delete and a range query attaches the days it needs); packets on demand from Suricata's own `pcap-log` ring cut with `tcpdump`; probes and SNMP in the panel with `gosnmp`; behaviour checks over the store. Keys: `FLOW_STORE_DAYS`, `FLOW_STORE_MAX_GB`, `PCAP_MODE`, `PCAP_RING_MB`. The store is the database, and the search uses it |
+| D393 | **IDS mode is set up to see everything, except what the user chose to skip.** The installer's defaults for IDS: every application layer type in `EVE_TYPES`, every shipped rule set enabled, VLANs and tunnels decoded, memory limits and ring sizes raised against drops. **Bypass and offloads keep their defaults** (the owner's choice, Q7): the BPF filter, Suricata's flow bypass and the IPS queue bypass make traffic invisible by design, and `NIC_OFFLOADS_OFF` stays `no`. The Mode page lists what is skipped on purpose and by how much, shows the offloads as information with a one click option, and explains each in plain words. A profile "Light" lowers the logging for a small host |
+| D394 | **There is no TLS decryption.** It needs a man in the middle with keys, it changes the trust of every client, and it is a different product. The page says what encrypted traffic still reveals (names, sizes, timing, JA3) and counts how much traffic is encrypted |
+| D395 | **ATT&CK ids come from the rule, and an estimate is never mixed in.** Tags from the rule metadata feed the alert, the matrix and the rule coverage; a classtype estimate may be shown as a hint marked "estimated" and is not counted. The names come from a bundled snapshot with attribution. A rule with no tag is shown as "untagged" |
+| D396 | **An exception hides, and does not delete, and never touches the engine.** The alert is logged by Suricata, marked, stored in the suppressed log, counted per exception and kept out of the inbox, channels and counters. A `suppress` line is not used: in IPS it hides the alert and the drop still happens (T9). To let a host through in IPS the page offers **Allow** (a `pass` rule), which has no alert log, and says so first |
+| D397 | **MCP is implemented on revision 2026-07-28, with a shim for the two older ones.** No `initialize` and no session in the new revision; `server/discover`; `_meta` per request; the required headers; 403 on a bad `Origin`; `resultType` in each result. Because clients lag, the endpoint also accepts a request that starts with `initialize` and answers it in the older form. The revision is read again from the specification on the day task 106 starts. **Corrects D385** |
+| D398 | **The Assistant is in scope and provider neutral.** Any service (D406). The key is a write only secret. Alert and event text is masked (internal addresses replaced by stable labels) when the person turns that on, and the consent line is shown before the first call to an address outside this host |
+| D399 | **The Assistant uses the same tool catalogue as MCP, and acts through proposals.** Conversations are stored per account in a bounded file, can be deleted by their owner, and every call is in the Audit. A switch, off, lets an admin allow named low risk tools without approval (Q2) |
+| D400 | **Behaviour checks are alerts.** They share the inbox, the states, the channels and the exceptions with the other alerts, with the source "behaviour"; each has a threshold setting |
+| D401 | **Monitors and SNMP are optional and off until added.** The panel sends nothing on the network until a person adds a monitor or a device, and the secrets are write only |
+| D402 | **Defaults for what the owner left open (Q8, Q11).** One sensor per panel (several sensors in one panel are not built). New permissions: `pcap.download` and `ai.manage` for operator and admin, `assets.edit` for analyst and above; each is an entry of the permission table of 4.8 with a test, like every route |
+| D403 | **Sizes and durations are typed the way people say them.** A setting of type `size` accepts `500 MB`, `10 GB`, `2 TB` (decimal) and `MiB`, `GiB`, `TiB` (binary); a `duration` accepts `12h`, `7d`, `30 days`, `6 weeks`. The file keeps the normalised readable text (`10GB`, `30d`), the program converts it, and the screen shows the conversion and what it means at the sensor's own rate ("about 160 days at your rate"). Applies to the new keys (`FLOW_STORE_DAYS`, `FLOW_STORE_MAX`, `PCAP_RING_SIZE`, `PCAP_RING_FILES`, the retention of the suppressed log) and, in the task that builds it, to the old size and age keys |
+| D404 | **Every setting explains itself, in both languages.** Each key has a plain label, a one sentence summary, a longer help (what it does, when to change it, an example, what it affects), a recommended value, a unit and a type, and the impact chip. A test fails for a key that lacks any of them in English or Russian, or whose help for a `size`, `duration` or list has no example (section 18) |
+| D405 | **AI is on by default and inert.** `AI_ENABLE=yes`: the routes exist, answer 401 without an `ai` token, and the Assistant has no provider, so nothing is reachable and nothing leaves the host until a person adds one. One switch in Settings turns it off (the routes then answer 404 and the menu item is hidden) |
+| D406 | **Any AI service, by profile.** A provider is a named profile: a style (`anthropic`, or `openai` for the OpenAI compatible chat API, which covers OpenAI, the Chinese services that offer it and local servers such as Ollama or llama.cpp), a base address, a model, a write only key and a per profile consent and masking. Several may exist; one is the default. Profiles live in a file the panel manages, not in `dpistack.conf` |
+| D407 | **Packet capture is a ring with settings, off by default.** `PCAP_MODE` is `off`, `alerts` (from the alerting packet on, not the handshake before it) or `all`; `PCAP_RING_SIZE` (a size, D403, at least 4 MiB per file, the limit of `pcap-log`) and `PCAP_RING_FILES` set the buffer; whole flows need `all`; a download needs a permission and is audited |
+| D408 | **The ATT&CK data ships with MITRE's copyright and licence text,** in the bundle and on the About page, as the terms require for every copy |
+| D409 | **The flow store has two limits and shows its own cost.** `FLOW_STORE_DAYS` and `FLOW_STORE_MAX`, both typed with units (D403); the oldest day is deleted first when either is passed. The page shows rows per day, size per day (about 150 bytes a row) and the days left at the current rate |
+| D410 | **An assumption that touches the engine becomes a test.** The checks of section 14 are kept as live tests (a capture replayed through the installed Suricata, `-T` on each template, the ring and the keyword list) that skip when no Suricata is installed and run in CI, so a different Suricata cannot silently break what was checked on 7.0.3 |
+
+
+#### 18. Every setting explains itself (the owner's first rule)
+
+"All settings must be clear to any user, with tips and explanations." This is a rule for every screen of this task, and Settings is where it matters most. A setting is not finished until a person who has never read this file can tell what it does, what to type and what happens next.
+
+```
+Settings > Storage
+ FLOW_STORE_DAYS      How long flows are kept                                    [ 30 days       v ]
+   Flows older than this are deleted, one day at a time. More days use more disk.
+   Recommended 30 days.  At your rate (410,000 flows a day) 30 days is about 1.8 GB.
+   You can type: 12h, 7d, 30 days, 6 weeks.       Default 30 days   [ Reset ]     [instant]  Used by: Traffic, Events
+ FLOW_STORE_MAX       The most disk the flow store may use                        [ 10 GB         v ]
+   When the store reaches this size the oldest day is deleted first, even if it is younger than the limit above.
+   You can type: 500 MB, 10 GB, 2 TB (1 GB = 1000 MB; GiB and MiB also work).    Free on this disk: 212 GB
+   10 GB = 10,000,000,000 bytes. At your rate the days limit comes first.    Default 10 GB   [ Reset ]   [instant]
+ PCAP_RING_SIZE       Size of the packet buffer                                    [ 5 GB          v ]
+   Suricata keeps the newest packets of flows that raised an alert in a ring of files. A file is at least 4 MiB.
+   Recommended 5 GB.  Larger keeps more history and uses more disk.            Default 5 GB   [ Reset ]   [restart suricata]
+```
+
+What a setting carries (the schema of `lib/schema.sh` and the dictionary of D376 grow to hold it):
+
+| Field | What it is | Example |
+| --- | --- | --- |
+| `label` | a plain name, not the key | "How long flows are kept" |
+| `summary` | one sentence, what it does | "Flows older than this are deleted." |
+| `help` | what it does, when to change it, what it affects, one example, the risk if any | the text above |
+| `recommended` | the value to use if unsure, and why | "30 days" |
+| `type` and `unit` | `size`, `duration`, `count`, `percent`, `list`, `enum`, `bool`, `text`; the units it accepts | `size`: B, KB, MB, GB, TB, KiB, MiB, GiB, TiB |
+| `impact` | `instant`, `reload`, `restart suricata`, `restart panel`, `rebuild` | the chip on the row |
+| `used_by` | the screens that read it | Traffic, Events |
+| `live` | a computed line shown under the control, from the sensor's own numbers | "30 days is about 1.8 GB" |
+
+Rules, each with a test:
+
+- **Plain words.** No unexplained abbreviation in a label or summary; a term that must stay (BPF, SNI, ATT&CK) is explained in its tooltip. The help is at most about 600 characters and has an example for every `size`, `duration` and `list`.
+- **Typed the human way** (D403): the input accepts what the owner would say, shows the conversion beside it, refuses what it cannot read with a message that says what it accepts ("I can read 500 MB, 10 GB or 2 TB"), and never silently rounds.
+- **The same text everywhere.** The panel, the installer menu (`lib/key_hints.sh`, generated from the same source) and `dpistack settings explain KEY` print the same label, summary and help, in the language of the interface.
+- **Both languages.** A key without its Russian label, summary or help fails the i18n test (D404).
+- **Nothing hidden behind a tooltip.** A warning (a risky value, a restart needed) is visible text on the row, with the chip.
+
+
+### 18.108 Task 92: the shell of panel v2 (in progress, first part v0.94.0)
+
+**The gap.** Task 91 (18.107) designed a menu that follows the work of an analyst: detect, understand, protect, verify. The panel still had the three groups of task 74: Monitoring, Protection and System.
+
+**What was built in the first part.**
+
+1. **The menu groups.** `index.html` lists Overview alone on top, then the six groups of the design: Detect (Alerts, Events, Traffic, Network), Insights (Metrics, History), Protect (Rules, Exceptions, IPS), Verify (Tests), Platform (Components, Logs, Backups, Configs) and Admin (Settings, Audit, Security, Account). Each screen sits in exactly one group. The screens, their addresses and the role rules are untouched; `syncGroups` already hides a group whose entries a role may not see, so a viewer loses Protect, Platform and Admin without new code.
+2. **The words.** The group names are plain page text, translated in `i18n/ru.json` (Обнаружение, Аналитика, Защита, Платформа; "Verify" already had a Russian text, "Проверить", from the Backups button). The entries "Monitoring" and "System" are removed from the dictionary because no text uses them any more.
+3. **Tests.** `test/shell.test.mjs` reads the markup and checks the order of the groups, the screens of each, that every screen of `VIEWS` has one place, and that Overview has no heading. Four tests that looked for a screen inside the old groups (`ips`, `exceptions`, `network`, `traffic`) name the new ones.
+
+**Not in this part (still task 92).** The top bar with the global search and the one time range, the `?` button, the pivot menu, the tooltip dictionary and its test, the guided tour. The AI group of the design comes with task 106; the Mode rename with task 94.
+
+**Decisions.**
+
+| id | decision |
+| --- | --- |
+| D411 | **Overview has no heading.** The design draws "OVERVIEW" over the one entry "Overview"; a heading that only repeats its one entry is noise, so the group has an accessible name and no visible label. "Six groups" in point 1 of 18.107 counts the groups under Overview |
+| D412 | **"Verify" has one Russian text.** The page dictionary has one translation for one English text, and the Backups button already is "Verify" ("Проверить"). The group uses it; a different word for the group would need a context in the dictionary, which one heading does not justify |

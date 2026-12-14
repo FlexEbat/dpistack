@@ -113,10 +113,10 @@ test("both sources failing says the host state could not be read", async () => {
   assert.match(a.error.textContent, /could not read/);
 });
 
-test("the page has the screen, its menu entry in Monitoring and the route", () => {
+test("the page has the screen, its menu entry in Detect and the route", () => {
   const html = here("index.html");
   for (const id of ["view-network", "network-error", "network-topology", "network-others", "network-ifaces"]) assert.match(html, new RegExp(`id="${id}"`), id);
-  const monitoring = html.match(/aria-label="Monitoring">[\s\S]*?<\/div>/)[0];
+  const monitoring = html.match(/aria-label="Detect">[\s\S]*?<\/div>/)[0];
   assert.match(monitoring, /data-view="network"/);
   assert.match(here("app.js"), /"overview", "network"/);
 });
