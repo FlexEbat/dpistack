@@ -1,6 +1,6 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v157** (2026-12-14)
+**Document version: v158** (2026-12-14)
 **Program version: v0.94.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
@@ -40,6 +40,7 @@ Program changelog. Only the last five entries are kept; older ones are deleted (
 - v0.65.0: 18.82. `PANEL_2FA_REQUIRED=privileged` asks for a second factor only the accounts that may change the system; `-require-2fa` takes yes, privileged or no (bare means yes).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v158: v0.94.0 is released (PR 158 merged `dev` into `main` as `f25a65b`, CI of `main` green, tag on `f25a65b`, release workflow green, 8 assets; the installer matches its .sha256 and the bundle in main). No code change.
 - v157: v0.94.0. Task 92 first part, 18.108 with decisions D411 and D412. Task 91 stays as designed; the index has a row for task 92.
 - v156: the header line "Program version" is only the number. Task 91 (18.107): the assumptions were checked on a real Suricata 7.0.3, a replayed capture, a Go benchmark and the specifications (section 14); the first draft was corrected where the checks disagreed (an exception never touches the engine, the editor already colours rules, MCP on 2026-07-28); the owner's answers are recorded; AI is on by default; ntopng and EveBox stay optional; bypass and offloads keep their defaults; every setting explains itself (section 18). Superseded drafts removed. No code.
 - v155: task 91 (18.107) revised by the owner: full AI, full migration and removal of ntopng and EveBox, no compatibility constraint, an IDS that sees everything, ATT&CK, a suppressed log, small screens last. Sections 13 to 17, decisions D389 to D402, tasks 92 to 108, the assumptions listed. No code.
