@@ -41,6 +41,7 @@ export function start(cfg) {
   let on = readTips(storage);
   let open = null; // the button whose tip is shown
   let pinned = false; // opened by a click, so a pointer that leaves does not close it
+  let muted = false; // true while the script itself moves the focus, which must not open a tip
 
   const pop = doc.createElement("div");
   pop.id = "help-pop";
@@ -100,7 +101,7 @@ export function start(cfg) {
   });
   doc.addEventListener("focusin", (event) => {
     const btn = tipOf(event);
-    if (btn) show(btn, false);
+    if (btn && !muted) show(btn, false);
   });
   doc.addEventListener("focusout", (event) => {
     if (tipOf(event) && !pinned) hide();
@@ -113,11 +114,15 @@ export function start(cfg) {
       else show(btn, true);
     } else if (open && !pop.contains(event.target)) hide();
   });
+  // the tip is fixed to the window, so a page that moves under it would leave it behind
+  for (const type of ["scroll", "resize"]) (cfg.win || globalThis.window || doc).addEventListener(type, () => hide(), { capture: true, passive: true });
   doc.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && open) {
       const btn = open;
       hide();
+      muted = true;
       btn.focus();
+      muted = false;
     }
   });
 

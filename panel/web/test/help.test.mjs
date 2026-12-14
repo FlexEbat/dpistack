@@ -71,7 +71,7 @@ function stand(storage) {
       getBoundingClientRect: () => ({ left: 10, right: 28, top: 10, bottom: 28 }),
       closest(sel) { return sel === ".help-tip" && this.className === "help-tip" ? this : null; },
       contains(n) { return n === this || this.children.includes(n); },
-      focus() { doc.focused = this; },
+      focus() { doc.focused = this; if (this.className === "help-tip") (listeners.focusin || []).forEach((f) => f({ target: this })); },
     };
     return el;
   };
@@ -112,7 +112,7 @@ test("a (?) button is added once, and its tip opens on hover, closes on leave, a
   s.fire("mouseout", { target: btn });
   assert.equal(pop.hidden, false, "a click keeps it open");
   s.fire("keydown", { key: "Escape" });
-  assert.equal(pop.hidden, true);
+  assert.equal(pop.hidden, true, "the focus that returns to the button does not open the tip again");
   assert.equal(s.doc.focused, btn, "the focus returns to the button");
 });
 

@@ -4617,6 +4617,8 @@ Rules, each with a test:
 3. **The `?` menu.** A sixth control in the top bar, before the account menu, opens a menu with "Page tooltips" (a checkbox; off hides every (?) and closes an open tip) and "Documentation" (a link to `docs/` of the repository, set by `app.js` like the GitHub link). `popMenu` in `topbar.js` is the one open and close behaviour; `userMenu` and `helpMenu` use it.
 4. **Tests.** `test/help.test.mjs`: every id used by the page has a text in both languages and no text is unused, the length limit, the Russian text differs from the English one, the folder is embedded, the switch is kept and survives a browser that refuses storage, the placement, the tip on hover, click, focus and Escape on a stand in for the page, the language change of an open tip, a dictionary that cannot be loaded, and the menu. `test/topbar.test.mjs` lists the six controls.
 
+5. **Found by the browser check.** Closing a tip with Escape gives the focus back to its button, and that focus opened the tip again (the script now mutes its own focus move; the test stand in for the page fires `focusin` on `focus()` so the loop is covered). A tip is fixed to the window, so it closes on scroll and resize instead of being left behind. `scripts/ui-check/check.mjs` knows the sixth control and drives the `?` menu, a tip (open, inside the window, Escape) and the switch.
+
 **Still to come for the tooltips.** Tips on the headings and column headers that scripts draw, on each key of Settings (the settings already have their own help, section 18 of 18.107), and on status words; the preference moves from the browser to the account with the tour.
 
 **Decisions.**

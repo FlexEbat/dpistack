@@ -304,12 +304,44 @@ const chooseTheme = async (code) => {
 // checked each screen's content, so here only the layout and the headings.
 {
   await page.setViewport({ width: 1440, height: 900 });
-  // the top bar holds the account menu, GitHub, the version, the language and the theme, and nothing else
+  // the top bar holds the account menu, help, GitHub, the version, the language and the theme, and nothing else
   const bar = await page.evaluate(() => [...document.querySelectorAll("#overview > header .corner > *")].filter((e) => e.offsetParent).map((e) => e.id || e.querySelector("button, a")?.id));
-  const allowed = new Set(["theme-btn", "translate-btn", "version-badge", "github-link", "user-btn"]);
+  const allowed = new Set(["theme-btn", "translate-btn", "version-badge", "github-link", "user-btn", "help-btn"]);
   const extra = bar.filter((id) => !allowed.has(id));
   if (extra.length) problems.push(`top bar: unexpected controls ${JSON.stringify(extra)}`);
-  for (const need of ["theme-btn", "translate-btn", "github-link", "user-btn"]) if (!bar.includes(need)) problems.push(`top bar: ${need} is missing`);
+  for (const need of ["theme-btn", "translate-btn", "github-link", "user-btn", "help-btn"]) if (!bar.includes(need)) problems.push(`top bar: ${need} is missing`);
+  // the ? menu and the tips: the menu opens and closes with Escape, a tip opens on a click
+  // beside its heading and stays inside the window, and the switch hides every (?)
+  await page.evaluate(() => document.getElementById("help-btn").click());
+  const hm = await page.evaluate(() => {
+    const m = document.getElementById("help-menu");
+    return { shown: !m.hidden && m.offsetParent !== null, rows: [...m.querySelectorAll("button, a")].map((e) => e.id) };
+  });
+  if (!hm.shown) problems.push("help: the ? button does not open the menu");
+  if (hm.rows.join() !== "help-tips,help-docs") problems.push(`help: the menu holds ${JSON.stringify(hm.rows)}`);
+  await page.keyboard.press("Escape");
+  if (await page.evaluate(() => !document.getElementById("help-menu").hidden)) problems.push("help: Escape did not close the menu");
+  await page.evaluate(() => document.querySelector('button[data-view="overview"]').click());
+  await new Promise((r) => setTimeout(r, 600));
+  const seen = () => page.evaluate(() => [...document.querySelectorAll(".help-tip")].filter((e) => e.offsetParent !== null).length);
+  if (!(await seen())) problems.push("help: the Overview shows no (?) beside its headings");
+  await page.evaluate(() => [...document.querySelectorAll(".help-tip")].find((e) => e.offsetParent !== null)?.scrollIntoView({ block: "center", behavior: "instant" }));
+  await new Promise((r) => setTimeout(r, 300)); // the scroll event closes a tip, so it comes before the click
+  await page.evaluate(() => [...document.querySelectorAll(".help-tip")].find((e) => e.offsetParent !== null)?.click());
+  const tip = await page.evaluate(() => {
+    const p = document.getElementById("help-pop");
+    const r = p.getBoundingClientRect();
+    return { shown: !p.hidden, text: p.textContent.length, inside: r.left >= 0 && r.right <= document.documentElement.clientWidth && r.top >= 0 && r.bottom <= document.documentElement.clientHeight };
+  });
+  if (!tip.shown || tip.text < 20) problems.push(`help: a click on a (?) did not open its tip (${JSON.stringify(tip)})`);
+  else if (!tip.inside) problems.push("help: the tip is outside the window");
+  await page.keyboard.press("Escape");
+  if (await page.evaluate(() => !document.getElementById("help-pop").hidden)) problems.push("help: Escape did not close the tip");
+  await page.evaluate(() => { document.getElementById("help-btn").click(); document.getElementById("help-tips").click(); });
+  if (await seen()) problems.push("help: a (?) stays on the page with the tips off");
+  await page.evaluate(() => document.getElementById("help-tips").click());
+  if (!(await seen())) problems.push("help: the (?) did not come back with the tips on");
+  await page.keyboard.press("Escape");
   await page.evaluate(() => document.getElementById("translate-btn").click());
   const opened = await page.evaluate(() => {
     const m = document.querySelector("#overview .lang-pop");
