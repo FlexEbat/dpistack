@@ -665,3 +665,12 @@ dialog[open]::backdrop { animation: scrim-in var(--dur-3) var(--ease-decel); }
 .pivots { align-items: center; flex-wrap: wrap; }
 .pivot-menu { position: fixed; right: auto; z-index: 60; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* the guided tour (task 92): a card beside the lit menu item, nothing blocked */
+.tour { position: fixed; z-index: 70; width: min(340px, calc(100vw - 16px)); padding: var(--s4); background: var(--card); border: 1px solid var(--edge-strong); border-radius: var(--r-md); box-shadow: var(--shadow); }
+.tour h2 { margin: 0 0 var(--s2); font-size: var(--t-lg); }
+.tour p { margin: 0 0 var(--s3); }
+.tour .tour-count { font-size: var(--t-sm); margin-bottom: var(--s1); }
+.tour .tour-skip { margin-left: auto; background: transparent; border: 0; color: var(--muted); }
+body[data-tour] #nav button[data-view]:not(.tour-lit) { opacity: 0.5; }
+#nav button.tour-lit { outline: 2px solid var(--accent); outline-offset: 2px; }

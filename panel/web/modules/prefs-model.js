@@ -7,6 +7,8 @@ export const VALUES = {
   lang: ["en", "ru"],
   system_box: ["0", "1"],
   geo: ["off", "country", "owner", "full"],
+  tips: ["0", "1"],
+  tour: ["done"],
 };
 
 export function valid(key, value) {

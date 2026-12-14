@@ -37,6 +37,7 @@
   "RU",
   "Suricata",
   "TLS",
+  "Tab",
   "TiB",
   "UTC",
   "alert dns $HOME_NET any -> any any (msg:\"dpistack custom: DNS query for example.org\"; dns.query; content:\"example.org\"; nocase; classtype:bad-unknown; sid:@SID@; rev:1;)",

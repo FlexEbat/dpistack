@@ -35,12 +35,14 @@ func TestSetRefusesBadPairsAndChangesNothing(t *testing.T) {
 	s := &Store{}
 	s.Set("an", map[string]string{"theme": "dark"})
 	for name, c := range map[string]map[string]string{
-		"unknown key":   {"colour": "red"},
-		"bad value":     {"theme": "purple"},
-		"one bad pair":  {"lang": "ru", "theme": "x"},
-		"long value":    {"lang": string(make([]byte, 5000))},
-		"system_box 2":  {"system_box": "2"},
-		"geo is a word": {"geo": "everything"},
+		"unknown key":    {"colour": "red"},
+		"bad value":      {"theme": "purple"},
+		"one bad pair":   {"lang": "ru", "theme": "x"},
+		"long value":     {"lang": string(make([]byte, 5000))},
+		"system_box 2":   {"system_box": "2"},
+		"geo is a word":  {"geo": "everything"},
+		"tips is 0 or 1": {"tips": "yes"},
+		"tour is done":   {"tour": "seen"},
 	} {
 		err := s.Set("an", c)
 		if !errors.Is(err, ErrBad) {
@@ -112,5 +114,21 @@ func TestForget(t *testing.T) {
 	r := &Store{File: f}
 	if len(r.Get("an")) != 0 || r.Get("vi")["lang"] != "en" {
 		t.Errorf("after Forget: an=%v vi=%v", r.Get("an"), r.Get("vi"))
+	}
+}
+
+func TestTipsAndTourFollowTheUserAndTheTourCanBeReplayed(t *testing.T) {
+	s := &Store{}
+	if err := s.Set("an", map[string]string{"tips": "0", "tour": "done"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Get("an"); got["tips"] != "0" || got["tour"] != "done" {
+		t.Fatalf("prefs = %v", got)
+	}
+	if err := s.Set("an", map[string]string{"tour": ""}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Get("an"); got["tour"] != "" || got["tips"] != "0" {
+		t.Errorf("removing the tour left %v", got)
 	}
 }

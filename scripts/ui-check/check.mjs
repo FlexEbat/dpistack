@@ -21,6 +21,7 @@ const browser = await puppeteer.launch({
   headless: "shell",
 });
 const page = await browser.newPage();
+await page.evaluateOnNewDocument(() => localStorage.setItem("dpistack.tour", "done")); // the tour has its own step below; elsewhere it would sit over the screens
 const problems = [];
 // The notice stamps its own opening and the moment its button starts to work,
 // so the three seconds are measured in the page and not by this script.
@@ -318,7 +319,7 @@ const chooseTheme = async (code) => {
     return { shown: !m.hidden && m.offsetParent !== null, rows: [...m.querySelectorAll("button, a")].map((e) => e.id) };
   });
   if (!hm.shown) problems.push("help: the ? button does not open the menu");
-  if (hm.rows.join() !== "help-tips,help-docs") problems.push(`help: the menu holds ${JSON.stringify(hm.rows)}`);
+  if (hm.rows.join() !== "help-tour,help-tips,help-docs") problems.push(`help: the menu holds ${JSON.stringify(hm.rows)}`);
   await page.keyboard.press("Escape");
   if (await page.evaluate(() => !document.getElementById("help-menu").hidden)) problems.push("help: Escape did not close the menu");
   await page.evaluate(() => document.querySelector('button[data-view="overview"]').click());
@@ -342,6 +343,23 @@ const chooseTheme = async (code) => {
   await page.evaluate(() => document.getElementById("help-tips").click());
   if (!(await seen())) problems.push("help: the (?) did not come back with the tips on");
   await page.keyboard.press("Escape");
+  // the tour opens from the ? menu on a wide screen, lights the first menu item, steps, and Escape ends it
+  await page.evaluate(() => { document.getElementById("help-btn").click(); document.getElementById("help-tour").click(); });
+  await new Promise((r) => setTimeout(r, 300));
+  const t1 = await page.evaluate(() => {
+    const c = document.getElementById("tour");
+    return c ? { count: c.querySelector(".tour-count")?.textContent, lit: document.querySelectorAll("#nav .tour-lit").length, inside: c.getBoundingClientRect().right <= document.documentElement.clientWidth && c.getBoundingClientRect().bottom <= document.documentElement.clientHeight } : null;
+  });
+  if (!t1 || !/^1 of \d+$/.test(t1.count || "")) problems.push(`tour: the card is ${JSON.stringify(t1)}`);
+  else {
+    if (t1.lit !== 1) problems.push(`tour: ${t1.lit} menu items are lit`);
+    if (!t1.inside) problems.push("tour: the card is outside the window");
+    await page.evaluate(() => [...document.querySelectorAll("#tour button")].find((b) => b.textContent === "Next").click());
+    const t2 = await page.evaluate(() => document.querySelector("#tour .tour-count")?.textContent);
+    if (!/^2 of \d+$/.test(t2 || "")) problems.push(`tour: Next gave ${t2}`);
+    await page.keyboard.press("Escape");
+    if (await page.evaluate(() => Boolean(document.getElementById("tour")) || document.querySelectorAll("#nav .tour-lit").length > 0 || "tour" in document.body.dataset)) problems.push("tour: Escape did not end it");
+  }
   // the search box opens Events with the filters of the line, keeps the line in the
   // address, and says which words it could not use
   await page.click("#global-search");

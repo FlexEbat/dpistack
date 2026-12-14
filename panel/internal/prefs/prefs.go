@@ -1,6 +1,7 @@
 // Package prefs keeps the few settings of a screen that follow a user from
 // one browser to another: the theme, the language, whether the system block of
-// Overview is open and how much of the origin and owner of an address is shown. They are cosmetic: a file that cannot be read or
+// Overview is open, how much of the origin and owner of an address is shown,
+// whether the tooltips are on and whether the guided tour was shown. They are cosmetic: a file that cannot be read or
 // written costs the user a setting, never a sign-in.
 package prefs
 
@@ -23,6 +24,10 @@ var Allowed = map[string][]string{
 	// geo is how much of the origin and owner of an address the screens show
 	// beside it: nothing, the country, the owner of the network, or both with the city.
 	"geo": {"off", "country", "owner", "full"},
+	// tips is whether the (?) tooltips of the pages are shown; tour is "done"
+	// once the guided tour was shown or skipped (removing it replays the tour).
+	"tips": {"0", "1"},
+	"tour": {"done"},
 }
 
 // ErrBad is wrapped by every refusal of Set.

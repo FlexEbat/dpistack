@@ -22,6 +22,7 @@ import * as topbar from "./modules/topbar.js";
 import * as help from "./modules/help.js";
 import * as search from "./modules/search.js";
 import * as pivot from "./modules/pivot.js";
+import * as tourMod from "./modules/tour.js";
 import { start as startSettings } from "./modules/settings.js";
 import * as account from "./modules/account.js";
 import * as login from "./modules/login.js";
@@ -497,7 +498,7 @@ async function showOverview() {
   // What this user chose in another browser is applied before the first screen.
   prefsSync?.stop();
   geo = createGeo({ api, storage: store, lang: () => i18n.lang, onMode: (m) => prefsSync?.save("geo", m) });
-  prefsSync = startPrefs({ api, theme, i18n, storage: store, onGeo: (m) => geo?.adopt(m) }); // store: the browser storage, or one that keeps nothing
+  prefsSync = startPrefs({ api, theme, i18n, storage: store, onGeo: (m) => geo?.adopt(m), onTips: (v) => tips.set(v === "1") }); // store: the browser storage, or one that keeps nothing
   await prefsSync.ready;
   for (const b of document.querySelectorAll("#nav button[data-view]")) {
     b.hidden = !account.visibleViews([b.dataset.view], me.perms).length;
@@ -508,6 +509,11 @@ async function showOverview() {
   const allowed = wanted && account.visibleViews([wanted], me.perms).length;
   if (allowed && wanted === "events") search.setPending(search.textOf(location.hash)); // a shared search opens with its filters
   showView(allowed ? wanted : "overview");
+  // The first sign in of an account shows the tour once, when the person is not typing.
+  setTimeout(() => {
+    const a = document.activeElement;
+    if (!tourMod.done(store) && !(a && /^(input|textarea|select)$/i.test(a.tagName))) tour.start(menuHas);
+  }, 1200);
   // A page that was not opened over HTTPS says so, once for each load of it.
   notice.show();
   // The corner: the version, and the update when there is one.
@@ -771,7 +777,28 @@ const tips = help.start({
   },
 });
 i18n.onChange(() => tips.reload());
-topbar.helpMenu(document, tips);
+const menuHas = (view) => {
+  const b = document.querySelector(`button[data-view="${view}"]`);
+  return Boolean(b) && !b.hidden && b.offsetParent !== null;
+};
+const tour = tourMod.create({
+  doc: document,
+  onEnd: () => {
+    tourMod.markDone(store);
+    prefsSync?.save("tour", "done");
+  },
+});
+const helpControl = topbar.helpMenu(document, {
+  isOn: tips.isOn,
+  set(on) {
+    tips.set(on);
+    prefsSync?.save("tips", on ? "1" : "0");
+  },
+});
+$("help-tour").addEventListener("click", () => {
+  helpControl.close();
+  tour.start(menuHas);
+});
 function runSearch(text) {
   search.setPending(text);
   $("global-search").value = text;
