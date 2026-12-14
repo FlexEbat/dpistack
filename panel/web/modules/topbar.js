@@ -1,6 +1,6 @@
-// The menus of the top bar. The bar itself carries five controls: the user
-// menu, the link to GitHub, the version, the language menu and the theme
-// switch; what the host, the state and the mode say is on the screens that
+// The menus of the top bar. The bar itself carries six controls: the user
+// menu, the help menu, the link to GitHub, the version, the language menu and
+// the theme switch; what the host, the state and the mode say is on the screens that
 // own them. No DOM work at import time, so node --test can load it.
 
 // moveIndex is the item that an arrow key reaches in a menu of n items.
@@ -19,11 +19,11 @@ export function langItems(options, current) {
   return options.map((o) => ({ code: o.code, tag: o.tag, name: o.name, checked: o.code === current }));
 }
 
-// userMenu wires the button of the user menu: open and close, Escape and a
-// click outside close it and give the focus back to the button.
-export function userMenu(doc = document) {
-  const btn = doc.getElementById("user-btn");
-  const menu = doc.getElementById("user-menu");
+// popMenu wires a button and its menu: open and close, Escape and a click
+// outside close it and give the focus back to the button.
+export function popMenu(doc, buttonId, menuId) {
+  const btn = doc.getElementById(buttonId);
+  const menu = doc.getElementById(menuId);
   if (!btn || !menu) return { close() {} };
   const set = (open) => {
     menu.hidden = !open;
@@ -40,6 +40,24 @@ export function userMenu(doc = document) {
     if (!menu.hidden && !menu.contains(event.target) && !btn.contains(event.target)) set(false);
   });
   return { close: () => set(false) };
+}
+
+// userMenu is the menu of the signed-in account.
+export const userMenu = (doc = document) => popMenu(doc, "user-btn", "user-menu");
+
+// helpMenu is the menu of the ? button: the page tips on or off, and the
+// documentation. tips is { isOn(), set(on) } from help.js.
+export function helpMenu(doc, tips) {
+  const menu = popMenu(doc, "help-btn", "help-menu");
+  const row = doc.getElementById("help-tips");
+  if (!row) return menu;
+  const mark = () => row.setAttribute("aria-checked", String(tips.isOn()));
+  mark();
+  row.addEventListener("click", () => {
+    tips.set(!tips.isOn());
+    mark();
+  });
+  return menu;
 }
 
 // choiceMenu turns each anchor (a button and room for its menu) into a menu of

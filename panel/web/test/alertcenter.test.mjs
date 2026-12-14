@@ -200,7 +200,7 @@ test("changing a filter reads the list again with the filter, and stop removes t
 test("the page has the Alert Center on the Alerts screen and the wiring", () => {
   const html = here("index.html");
   const app = here("app.js");
-  assert.match(html, /<h2>Alert Center<\/h2>/);
+  assert.match(html, /<h2[^>]*>Alert Center<\/h2>/);
   assert.match(html, /<h2>Status changes<\/h2>/);
   assert.match(html, /changes only what this page shows/);
   assert.doesNotMatch(html, /id="top-bell"/, "the top bar has no bell");

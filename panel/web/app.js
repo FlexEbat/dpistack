@@ -19,6 +19,7 @@ import { start as startRuleTemplates } from "./modules/rule-templates.js";
 import { start as startExceptions } from "./modules/exceptions.js";
 import { start as startHistory } from "./modules/history.js";
 import * as topbar from "./modules/topbar.js";
+import * as help from "./modules/help.js";
 import { start as startSettings } from "./modules/settings.js";
 import * as account from "./modules/account.js";
 import * as login from "./modules/login.js";
@@ -754,6 +755,18 @@ window.addEventListener("hashchange", () => {
   showView(name);
 });
 
+const tips = help.start({
+  doc: document,
+  storage: store,
+  lang: i18n.lang,
+  load: async (code) => {
+    const res = await fetch("help/" + code + ".json", { credentials: "same-origin" });
+    if (!res.ok) throw new Error("help " + res.status);
+    return res.json();
+  },
+});
+i18n.onChange(() => tips.reload());
+topbar.helpMenu(document, tips);
 const userMenu = topbar.userMenu(document);
 $("user-account").addEventListener("click", () => {
   userMenu.close();

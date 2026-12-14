@@ -97,6 +97,13 @@
       <button id="version-badge" class="chip version" type="button" hidden aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg><span id="version-text"></span></button>
       <a id="github-link" class="chip" data-repo="" target="_blank" rel="noopener noreferrer" aria-label="GitHub, opens in a new tab"><svg viewBox="0 0 16 16" class="fill" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span>GitHub</span></a>
       <div class="note-anchor">
+        <button id="help-btn" class="chip help" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="help-menu" aria-label="Help" title="Help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7"/><path d="M12 17h.01"/></svg></button>
+        <div id="help-menu" class="menu-pop" role="menu" hidden>
+          <button id="help-tips" type="button" role="menuitemcheckbox" aria-checked="true">Page tooltips</button>
+          <a id="help-docs" role="menuitem" data-repo="tree/main/docs" target="_blank" rel="noopener noreferrer">Documentation</a>
+        </div>
+      </div>
+      <div class="note-anchor">
         <button id="user-btn" class="chip" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg><span id="user-name">User</span></button>
         <div id="user-menu" class="menu-pop" role="menu" hidden>
           <button id="user-account" type="button" role="menuitem">Account</button>
@@ -162,7 +169,7 @@
     <section id="glance-warnings" class="card panel" role="status" hidden></section>
     <div class="grid split">
       <section id="flow-box" class="card panel" hidden>
-        <div class="section-head"><h2 id="flow-title">Traffic by application</h2><span id="flow-note" class="muted"></span></div>
+        <div class="section-head"><h2 id="flow-title" data-help="overview.flow">Traffic by application</h2><span id="flow-note" class="muted"></span></div>
         <div id="flow-range" class="toolbar" role="group" aria-label="Period of the traffic chart"></div>
         <div id="flow-group" class="toolbar" role="group" aria-label="What the traffic chart is grouped by"></div>
         <ul id="flow-legend" class="legend-row"></ul>
@@ -186,7 +193,7 @@
     </div>
     <section id="remote-box" class="card panel" hidden>
       <div class="section-head">
-        <h2>Remote addresses</h2>
+        <h2 data-help="overview.remote">Remote addresses</h2>
         <select id="geo-mode" aria-label="Show where an address is and who owns it">
           <option value="full">Country, city and owner</option>
           <option value="country">Country only</option>
@@ -204,7 +211,7 @@
         <div id="components"><div class="skeleton" aria-hidden="true"></div></div>
       </section>
       <section class="card panel">
-        <div class="section-head"><h2>Checks</h2></div>
+        <div class="section-head"><h2 data-help="overview.checks">Checks</h2></div>
         <div id="checks"><div class="skeleton" aria-hidden="true"></div></div>
       </section>
     </div>
@@ -347,11 +354,11 @@
       <button type="button" role="tab" id="rules-tab-custom" data-tab="custom" aria-selected="false" aria-controls="rules-pane-custom" tabindex="-1">Custom rules</button>
     </div>
     <div id="rules-pane-overview" class="pane" role="tabpanel" aria-labelledby="rules-tab-overview" data-pane="overview">
-    <h2>Rule sets</h2>
+    <h2 data-help="rules.sets">Rule sets</h2>
     <section id="r2-stats"><div class="skeleton" aria-hidden="true"></div></section>
     <h2>Update history</h2>
     <section id="r2-history"><div class="skeleton" aria-hidden="true"></div></section>
-    <h2>Disabled rules</h2>
+    <h2 data-help="rules.disabled">Disabled rules</h2>
     <section id="rules-disabled"></section>
     <h2>Rules that drop</h2>
     <p class="muted">A rule or a group switched to drop blocks what it matches instead of only raising an alert. It takes effect in IPS mode, with the next rules update. Use Drop in the search results or on a group below.</p>
@@ -448,7 +455,7 @@
   </div>
   <div id="view-network" hidden>
     <p id="network-error" class="error" role="alert"></p>
-    <h2>Capture chain</h2>
+    <h2 data-help="network.chain">Capture chain</h2>
     <section id="network-topology"><div class="skeleton" aria-hidden="true"></div></section>
     <section id="network-others" hidden></section>
     <h2>Interfaces</h2>
@@ -459,7 +466,7 @@
     <p id="ips-error" class="error" role="alert"></p>
     <section id="ips-summary"><div class="skeleton" aria-hidden="true"></div></section>
     <p class="muted">Switching between IDS and IPS is on Components, where it is confirmed and counted down.</p>
-    <h2>Readiness</h2>
+    <h2 data-help="ips.readiness">Readiness</h2>
     <section id="ips-checks"><div class="skeleton" aria-hidden="true"></div></section>
     <h2>Counters</h2>
     <section id="ips-counters"></section>
@@ -565,7 +572,7 @@
     <section id="tests-result"></section>
   </div>
   <div id="view-alerts" hidden>
-    <h2>Alert Center</h2>
+    <h2 data-help="alerts.center">Alert Center</h2>
     <p id="ac-error" class="error" role="alert"></p>
     <p id="ac-summary" class="muted" aria-live="polite"></p>
     <p class="muted">Acknowledging or snoozing changes only what this page shows. To stop Suricata from alerting on a rule, use Exceptions.</p>
@@ -616,7 +623,7 @@
     <p id="sec-error" class="error" role="alert"></p>
     <p id="sec-message" class="muted" aria-live="polite"></p>
     <section id="sec-check-box">
-      <h2>Security check</h2>
+      <h2 data-help="security.check">Security check</h2>
       <p id="sec-check-summary" class="muted"></p>
       <div id="sec-check-list"><div class="skeleton" aria-hidden="true"></div></div>
       <div class="toolbar"><button id="sec-run" type="button">Run the check again</button></div>

@@ -1,11 +1,12 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v158** (2026-12-14)
-**Program version: v0.94.0**
+**Document version: v159** (2026-12-14)
+**Program version: v0.95.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
+- v0.95.0: task 92, second part (18.108). Tooltips come from one dictionary (`help/en.json`, `help/ru.json`, an id for each text, at most 280 characters, a test for a missing or an unused id): an element with `data-help` gets a (?) button that opens its tip on hover, on focus and on a click and closes on Escape. The top bar has a `?` menu with the page tooltips on or off and a link to the documentation. Nine headings carry a tip as the first set.
 - v0.94.0: task 92, first part (18.108). The menu follows the work of a SIEM: Overview alone on top, then Detect (Alerts, Events, Traffic, Network), Insights (Metrics, History), Protect (Rules, Exceptions, IPS), Verify (Tests), Platform (Components, Logs, Backups, Configs) and Admin (Settings, Audit, Security, Account); the old groups Monitoring, Protection and System are gone. The screens, their addresses (`#alerts`, `#ips` and the rest) and the roles are the same.
 - v0.93.0: task 87, fifth part (18.103). `geoip update` publishes the files as `GeoLite2-Country|City|ASN.mmdb` in `/var/lib/GeoIP` (hard links, never over a file that is not its own), `geoip-database` in `suricata.yaml` is on when the database is there and Suricata has GeoIP2, a source build gets `--enable-geoip`, ntopng in a container mounts the directory, and `dpistack status` ends with `suricata_geoip`.
 - v0.92.0: task 87, fourth part, second half (18.103). The Databases card has an "Update now" button (`POST /api/geoip/update`, `components.control`, runs `dpistack geoip update`); the watchdog keeps the busiest addresses outside the network in each day file (`remotes`, up to 200) and `dpistack report` names the 50 biggest; History has a "Countries" section made from them.
@@ -40,6 +41,7 @@ Program changelog. Only the last five entries are kept; older ones are deleted (
 - v0.65.0: 18.82. `PANEL_2FA_REQUIRED=privileged` asks for a second factor only the accounts that may change the system; `-require-2fa` takes yes, privileged or no (bare means yes).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v159: v0.95.0. Task 92 second part, 18.108 with decisions D413 to D415. The work is on the branch `task-92-help`, not merged into `dev` or `main` yet.
 - v158: v0.94.0 is released (PR 158 merged `dev` into `main` as `f25a65b`, CI of `main` green, tag on `f25a65b`, release workflow green, 8 assets; the installer matches its .sha256 and the bundle in main). No code change.
 - v157: v0.94.0. Task 92 first part, 18.108 with decisions D411 and D412. Task 91 stays as designed; the index has a row for task 92.
 - v156: the header line "Program version" is only the number. Task 91 (18.107): the assumptions were checked on a real Suricata 7.0.3, a replayed capture, a Go benchmark and the specifications (section 14); the first draft was corrected where the checks disagreed (an exception never touches the engine, the editor already colours rules, MCP on 2026-07-28); the owner's answers are recorded; AI is on by default; ntopng and EveBox stay optional; bypass and offloads keep their defaults; every setting explains itself (section 18). Superseded drafts removed. No code.
@@ -1454,7 +1456,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 88 | Capture of a whole network: capture modes | **planned** (18.104) | | 18.104 |
 | 89 | The top bar with five controls and a menu of languages | **done** (v0.82.0) (18.105) | v0.82.0 | 18.105 |
 | 90 | A menu of themes, like the menu of languages | **done** (v0.83.0) (18.106) | v0.83.0 | 18.106 |
-| 92 | Panel v2, the shell: the menu groups, the top bar, the pivot menu, the tooltip dictionary, the guided tour | **in progress** (18.108): the menu groups are done (v0.94.0) | | 18.108 |
+| 92 | Panel v2, the shell: the menu groups, the top bar, the pivot menu, the tooltip dictionary, the guided tour | **in progress** (18.108): the menu groups are done (v0.94.0), the tooltips and the help menu are done (v0.95.0, on a branch) | | 18.108 |
 | 91 | Panel v2: a SIEM layout, tooltips, a tour, AI access, the migration of ntopng and EveBox | **planned** (18.107): wireframes and decisions D370 to D410; the work is proposed as tasks 92 to 108 | | 18.107 |
 
 **Rules for the tasks not yet done.** Decided on the request of 2026-10-31 (`todo.md`), "choose yourself". General rules for all of them: (1) Nothing is shown that the program cannot really do: the IPS page does not say "dry run" unless a drop is really tested (task 42 calls what it does a "rule test"). (2) Every change of the system goes through a verb of section 4.5; the panel never writes outside `/var/lib/dpistack`. (3) Every action that changes something is written to the audit log (task 35) with the user, the time, the address and the result. (4) The permission of the user is checked in the panel for every route (task 34), the verbs trust the panel. (5) There are no resource budgets for the panel. (6) New screens follow the design of 9.1 and work in both themes.
@@ -4606,7 +4608,16 @@ Rules, each with a test:
 2. **The words.** The group names are plain page text, translated in `i18n/ru.json` (Обнаружение, Аналитика, Защита, Платформа; "Verify" already had a Russian text, "Проверить", from the Backups button). The entries "Monitoring" and "System" are removed from the dictionary because no text uses them any more.
 3. **Tests.** `test/shell.test.mjs` reads the markup and checks the order of the groups, the screens of each, that every screen of `VIEWS` has one place, and that Overview has no heading. Four tests that looked for a screen inside the old groups (`ips`, `exceptions`, `network`, `traffic`) name the new ones.
 
-**Not in this part (still task 92).** The top bar with the global search and the one time range, the `?` button, the pivot menu, the tooltip dictionary and its test, the guided tour. The AI group of the design comes with task 106; the Mode rename with task 94.
+**Not in this part (still task 92).** The top bar with the global search and the one time range, the pivot menu, the guided tour. The AI group of the design comes with task 106; the Mode rename with task 94.
+
+**The second part (v0.95.0): tooltips and the `?` menu.**
+
+1. **The dictionary.** `panel/web/help/en.json` and `ru.json`, one text for each id (`overview.flow`, `rules.sets` and so on), at most 280 characters. The folder is in the `go:embed` line of `embed.go`. An element that carries `data-help="id"` gets a button `(?)` as its last child (`modules/help.js`); the tip opens on hover, on keyboard focus and on a click, a click keeps it open, Escape closes it and gives the focus back to the button, and it is placed under the button or above it when there is no room. The text of a tip is set with `textContent` and is not run through the page dictionary (it comes from the file of the language that is on, and changes with the language).
+2. **The first set.** Nine headings of static pages carry a tip: Traffic by application, Remote addresses and Checks on the Overview, Rule sets and Disabled rules on Rules, Capture chain on Network, Readiness on IPS, Alert Center, Security check. Headings that already have a visible explanation under them (Rules that drop, API tokens, Blocked and allowed hosts) were left out on purpose: a tip would repeat the text.
+3. **The `?` menu.** A sixth control in the top bar, before the account menu, opens a menu with "Page tooltips" (a checkbox; off hides every (?) and closes an open tip) and "Documentation" (a link to `docs/` of the repository, set by `app.js` like the GitHub link). `popMenu` in `topbar.js` is the one open and close behaviour; `userMenu` and `helpMenu` use it.
+4. **Tests.** `test/help.test.mjs`: every id used by the page has a text in both languages and no text is unused, the length limit, the Russian text differs from the English one, the folder is embedded, the switch is kept and survives a browser that refuses storage, the placement, the tip on hover, click, focus and Escape on a stand in for the page, the language change of an open tip, a dictionary that cannot be loaded, and the menu. `test/topbar.test.mjs` lists the six controls.
+
+**Still to come for the tooltips.** Tips on the headings and column headers that scripts draw, on each key of Settings (the settings already have their own help, section 18 of 18.107), and on status words; the preference moves from the browser to the account with the tour.
 
 **Decisions.**
 
@@ -4614,3 +4625,6 @@ Rules, each with a test:
 | --- | --- |
 | D411 | **Overview has no heading.** The design draws "OVERVIEW" over the one entry "Overview"; a heading that only repeats its one entry is noise, so the group has an accessible name and no visible label. "Six groups" in point 1 of 18.107 counts the groups under Overview |
 | D412 | **"Verify" has one Russian text.** The page dictionary has one translation for one English text, and the Backups button already is "Verify" ("Проверить"). The group uses it; a different word for the group would need a context in the dictionary, which one heading does not justify |
+| D413 | **The tips switch lives in the browser for now.** The design keeps it as a preference of the account; the account preferences of task 86 are a Go file with a fixed list of keys, and one switch does not justify a change of the API on its own. It moves there with the tour (the same `PUT /api/me/prefs`), and the browser value is read once as the starting value |
+| D414 | **A tip is attached in the page, not drawn by a script, in this part.** `data-help` on a static heading is checkable by a test that reads `index.html` (every id has both texts, none is unused). Headings that scripts make get their tips when each screen is reworked; the helper `attach(scope)` is there for them |
+| D415 | **The `?` menu holds what works.** The design lists the tour and the shortcuts too; a row that does nothing is worse than no row, so they are added by the tasks that build them |
