@@ -1,11 +1,12 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v160** (2026-12-14)
-**Program version: v0.96.0**
+**Document version: v161** (2026-12-14)
+**Program version: v0.97.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
+- v0.97.0: task 92, fourth part (18.108). The pivot menu: the addresses, the domain, the rule number and the application of an event (open its details) and the remote addresses of the Overview are small buttons; a click opens one menu with "Search events with this ..." (it fills the filters of Events, like the search box) and "Copy".
 - v0.96.0: task 92, third part (18.108). The top bar has a search box: a line such as `10.0.0.5 sid:2001219 sev:1 "bad.com"` opens Events with those filters set, on all event types, and the line stays in the address (`#events?q=...`) so it can be shared. Words it cannot use yet are named on the screen. `/` moves the focus to the box. The box is hidden for a role that may not see Events.
 - v0.95.0: task 92, second part (18.108). Tooltips come from one dictionary (`help/en.json`, `help/ru.json`, an id for each text, at most 280 characters, a test for a missing or an unused id): an element with `data-help` gets a (?) button that opens its tip on hover, on focus and on a click and closes on Escape. The top bar has a `?` menu with the page tooltips on or off and a link to the documentation. Eight headings carry a tip as the first set.
 - v0.94.0: task 92, first part (18.108). The menu follows the work of a SIEM: Overview alone on top, then Detect (Alerts, Events, Traffic, Network), Insights (Metrics, History), Protect (Rules, Exceptions, IPS), Verify (Tests), Platform (Components, Logs, Backups, Configs) and Admin (Settings, Audit, Security, Account); the old groups Monitoring, Protection and System are gone. The screens, their addresses (`#alerts`, `#ips` and the rest) and the roles are the same.
@@ -42,6 +43,7 @@ Program changelog. Only the last five entries are kept; older ones are deleted (
 - v0.65.0: 18.82. `PANEL_2FA_REQUIRED=privileged` asks for a second factor only the accounts that may change the system; `-require-2fa` takes yes, privileged or no (bare means yes).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v161: v0.97.0. Task 92 fourth part, 18.108 with decisions D419 to D421.
 - v160: v0.96.0. Task 92 third part, 18.108 with decisions D416 to D418. The tooltips branch was merged into `dev` (fast forward, CI green); `main` is untouched since v0.94.0 on the owner's request.
 - v159: v0.95.0. Task 92 second part, 18.108 with decisions D413 to D415. The work is on the branch `task-92-help`, not merged into `dev` or `main` yet.
 - v158: v0.94.0 is released (PR 158 merged `dev` into `main` as `f25a65b`, CI of `main` green, tag on `f25a65b`, release workflow green, 8 assets; the installer matches its .sha256 and the bundle in main). No code change.
@@ -1458,7 +1460,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 88 | Capture of a whole network: capture modes | **planned** (18.104) | | 18.104 |
 | 89 | The top bar with five controls and a menu of languages | **done** (v0.82.0) (18.105) | v0.82.0 | 18.105 |
 | 90 | A menu of themes, like the menu of languages | **done** (v0.83.0) (18.106) | v0.83.0 | 18.106 |
-| 92 | Panel v2, the shell: the menu groups, the top bar, the pivot menu, the tooltip dictionary, the guided tour | **in progress** (18.108): the menu groups are done (v0.94.0), the tooltips and the help menu (v0.95.0) and the search box (v0.96.0) are done on `dev`; `main` stays at v0.94.0 for now | | 18.108 |
+| 92 | Panel v2, the shell: the menu groups, the top bar, the pivot menu, the tooltip dictionary, the guided tour | **in progress** (18.108): the menu groups are done (v0.94.0), the tooltips and the help menu (v0.95.0), the search box (v0.96.0) and the first pivot menu (v0.97.0) are done on `dev`; `main` stays at v0.94.0 for now | | 18.108 |
 | 91 | Panel v2: a SIEM layout, tooltips, a tour, AI access, the migration of ntopng and EveBox | **planned** (18.107): wireframes and decisions D370 to D410; the work is proposed as tasks 92 to 108 | | 18.107 |
 
 **Rules for the tasks not yet done.** Decided on the request of 2026-10-31 (`todo.md`), "choose yourself". General rules for all of them: (1) Nothing is shown that the program cannot really do: the IPS page does not say "dry run" unless a drop is really tested (task 42 calls what it does a "rule test"). (2) Every change of the system goes through a verb of section 4.5; the panel never writes outside `/var/lib/dpistack`. (3) Every action that changes something is written to the audit log (task 35) with the user, the time, the address and the result. (4) The permission of the user is checked in the panel for every route (task 34), the verbs trust the panel. (5) There are no resource budgets for the panel. (6) New screens follow the design of 9.1 and work in both themes.
@@ -4610,7 +4612,7 @@ Rules, each with a test:
 2. **The words.** The group names are plain page text, translated in `i18n/ru.json` (Обнаружение, Аналитика, Защита, Платформа; "Verify" already had a Russian text, "Проверить", from the Backups button). The entries "Monitoring" and "System" are removed from the dictionary because no text uses them any more.
 3. **Tests.** `test/shell.test.mjs` reads the markup and checks the order of the groups, the screens of each, that every screen of `VIEWS` has one place, and that Overview has no heading. Four tests that looked for a screen inside the old groups (`ips`, `exceptions`, `network`, `traffic`) name the new ones.
 
-**Not in this part (still task 92).** The one time range, the pivot menu, the guided tour. The AI group of the design comes with task 106; the Mode rename with task 94.
+**Not in this part (still task 92).** The one time range, the guided tour, and the rest of the pivot menu (18.107 lists asset, traffic, exception, block and look up). The AI group of the design comes with task 106; the Mode rename with task 94.
 
 **The second part (v0.95.0): tooltips and the `?` menu.**
 
@@ -4630,6 +4632,13 @@ Rules, each with a test:
 5. **The box.** First control of the top bar, `/` from anywhere that is not a field moves the focus to it, Escape leaves it. It is hidden for a role without the Events screen. The syntax is in the `title` of the box.
 6. **Tests.** `test/search.test.mjs` (words, keys, bare forms, unsupported words, the filters selecting events through the real `filterEvents`, the address, the single use of a pending search, the keys of `wire`, the page); `ui-check` types a line, checks the fields of Events, the address and the message about an ignored word.
 
+**The fourth part (v0.97.0): the pivot menu.**
+
+1. **The component.** `modules/pivot.js`: `chip(doc, kind, value)` makes a button with `data-pivot="kind:value"`; one click handler on the document opens one menu (`#pivot-menu`, fixed to the window, placed by the same `place` as the tips) with the items of the kind (`itemsFor`): "Search events with this address / domain / rule / application" and "Copy". The kind ends at the first colon, so an IPv6 address keeps its own. Escape closes it and gives the focus back to the chip; a click elsewhere, a scroll, a resize and a second click on the chip close it; the focus moves into the menu when it opens.
+2. **What each item calls.** Search is the search box: `queryFor(kind, value)` writes the line (`ip:10.0.0.5`, `domain:bad.com`, `sid:2001219`, `app:tls`, with quotes around a value with a space) and `runSearch` of `app.js` runs it, so the filters, the address `#events?q=...` and the box all agree; a test parses every line the menu writes with `parseSearch`. Copy uses the clipboard and, on a page without it (plain http on a local network), a hidden field with `execCommand`.
+3. **Where the buttons are.** The open details of an event on Events (its two addresses, the rule number, the domain and the application, each once, from `pivotsOf`) and the remote addresses of the Overview. Other tables (Alerts, Traffic, IPS) get them when each is reworked (D420).
+4. **Tests.** `test/pivot.test.mjs` (the lines, the items, `pivotsOf`, open and close, the focus, a value with colons, the clipboard and its fallback, the wiring) and a step of `ui-check` that opens an event, clicks a value, runs Search and compares the address filter, the address bar and the box.
+
 **Still to come for the tooltips.** Tips on the headings and column headers that scripts draw, on each key of Settings (the settings already have their own help, section 18 of 18.107), and on status words; the preference moves from the browser to the account with the tour.
 
 **Decisions.**
@@ -4644,3 +4653,6 @@ Rules, each with a test:
 | D416 | **The search maps onto the filters that Events already has.** A new query language over the same data would be a second place to keep right. The screen shows the result in its own fields, so a person sees how the line was understood and can change it there |
 | D417 | **A search is part of the address.** `#events?q=` (a test of the shell module refused any text after the screen name; it now says that a search keeps its screen and that an unknown name with a query is still no screen). The address is set with `replaceState`, so the browser does not start the screen twice |
 | D418 | **The one time range waits.** Today every screen keeps its own period; one range for Detect and Insights needs a shared state and a place in the account preferences (D413), and touches every screen. It comes with the move of the preferences, not as a half measure here |
+| D419 | **The first pivot menu has two items.** The design lists seven; an item has to be "a link or a call that exists". Search and Copy do; the asset, the traffic of a host, the owner look up exist only when the screens of tasks 93 to 97 do. The Block and Create exception buttons of an event stay where they are until the menu can carry them on every screen, so there is one way to do each thing on each screen, not two |
+| D420 | **A value is a button only where the screen draws it from its own data.** Events and the Overview now; the tables of Alerts, Traffic and IPS are rebuilt by their own tasks and take the same `chip()` there. Doing all of them by editing text out of cells would be a second, worse version |
+| D421 | **The filters of Events stay when the screen is left.** The fields are part of the page and keep what was typed, a search from the box or a pivot sets them and a new one replaces them. This was already so before the search box; a "clear" button belongs to the rework of Events (task 93) |

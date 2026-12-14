@@ -21,6 +21,7 @@ import { start as startHistory } from "./modules/history.js";
 import * as topbar from "./modules/topbar.js";
 import * as help from "./modules/help.js";
 import * as search from "./modules/search.js";
+import * as pivot from "./modules/pivot.js";
 import { start as startSettings } from "./modules/settings.js";
 import * as account from "./modules/account.js";
 import * as login from "./modules/login.js";
@@ -771,11 +772,14 @@ const tips = help.start({
 });
 i18n.onChange(() => tips.reload());
 topbar.helpMenu(document, tips);
-search.wire(document, $("global-search"), (text) => {
+function runSearch(text) {
   search.setPending(text);
+  $("global-search").value = text;
   showView("events");
   history.replaceState(null, "", search.hashOf(text)); // the search stays in the address, so it can be shared
-});
+}
+search.wire(document, $("global-search"), runSearch);
+pivot.start({ doc: document, onSearch: runSearch, copy: (text) => pivot.copyText(document, navigator, text) });
 const userMenu = topbar.userMenu(document);
 $("user-account").addEventListener("click", () => {
   userMenu.close();

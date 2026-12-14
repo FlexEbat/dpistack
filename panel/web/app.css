@@ -658,3 +658,10 @@ dialog[open]::backdrop { animation: scrim-in var(--dur-3) var(--ease-decel); }
 .gsearch[hidden] { display: none; }
 .gsearch input { width: 100%; min-height: 34px; padding: var(--s1) var(--s3); background: var(--card); border: 1px solid var(--edge); border-radius: var(--r-full); color: var(--text); font-size: var(--t-sm); }
 .gsearch input:focus { border-color: var(--accent); }
+
+/* the pivot menu (task 92): a value that can be searched is a small button */
+.pivot-chip { appearance: none; background: transparent; border: 1px solid var(--edge); border-radius: var(--r-full); padding: 1px var(--s3); font: inherit; font-size: var(--t-sm); color: var(--text); cursor: pointer; }
+.pivot-chip:hover, .pivot-chip[aria-expanded="true"] { background: var(--hover); }
+.pivots { align-items: center; flex-wrap: wrap; }
+.pivot-menu { position: fixed; right: auto; z-index: 60; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

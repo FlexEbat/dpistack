@@ -2,6 +2,7 @@ import { dateLocale } from "./i18n.js";
 import { fromEvent, setDraft } from "./exceptions-model.js";
 import { blockTargets } from "./ips-model.js";
 import { remoteEnd } from "./geo-model.js";
+import { chip, pivotsOf } from "./pivot.js";
 import { fillGeo } from "./geo.js";
 import { activeFilters, exportName, filterEvents, groupBy, related, since, sidHistory, toCSV, toJSON } from "./events-model.js";
 
@@ -149,6 +150,14 @@ export function start(api, els, onError, initial = null) {
     const details = el("details");
     details.append(el("summary", "", summarize(ev.type, ev.event) || "(no description)"));
     details.append(el("pre", "log", JSON.stringify(ev.event, null, 2)));
+    // what the event is about, each value a button with the pivot menu
+    const about = pivotsOf(ev.event);
+    if (about.length) {
+      const line = el("div", "toolbar pivots");
+      line.append(el("span", "muted", "Search for"));
+      for (const p of about) line.append(chip(document, p.kind, p.value));
+      details.append(line);
+    }
     const actions = el("div", "toolbar");
     const add = (label, fn) => {
       const b = el("button", "", label);

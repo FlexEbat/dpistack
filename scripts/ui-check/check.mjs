@@ -355,6 +355,28 @@ const chooseTheme = async (code) => {
   await page.type("#global-search", "port:443 evil");
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => /port:443/.test(document.getElementById("events-error").textContent), { timeout: 10000 }).catch(() => problems.push("search: a word that cannot be used was not named"));
+  // a value of an event is a button with the pivot menu: its search fills the filters of Events
+  await page.evaluate(() => {
+    for (const id of ["ev-q", "ev-ip", "ev-sid", "ev-category", "ev-proto", "ev-domain", "ev-severity"]) document.getElementById(id).value = ""; // the last search left its filters
+    document.querySelector('button[data-view="events"]').click();
+  });
+  await new Promise((r) => setTimeout(r, 900));
+  await page.evaluate(() => document.querySelector("#view-events details summary")?.click());
+  const chipText = await page.evaluate(() => document.querySelector("#view-events .pivot-chip")?.textContent || "");
+  if (!chipText) problems.push("pivot: an open event has no value buttons");
+  else {
+    await page.evaluate(() => document.querySelector("#view-events .pivot-chip").click());
+    const pm = await page.evaluate(() => {
+      const m = document.getElementById("pivot-menu");
+      return { shown: !m.hidden, items: [...m.querySelectorAll("button")].length };
+    });
+    if (!pm.shown || pm.items !== 2) problems.push(`pivot: the menu is ${JSON.stringify(pm)}`);
+    await page.evaluate(() => document.querySelector("#pivot-menu button").click());
+    await new Promise((r) => setTimeout(r, 900));
+    const pv = await page.evaluate(() => ({ ip: document.getElementById("ev-ip").value, sid: document.getElementById("ev-sid").value, hash: location.hash, box: document.getElementById("global-search").value }));
+    if (pv.ip !== chipText) problems.push(`pivot: searching ${chipText} gave the address filter ${JSON.stringify(pv.ip)}`);
+    if (!pv.hash.startsWith("#events?q=") || pv.box !== "ip:" + chipText) problems.push(`pivot: the address is ${pv.hash} and the box ${pv.box}`);
+  }
   await page.evaluate(() => document.getElementById("translate-btn").click());
   const opened = await page.evaluate(() => {
     const m = document.querySelector("#overview .lang-pop");

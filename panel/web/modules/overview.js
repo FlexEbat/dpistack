@@ -8,6 +8,7 @@ import { ringGauge, stackedChart } from "./charts.js";
 import { connections } from "./traffic-model.js";
 import { timeline, bucketOf, ranking, talkers, remotes, fromHistory } from "./overview-traffic.js";
 import { remoteEnd } from "./geo-model.js";
+import { chip } from "./pivot.js";
 import { fillGeo, creditOf } from "./geo.js";
 import { humanBytes } from "./system.js";
 import { alertsOf, since, severityCounts, stateCards, warningItems } from "./overview-model.js";
@@ -181,6 +182,7 @@ export function renderRemote(conns, areas) {
     const line = el("span", "muted geo-line");
     line.hidden = true;
     row.insertBefore(line, row.querySelector(".share-track"));
+    row.querySelector("strong").replaceChildren(chip(document, "ip", d.ip));
     lines.push([d.ip, line]);
     list.append(row);
   });
