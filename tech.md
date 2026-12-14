@@ -1,11 +1,12 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v159** (2026-12-14)
-**Program version: v0.95.0**
+**Document version: v160** (2026-12-14)
+**Program version: v0.96.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
+- v0.96.0: task 92, third part (18.108). The top bar has a search box: a line such as `10.0.0.5 sid:2001219 sev:1 "bad.com"` opens Events with those filters set, on all event types, and the line stays in the address (`#events?q=...`) so it can be shared. Words it cannot use yet are named on the screen. `/` moves the focus to the box. The box is hidden for a role that may not see Events.
 - v0.95.0: task 92, second part (18.108). Tooltips come from one dictionary (`help/en.json`, `help/ru.json`, an id for each text, at most 280 characters, a test for a missing or an unused id): an element with `data-help` gets a (?) button that opens its tip on hover, on focus and on a click and closes on Escape. The top bar has a `?` menu with the page tooltips on or off and a link to the documentation. Eight headings carry a tip as the first set.
 - v0.94.0: task 92, first part (18.108). The menu follows the work of a SIEM: Overview alone on top, then Detect (Alerts, Events, Traffic, Network), Insights (Metrics, History), Protect (Rules, Exceptions, IPS), Verify (Tests), Platform (Components, Logs, Backups, Configs) and Admin (Settings, Audit, Security, Account); the old groups Monitoring, Protection and System are gone. The screens, their addresses (`#alerts`, `#ips` and the rest) and the roles are the same.
 - v0.93.0: task 87, fifth part (18.103). `geoip update` publishes the files as `GeoLite2-Country|City|ASN.mmdb` in `/var/lib/GeoIP` (hard links, never over a file that is not its own), `geoip-database` in `suricata.yaml` is on when the database is there and Suricata has GeoIP2, a source build gets `--enable-geoip`, ntopng in a container mounts the directory, and `dpistack status` ends with `suricata_geoip`.
@@ -41,6 +42,7 @@ Program changelog. Only the last five entries are kept; older ones are deleted (
 - v0.65.0: 18.82. `PANEL_2FA_REQUIRED=privileged` asks for a second factor only the accounts that may change the system; `-require-2fa` takes yes, privileged or no (bare means yes).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v160: v0.96.0. Task 92 third part, 18.108 with decisions D416 to D418. The tooltips branch was merged into `dev` (fast forward, CI green); `main` is untouched since v0.94.0 on the owner's request.
 - v159: v0.95.0. Task 92 second part, 18.108 with decisions D413 to D415. The work is on the branch `task-92-help`, not merged into `dev` or `main` yet.
 - v158: v0.94.0 is released (PR 158 merged `dev` into `main` as `f25a65b`, CI of `main` green, tag on `f25a65b`, release workflow green, 8 assets; the installer matches its .sha256 and the bundle in main). No code change.
 - v157: v0.94.0. Task 92 first part, 18.108 with decisions D411 and D412. Task 91 stays as designed; the index has a row for task 92.
@@ -1456,7 +1458,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 88 | Capture of a whole network: capture modes | **planned** (18.104) | | 18.104 |
 | 89 | The top bar with five controls and a menu of languages | **done** (v0.82.0) (18.105) | v0.82.0 | 18.105 |
 | 90 | A menu of themes, like the menu of languages | **done** (v0.83.0) (18.106) | v0.83.0 | 18.106 |
-| 92 | Panel v2, the shell: the menu groups, the top bar, the pivot menu, the tooltip dictionary, the guided tour | **in progress** (18.108): the menu groups are done (v0.94.0), the tooltips and the help menu are done (v0.95.0, on a branch) | | 18.108 |
+| 92 | Panel v2, the shell: the menu groups, the top bar, the pivot menu, the tooltip dictionary, the guided tour | **in progress** (18.108): the menu groups are done (v0.94.0), the tooltips and the help menu (v0.95.0) and the search box (v0.96.0) are done on `dev`; `main` stays at v0.94.0 for now | | 18.108 |
 | 91 | Panel v2: a SIEM layout, tooltips, a tour, AI access, the migration of ntopng and EveBox | **planned** (18.107): wireframes and decisions D370 to D410; the work is proposed as tasks 92 to 108 | | 18.107 |
 
 **Rules for the tasks not yet done.** Decided on the request of 2026-10-31 (`todo.md`), "choose yourself". General rules for all of them: (1) Nothing is shown that the program cannot really do: the IPS page does not say "dry run" unless a drop is really tested (task 42 calls what it does a "rule test"). (2) Every change of the system goes through a verb of section 4.5; the panel never writes outside `/var/lib/dpistack`. (3) Every action that changes something is written to the audit log (task 35) with the user, the time, the address and the result. (4) The permission of the user is checked in the panel for every route (task 34), the verbs trust the panel. (5) There are no resource budgets for the panel. (6) New screens follow the design of 9.1 and work in both themes.
@@ -4608,7 +4610,7 @@ Rules, each with a test:
 2. **The words.** The group names are plain page text, translated in `i18n/ru.json` (Обнаружение, Аналитика, Защита, Платформа; "Verify" already had a Russian text, "Проверить", from the Backups button). The entries "Monitoring" and "System" are removed from the dictionary because no text uses them any more.
 3. **Tests.** `test/shell.test.mjs` reads the markup and checks the order of the groups, the screens of each, that every screen of `VIEWS` has one place, and that Overview has no heading. Four tests that looked for a screen inside the old groups (`ips`, `exceptions`, `network`, `traffic`) name the new ones.
 
-**Not in this part (still task 92).** The top bar with the global search and the one time range, the pivot menu, the guided tour. The AI group of the design comes with task 106; the Mode rename with task 94.
+**Not in this part (still task 92).** The one time range, the pivot menu, the guided tour. The AI group of the design comes with task 106; the Mode rename with task 94.
 
 **The second part (v0.95.0): tooltips and the `?` menu.**
 
@@ -4618,6 +4620,15 @@ Rules, each with a test:
 4. **Tests.** `test/help.test.mjs`: every id used by the page has a text in both languages and no text is unused, the length limit, the Russian text differs from the English one, the folder is embedded, the switch is kept and survives a browser that refuses storage, the placement, the tip on hover, click, focus and Escape on a stand in for the page, the language change of an open tip, a dictionary that cannot be loaded, and the menu. `test/topbar.test.mjs` lists the six controls.
 
 5. **Found by the browser check.** Closing a tip with Escape gives the focus back to its button, and that focus opened the tip again (the script now mutes its own focus move; the test stand in for the page fires `focusin` on `focus()` so the loop is covered). A tip is fixed to the window, so it closes on scroll and resize instead of being left behind. `scripts/ui-check/check.mjs` knows the sixth control and drives the `?` menu, a tip (open, inside the window, Escape) and the switch.
+
+**The third part (v0.96.0): the search box.**
+
+1. **Syntax.** Words are separated by spaces; `"a phrase"` and `key:"a phrase"` stay whole. Keys: `ip:`, `sid:`, `sev:` (or `severity:`, 1 to 3), `app:` (or `proto:`), `domain:` (or `sni:`), `category:`. A bare address (IPv4 or IPv6), a bare rule number (6 to 9 digits) and a bare domain are recognised; every other word is text for the event search (`q`). `modules/search.js` is pure (`parseSearch`, `hashOf`, `textOf`) and has no DOM work at import.
+2. **What it does.** Enter calls `showView("events")` with the parsed filters, which `events.js` puts into its own fields before the first load, so the screen shows exactly what a person could have typed there. The type is "All types" unless the line has a rule number or a severity (only alerts have them). The server still filters by type, text and time only; the other filters work on the loaded events, and the screen already says so.
+3. **Words it cannot use yet** (`src:`, `dst:`, `port:`, `country:`, `host:`, a `sev:` outside 1 to 3, a `sid:` that is not a number) are not dropped quietly: the screen prints "Ignored by the search, not supported yet: ..." under the filters. They arrive with the flow and alert store of D392.
+4. **The address.** `#events?q=<line>` carries the search, written with `history.replaceState` so no second screen start happens. `viewFromHash` reads only the part before `?`, so a shared link opens the screen and, at the first sign in, the search (`app.js` sets it as pending before the first `showView`). `showView` rewrites the address only when the screen differs, so a search in the address survives.
+5. **The box.** First control of the top bar, `/` from anywhere that is not a field moves the focus to it, Escape leaves it. It is hidden for a role without the Events screen. The syntax is in the `title` of the box.
+6. **Tests.** `test/search.test.mjs` (words, keys, bare forms, unsupported words, the filters selecting events through the real `filterEvents`, the address, the single use of a pending search, the keys of `wire`, the page); `ui-check` types a line, checks the fields of Events, the address and the message about an ignored word.
 
 **Still to come for the tooltips.** Tips on the headings and column headers that scripts draw, on each key of Settings (the settings already have their own help, section 18 of 18.107), and on status words; the preference moves from the browser to the account with the tour.
 
@@ -4630,3 +4641,6 @@ Rules, each with a test:
 | D413 | **The tips switch lives in the browser for now.** The design keeps it as a preference of the account; the account preferences of task 86 are a Go file with a fixed list of keys, and one switch does not justify a change of the API on its own. It moves there with the tour (the same `PUT /api/me/prefs`), and the browser value is read once as the starting value |
 | D414 | **A tip is attached in the page, not drawn by a script, in this part.** `data-help` on a static heading is checkable by a test that reads `index.html` (every id has both texts, none is unused). Headings that scripts make or rewrite get their tips when each screen is reworked; the helper `attach(scope)` is there for them |
 | D415 | **The `?` menu holds what works.** The design lists the tour and the shortcuts too; a row that does nothing is worse than no row, so they are added by the tasks that build them |
+| D416 | **The search maps onto the filters that Events already has.** A new query language over the same data would be a second place to keep right. The screen shows the result in its own fields, so a person sees how the line was understood and can change it there |
+| D417 | **A search is part of the address.** `#events?q=` (a test of the shell module refused any text after the screen name; it now says that a search keeps its screen and that an unknown name with a query is still no screen). The address is set with `replaceState`, so the browser does not start the screen twice |
+| D418 | **The one time range waits.** Today every screen keeps its own period; one range for Detect and Insights needs a shared state and a place in the account preferences (D413), and touches every screen. It comes with the move of the preferences, not as a half measure here |

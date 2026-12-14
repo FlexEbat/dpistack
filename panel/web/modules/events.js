@@ -60,7 +60,7 @@ function when(iso) {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(dateLocale());
 }
 
-export function start(api, els, onError) {
+export function start(api, els, onError, initial = null) {
   let source = null;
   let running = true;
   let loaded = []; // the events of the last load, newest first
@@ -372,7 +372,16 @@ export function start(api, els, onError) {
     if (event.key === "Enter") load();
   };
 
-  load();
+  // A search from the top bar opens the screen with its filters set, on all types of event.
+  if (initial) {
+    const f = initial.filters;
+    els.type.replaceChildren(option("", "All types"), option("alert", "alert"));
+    els.type.value = f.sid || f.severity ? "alert" : "";
+    els.q.value = f.q;
+    for (const k of ["ip", "sid", "category", "proto", "severity", "domain"]) els[k].value = f[k];
+  }
+  const first = load();
+  if (initial && initial.ignored.length) first.then(() => (els.error.textContent = `Ignored by the search, not supported yet: ${initial.ignored.join(" ")}`));
   return () => {
     running = false;
     stopFollow();

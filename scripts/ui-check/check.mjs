@@ -304,12 +304,12 @@ const chooseTheme = async (code) => {
 // checked each screen's content, so here only the layout and the headings.
 {
   await page.setViewport({ width: 1440, height: 900 });
-  // the top bar holds the account menu, help, GitHub, the version, the language and the theme, and nothing else
+  // the top bar holds search, the account menu, help, GitHub, the version, the language and the theme, and nothing else
   const bar = await page.evaluate(() => [...document.querySelectorAll("#overview > header .corner > *")].filter((e) => e.offsetParent).map((e) => e.id || e.querySelector("button, a")?.id));
-  const allowed = new Set(["theme-btn", "translate-btn", "version-badge", "github-link", "user-btn", "help-btn"]);
+  const allowed = new Set(["theme-btn", "translate-btn", "version-badge", "github-link", "user-btn", "help-btn", "search-box"]);
   const extra = bar.filter((id) => !allowed.has(id));
   if (extra.length) problems.push(`top bar: unexpected controls ${JSON.stringify(extra)}`);
-  for (const need of ["theme-btn", "translate-btn", "github-link", "user-btn", "help-btn"]) if (!bar.includes(need)) problems.push(`top bar: ${need} is missing`);
+  for (const need of ["theme-btn", "translate-btn", "github-link", "user-btn", "help-btn", "search-box"]) if (!bar.includes(need)) problems.push(`top bar: ${need} is missing`);
   // the ? menu and the tips: the menu opens and closes with Escape, a tip opens on a click
   // beside its heading and stays inside the window, and the switch hides every (?)
   await page.evaluate(() => document.getElementById("help-btn").click());
@@ -342,6 +342,19 @@ const chooseTheme = async (code) => {
   await page.evaluate(() => document.getElementById("help-tips").click());
   if (!(await seen())) problems.push("help: the (?) did not come back with the tips on");
   await page.keyboard.press("Escape");
+  // the search box opens Events with the filters of the line, keeps the line in the
+  // address, and says which words it could not use
+  await page.click("#global-search");
+  await page.type("#global-search", "sid:2001219 sev:1 app:tls");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => !document.getElementById("view-events").hidden, { timeout: 10000 }).catch(() => problems.push("search: Enter did not open Events"));
+  const sr = await page.evaluate(() => ({ sid: document.getElementById("ev-sid").value, sev: document.getElementById("ev-severity").value, proto: document.getElementById("ev-proto").value, hash: location.hash }));
+  if (sr.sid !== "2001219" || sr.sev !== "1" || sr.proto !== "tls") problems.push(`search: the filters are ${JSON.stringify(sr)}`);
+  if (!sr.hash.startsWith("#events?q=")) problems.push(`search: the address is ${sr.hash}`);
+  await page.$eval("#global-search", (e) => (e.value = ""));
+  await page.type("#global-search", "port:443 evil");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => /port:443/.test(document.getElementById("events-error").textContent), { timeout: 10000 }).catch(() => problems.push("search: a word that cannot be used was not named"));
   await page.evaluate(() => document.getElementById("translate-btn").click());
   const opened = await page.evaluate(() => {
     const m = document.querySelector("#overview .lang-pop");

@@ -12,7 +12,8 @@ test("the address names a screen, and only a screen", () => {
   assert.equal(viewFromHash("#events", VIEWS), "events");
   assert.equal(viewFromHash("#/events", VIEWS), "events");
   assert.equal(viewFromHash("#nothing", VIEWS), "");
-  assert.equal(viewFromHash("#events?x=1", VIEWS), "");
+  assert.equal(viewFromHash("#events?q=10.0.0.5", VIEWS), "events", "a search keeps its screen");
+  assert.equal(viewFromHash("#nothing?q=1", VIEWS), "");
   assert.equal(viewFromHash("", VIEWS), "");
   assert.equal(viewFromHash(undefined, VIEWS), "");
   assert.equal(hashOf("backups"), "#backups");

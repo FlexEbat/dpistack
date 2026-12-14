@@ -604,6 +604,8 @@
   "Scan this code with an authenticator app, or type the secret into it, then enter the first code the app shows.": "Отсканируйте этот код приложением-аутентификатором или введите в него секрет, затем введите первый показанный код.",
   "Scope": "Область действия",
   "Search": "Поиск",
+  "Search events": "Поиск событий",
+  "Search events (press /)": "Поиск событий (нажмите /)",
   "Search results": "Результаты поиска",
   "Search settings": "Поиск по настройкам",
   "Secret removed.": "Секрет удалён.",
@@ -836,6 +838,7 @@
   "Will be": "Будет",
   "With ACCESS_MODE=caddy: a domain name that points at this host, for a public certificate that Caddy gets and renews (ports 80 and 443 must reach the host). Empty: Caddy's own local CA signs the certificate and the browser trusts its root once (dpistack tls show).": "При ACCESS_MODE=caddy: доменное имя, указывающее на этот хост, для публичного сертификата, который Caddy получает и обновляет сам (порты 80 и 443 должны быть доступны). Пусто: сертификат подписывает локальный центр Caddy, а корневой сертификат браузер принимает один раз (dpistack tls show).",
   "With no choice, a new exception never expires (setting EXCEPTIONS_DEFAULT_DAYS is 0).": "Если срок не выбран, новое исключение не истекает (настройка EXCEPTIONS_DEFAULT_DAYS равна 0).",
+  "Words: ip: sid: sev: app: domain: category:. A bare address, rule number or domain is recognised. Press / to search.": "Слова: ip: sid: sev: app: domain: category:. Просто адрес, номер правила или домен тоже распознаются. Нажмите /, чтобы искать.",
   "Worst severity": "Наибольшая важность",
   "Write events to eve.json (needed by the panel and the watchdog).": "Писать события в eve.json (нужен панели и watchdog).",
   "You:": "Вы:",
@@ -1188,6 +1191,10 @@
   "GeoIP is off (GEOIP=off)": "GeoIP выключен (GEOIP=off)"
  },
  "patterns": [
+  {
+   "en": "Ignored by the search, not supported yet: {a}",
+   "ru": "Поиск это не учитывает, пока не поддерживается: {a}"
+  },
   {
    "en": "{n} items",
    "plural": "n",

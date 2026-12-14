@@ -652,3 +652,9 @@ dialog[open]::backdrop { animation: scrim-in var(--dur-3) var(--ease-decel); }
 .menu-pop a { display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); border-radius: var(--r-sm); color: var(--text); text-decoration: none; cursor: pointer; }
 .menu-pop a:hover { background: var(--hover); }
 .menu-pop button[aria-checked="true"]::before { content: "\2713"; }
+
+/* the search box of the top bar (task 92) */
+.gsearch { flex: 0 1 190px; min-width: 130px; }
+.gsearch[hidden] { display: none; }
+.gsearch input { width: 100%; min-height: 34px; padding: var(--s1) var(--s3); background: var(--card); border: 1px solid var(--edge); border-radius: var(--r-full); color: var(--text); font-size: var(--t-sm); }
+.gsearch input:focus { border-color: var(--accent); }

@@ -5,7 +5,7 @@
 // viewFromHash returns the screen named by "#events" (or "#/events"), or ""
 // when it is not one of the screens.
 export function viewFromHash(hash, views) {
-  const name = String(hash || "").replace(/^#\/?/, "");
+  const name = String(hash || "").replace(/^#\/?/, "").split("?")[0];
   return views.includes(name) ? name : "";
 }
 

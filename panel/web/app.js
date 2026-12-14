@@ -20,6 +20,7 @@ import { start as startExceptions } from "./modules/exceptions.js";
 import { start as startHistory } from "./modules/history.js";
 import * as topbar from "./modules/topbar.js";
 import * as help from "./modules/help.js";
+import * as search from "./modules/search.js";
 import { start as startSettings } from "./modules/settings.js";
 import * as account from "./modules/account.js";
 import * as login from "./modules/login.js";
@@ -449,6 +450,7 @@ const SCREENS = {
         },
       },
       showLogin,
+      search.takePending(),
     ),
 };
 
@@ -456,7 +458,7 @@ let current = "";
 
 function showView(name) {
   current = name;
-  if (location.hash !== shell.hashOf(name)) location.hash = shell.hashOf(name);
+  if (shell.viewFromHash(location.hash, VIEWS) !== name) location.hash = shell.hashOf(name);
   const btn = document.querySelector(`#nav button[data-view="${name}"]`);
   if (btn) $("page-title").textContent = btn.textContent.trim();
   show("overview"); // the signed-in page
@@ -503,6 +505,7 @@ async function showOverview() {
   // The address names the screen; one the user may not use opens Overview.
   const wanted = shell.viewFromHash(location.hash, VIEWS);
   const allowed = wanted && account.visibleViews([wanted], me.perms).length;
+  if (allowed && wanted === "events") search.setPending(search.textOf(location.hash)); // a shared search opens with its filters
   showView(allowed ? wanted : "overview");
   // A page that was not opened over HTTPS says so, once for each load of it.
   notice.show();
@@ -514,6 +517,7 @@ async function showOverview() {
   // The top bar: the name of the signed-in user.
   $("user-name").textContent = me.name || "User";
   $("user-account").hidden = !account.visibleViews(["account"], me.perms).length;
+  $("search-box").hidden = !account.visibleViews(["events"], me.perms).length;
   stopVersion?.();
   stopVersion = startVersion(api, {
     badge: $("version-badge"),
@@ -767,6 +771,11 @@ const tips = help.start({
 });
 i18n.onChange(() => tips.reload());
 topbar.helpMenu(document, tips);
+search.wire(document, $("global-search"), (text) => {
+  search.setPending(text);
+  showView("events");
+  history.replaceState(null, "", search.hashOf(text)); // the search stays in the address, so it can be shared
+});
 const userMenu = topbar.userMenu(document);
 $("user-account").addEventListener("click", () => {
   userMenu.close();
