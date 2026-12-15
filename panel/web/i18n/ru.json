@@ -40,6 +40,8 @@
   "Access token for /metrics. Stored apart.": "Токен доступа к /metrics. Хранится отдельно.",
   "Account": "Учётная запись",
   "Account sections": "Разделы учётной записи",
+  "Security sections": "Разделы безопасности",
+  "Users and roles": "Пользователи и роли",
   "Acknowledge": "Подтвердить",
   "Acknowledged": "Подтверждено",
   "Acknowledging or snoozing changes only what this page shows. To stop Suricata from alerting on a rule, use Exceptions.": "Подтверждение и откладывание меняют только то, что показывает эта страница. Чтобы Suricata перестала оповещать по правилу, используйте «Исключения».",

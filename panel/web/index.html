@@ -625,12 +625,32 @@
   <div id="view-security" hidden>
     <p id="sec-error" class="error" role="alert"></p>
     <p id="sec-message" class="muted" aria-live="polite"></p>
+    <div id="security-tabs" class="tabs" role="tablist" aria-label="Security sections">
+      <button type="button" role="tab" id="security-tab-check" data-tab="check" aria-selected="true" aria-controls="security-pane-check">Security check</button>
+      <button type="button" role="tab" id="security-tab-users" data-tab="users" aria-selected="false" aria-controls="security-pane-users" tabindex="-1" hidden>Users and roles</button>
+    </div>
+    <div id="security-pane-check" class="pane" role="tabpanel" aria-labelledby="security-tab-check" data-pane="check">
     <section id="sec-check-box">
       <h2 data-help="security.check">Security check</h2>
       <p id="sec-check-summary" class="muted"></p>
       <div id="sec-check-list"><div class="skeleton" aria-hidden="true"></div></div>
       <div class="toolbar"><button id="sec-run" type="button">Run the check again</button></div>
     </section>
+    </div>
+    <div id="security-pane-users" class="pane" role="tabpanel" aria-labelledby="security-tab-users" data-pane="users" hidden>
+    <section id="account-manage" hidden>
+      <h2>Users</h2>
+      <section id="account-list"><div class="skeleton" aria-hidden="true"></div></section>
+      <h2>Add a user</h2>
+      <form id="account-add" class="toolbar">
+        <input id="account-new-name" type="text" autocomplete="off" placeholder="name" aria-label="User name" pattern="[a-z][a-z0-9_.\-]{1,31}" required>
+        <select id="account-new-role" aria-label="Role"></select>
+        <input id="account-new-password" type="password" autocomplete="new-password" placeholder="password (8 or more characters)" aria-label="Password" minlength="8" required>
+        <button type="submit">Add</button>
+        <span id="account-new-perms" class="perms" hidden></span>
+      </form>
+    </section>
+    </div>
   </div>
   <div id="view-account" hidden>
     <p id="account-error" class="error" role="alert"></p>
@@ -727,18 +747,6 @@
       </div>
       <div class="toolbar"><button id="pref-tour" type="button">Replay the tour</button></div>
     </div>
-    <section id="account-manage" hidden>
-      <h2>Users</h2>
-      <section id="account-list"><div class="skeleton" aria-hidden="true"></div></section>
-      <h2>Add a user</h2>
-      <form id="account-add" class="toolbar">
-        <input id="account-new-name" type="text" autocomplete="off" placeholder="name" aria-label="User name" pattern="[a-z][a-z0-9_.\-]{1,31}" required>
-        <select id="account-new-role" aria-label="Role"></select>
-        <input id="account-new-password" type="password" autocomplete="new-password" placeholder="password (8 or more characters)" aria-label="Password" minlength="8" required>
-        <button type="submit">Add</button>
-        <span id="account-new-perms" class="perms" hidden></span>
-      </form>
-    </section>
   </div>
 </main>
 <dialog id="https-notice" class="dlg-warn" role="alertdialog" aria-labelledby="https-notice-title" aria-describedby="https-notice-text">

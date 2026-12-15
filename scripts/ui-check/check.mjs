@@ -412,6 +412,17 @@ const chooseTheme = async (code) => {
   await page.evaluate(() => document.querySelector('button[data-view="security"]').click());
   await new Promise((r) => setTimeout(r, 900));
   if (await page.evaluate(() => document.getElementById("view-security").querySelectorAll("#sec-sessions, #sec-tokens, #sec-logins").length > 0 || document.getElementById("sec-check-list").querySelector(".skeleton") !== null)) problems.push("security: it still holds the personal lists or never drew the check");
+  // Security has a second tab, "Users and roles", for a role that may manage users: the list is drawn there and not on Account
+  await page.evaluate(() => document.getElementById("security-tab-users").click());
+  await new Promise((r) => setTimeout(r, 600));
+  const secUsers = await page.evaluate(() => ({
+    shown: !document.getElementById("security-pane-users").hidden,
+    checkHidden: document.getElementById("security-pane-check").hidden,
+    rows: document.querySelectorAll("#account-list tr").length,
+    onAccount: Boolean(document.getElementById("view-account").querySelector("#account-list")),
+  }));
+  if (!secUsers.shown || !secUsers.checkHidden || secUsers.rows < 2 || secUsers.onAccount) problems.push(`security: the Users and roles tab is ${JSON.stringify(secUsers)}`);
+  await page.evaluate(() => document.getElementById("security-tab-check").click());
   // the search box opens Events with the filters of the line, keeps the line in the
   // address, and says which words it could not use
   await page.click("#global-search");

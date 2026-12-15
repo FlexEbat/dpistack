@@ -39,7 +39,7 @@ function save(key, name) {
 // session, so a reload or a visit to another screen comes back to it.
 export function start(root, scope, storageKey = "") {
   if (!root || !scope) return () => {};
-  const tabs = [...root.querySelectorAll("[data-tab]")];
+  const tabs = [...root.querySelectorAll("[data-tab]")].filter((t) => !t.hidden); // a tab the role may not use is skipped
   const panes = [...scope.querySelectorAll("[data-pane]")];
   function select(name, focus) {
     for (const t of tabs) {

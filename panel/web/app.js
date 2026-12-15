@@ -349,8 +349,11 @@ const SCREENS = {
       },
       showLogin,
     ),
-  security: () =>
-    security.start(
+  security: () => {
+    // the tab "Users and roles" is for a role that may manage users
+    $("security-tab-users").hidden = !me.perms.includes("users.manage");
+    const stopTabs = startTabs($("security-tabs"), $("view-security"), "dpistack.security.tab");
+    const stopCheck = security.start(
       api,
       {
         error: $("sec-error"),
@@ -363,7 +366,29 @@ const SCREENS = {
       showLogin,
       me.perms,
       { check: true, personal: false },
-    ),
+    );
+    const stopUsers = account.startUsers(
+      api,
+      {
+        error: $("sec-error"),
+        message: $("sec-message"),
+        manage: $("account-manage"),
+        list: $("account-list"),
+        add: $("account-add"),
+        newName: $("account-new-name"),
+        newRole: $("account-new-role"),
+        newPerms: $("account-new-perms"),
+        newPassword: $("account-new-password"),
+      },
+      showLogin,
+      me,
+    );
+    return () => {
+      stopUsers();
+      stopCheck();
+      stopTabs();
+    };
+  },
   account: () => {
     const stopTabs = startTabs($("account-tabs"), $("view-account"), "dpistack.account.tab");
     // the lists that belong to the person: sessions, tokens and sign ins
@@ -435,13 +460,6 @@ const SCREENS = {
         passwordForm: $("account-password"),
         current: $("account-current"),
         next: $("account-next"),
-        manage: $("account-manage"),
-        list: $("account-list"),
-        add: $("account-add"),
-        newName: $("account-new-name"),
-        newRole: $("account-new-role"),
-        newPerms: $("account-new-perms"),
-        newPassword: $("account-new-password"),
         tfStatus: $("account-2fa-status"),
         tfStart: $("account-2fa-start"),
         tfStartPassword: $("account-2fa-start-password"),

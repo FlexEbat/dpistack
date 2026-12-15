@@ -103,7 +103,7 @@ test("the tab fills its controls from the state, and a change calls the function
 
 test("the page has the tab and the six controls, and app.js gives them the same functions as the top bar", () => {
   const html = read("index.html");
-  const pane = html.slice(html.indexOf('id="account-pane-prefs"'), html.indexOf('id="account-manage"'));
+  const pane = html.slice(html.indexOf('id="account-pane-prefs"'), html.indexOf('<dialog id="https-notice"'));
   for (const id of ["pref-lang", "pref-theme", "pref-start", "pref-range", "pref-tips", "pref-tour"]) assert.ok(pane.includes(`id="${id}"`), id);
   assert.match(html, /id="account-tab-prefs" data-tab="prefs"/);
   const app = read("app.js");

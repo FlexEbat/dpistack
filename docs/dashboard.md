@@ -48,8 +48,8 @@ When the dashboard is opened over plain HTTP (the address starts with `http://`)
 | Metrics | charts of the Suricata statistics and the state of the host |
 | Tests | check tests (BitTorrent, HTTPS) |
 | Alerts | watchdog messages and delivery channels; the Alert Center lists the alerts with a state (new, acknowledged, snoozed, resolved) and an assignee: take an alert, give it up or take it over, and filter by mine or unassigned (`dpistack alerts assign`, `unassign`, `list --assignee`) |
-| Security | the security check of the panel and the host (access mode, default ports, rule files, secret files, accounts that do not sign in, TLS and the second factor) |
-| Account | tabs: Sign in (password and second factor), Sessions, Tokens, Sign in history and Preferences; for an administrator, also the list of users and the update panel |
+| Security | tabs: the security check of the panel and the host (access mode, default ports, rule files, secret files, accounts that do not sign in, TLS and the second factor) and, for a user who may manage users, Users and roles |
+| Account | tabs: Sign in (password and second factor), Sessions, Tokens, Sign in history and Preferences; for an administrator, also the update panel |
 
 ## The Settings screen
 
@@ -77,7 +77,7 @@ The panel has more than one user. The first one is `admin`, with the password yo
 | admin | everything, including settings, configs, IPS mode, updates and users |
 | custom | exactly the permissions you tick |
 
-The Account screen changes your own password and, for users who may manage users, adds users, changes roles, disables and removes them. The same from the command line (the password is read from stdin):
+The Account screen changes your own password. The Security screen has a tab "Users and roles" for users who may manage users: it adds users, changes roles, disables and removes them. The same from the command line (the password is read from stdin):
 
 ```
 printf '%s\n' 'a long password' | sudo dpistack users add anna operator

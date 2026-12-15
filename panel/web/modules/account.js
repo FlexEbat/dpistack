@@ -53,9 +53,9 @@ function option(value, text) {
   return o;
 }
 
-export function start(api, els, onError, me) {
-  let running = true;
-
+// io gives a screen its two helpers: say writes the error or the message line,
+// run calls an action and reports a failure on the error line (a 401 goes to onError).
+function io(els, onError) {
   function say(text, isError) {
     els.error.textContent = isError ? text : "";
     els.message.textContent = isError ? "" : text;
@@ -71,6 +71,12 @@ export function start(api, els, onError, me) {
     }
     return true;
   }
+  return { say, run };
+}
+
+export function start(api, els, onError, me) {
+  let running = true;
+  const { say, run } = io(els, onError);
 
   els.who.textContent = me.name + " (" + me.role + ")";
 
@@ -183,7 +189,15 @@ export function start(api, els, onError, me) {
   };
 
   showTwoFactor();
+  return () => (running = false);
+}
 
+// startUsers runs the user list of the panel (Security, tab "Users and roles"):
+// add, change the role, set a password, reset two factor, unlock, disable, remove.
+// It needs the permission users.manage; without it the block stays hidden.
+export function startUsers(api, els, onError, me) {
+  let running = true;
+  const { say, run } = io(els, onError);
   const manage = me.perms.includes("users.manage");
   els.manage.hidden = !manage;
   if (!manage) return () => (running = false);
