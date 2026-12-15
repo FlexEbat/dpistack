@@ -10,6 +10,7 @@ export const VALUES = {
   tips: ["0", "1"],
   tour: ["done"],
   range: ["screen", "1h", "6h", "24h", "7d"],
+  start: ["overview", "alerts", "events", "traffic", "network", "metrics", "history", "rules", "exceptions", "ips", "tests", "components", "logs", "backups", "configs", "settings", "audit", "security", "account"],
 };
 
 export function valid(key, value) {

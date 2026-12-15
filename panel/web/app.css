@@ -676,3 +676,8 @@ body[data-tour] #nav button[data-view]:not(.tour-lit) { opacity: 0.5; }
 #nav button.tour-lit { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 #global-range { max-width: 160px; font-size: var(--t-sm); }
+
+/* the Preferences tab of Account */
+.prefs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s4); margin: var(--s4) 0; }
+.prefs-grid label { display: grid; gap: var(--s1); }
+.prefs-grid label.switch { display: flex; align-items: center; gap: var(--s2); }

@@ -24,6 +24,7 @@ import * as search from "./modules/search.js";
 import * as pivot from "./modules/pivot.js";
 import * as tourMod from "./modules/tour.js";
 import * as range from "./modules/range.js";
+import * as preferences from "./modules/preferences.js";
 import { start as startSettings } from "./modules/settings.js";
 import * as account from "./modules/account.js";
 import * as login from "./modules/login.js";
@@ -394,6 +395,37 @@ const SCREENS = {
       me.perms,
       { check: false, personal: true },
     );
+    // the preferences of the account, with the same functions as the switches of the top bar
+    const prefView = preferences.start({
+      doc: document,
+      els: { lang: $("pref-lang"), theme: $("pref-theme"), start: $("pref-start"), range: $("pref-range"), tips: $("pref-tips"), tour: $("pref-tour") },
+      langs: i18n.LANG_OPTIONS,
+      themes: theme.THEME_OPTIONS,
+      ranges: preferences.RANGES,
+      screens: preferences.startOptions((v) => account.visibleViews([v], me.perms).length > 0),
+      lang: i18n.lang,
+      theme: theme.pref,
+      range: () => range.current() || "screen",
+      startScreen: () => preferences.startView(store, VIEWS, (v) => account.visibleViews([v], me.perms).length > 0) || "overview",
+      tips: tips.isOn,
+      setLang: chooseLang,
+      setTheme: chooseTheme,
+      setRange: chooseRange,
+      setStart: (v) => {
+        try {
+          store.setItem(preferences.START_STORE_KEY, v);
+        } catch {
+          /* the account still remembers it */
+        }
+        prefsSync?.save("start", v);
+      },
+      setTips: chooseTips,
+      replay: () => tour.start(menuHas),
+      onLang: i18n.onChange,
+      onRange: range.subscribe,
+    });
+    const showPrefs = () => prefView.show();
+    $("account-tab-prefs").addEventListener("click", showPrefs);
     const stopAccount = account.start(
       api,
       {
@@ -435,6 +467,8 @@ const SCREENS = {
       stopAccount();
       stopPersonal();
       stopTabs();
+      $("account-tab-prefs").removeEventListener("click", showPrefs);
+      prefView.stop();
     };
   },
   metrics: () =>
@@ -525,7 +559,7 @@ async function showOverview() {
   }
   shell.syncGroups(document);
   // The address names the screen; one the user may not use opens Overview.
-  const wanted = shell.viewFromHash(location.hash, VIEWS);
+  const wanted = shell.viewFromHash(location.hash, VIEWS) || preferences.startView(store, VIEWS, (v) => account.visibleViews([v], me.perms).length > 0);
   const allowed = wanted && account.visibleViews([wanted], me.perms).length;
   if (allowed && wanted === "events") search.setPending(search.textOf(location.hash)); // a shared search opens with its filters
   showView(allowed ? wanted : "overview");
@@ -577,16 +611,19 @@ function showLogin() {
 
 // The language menu is on the sign-in page and in the top bar; a click opens it
 // and a choice in it changes the language.
-topbar.langMenu(document, { options: i18n.LANG_OPTIONS, current: i18n.lang, select: (code) => {
-    prefsSync?.save("lang", code);
-    return i18n.setLang(code);
-  }, onChange: i18n.onChange });
+// Language and theme are changed here and on the Preferences tab of Account, by the same functions.
+const chooseLang = (code) => {
+  prefsSync?.save("lang", code);
+  return i18n.setLang(code);
+};
+const chooseTheme = (code) => {
+  prefsSync?.save("theme", code);
+  return theme.set(code);
+};
+topbar.langMenu(document, { options: i18n.LANG_OPTIONS, current: i18n.lang, select: chooseLang, onChange: i18n.onChange });
 // The theme menu, likewise: the system's theme, light, dark.
 theme.init();
-topbar.themeMenu(document, { options: theme.THEME_OPTIONS, current: theme.pref, select: (code) => {
-    prefsSync?.save("theme", code);
-    return theme.set(code);
-  } });
+topbar.themeMenu(document, { options: theme.THEME_OPTIONS, current: theme.pref, select: chooseTheme });
 window.addEventListener("dpistack:pref", (e) => prefsSync?.save(e.detail.key, e.detail.value));
 
 async function boot() {
@@ -808,13 +845,11 @@ const tour = tourMod.create({
     prefsSync?.save("tour", "done");
   },
 });
-const helpControl = topbar.helpMenu(document, {
-  isOn: tips.isOn,
-  set(on) {
-    tips.set(on);
-    prefsSync?.save("tips", on ? "1" : "0");
-  },
-});
+const chooseTips = (on) => {
+  tips.set(on);
+  prefsSync?.save("tips", on ? "1" : "0");
+};
+const helpControl = topbar.helpMenu(document, { isOn: tips.isOn, set: chooseTips });
 $("help-tour").addEventListener("click", () => {
   helpControl.close();
   tour.start(menuHas);
@@ -825,12 +860,12 @@ function setRange(v) {
   $("global-range").value = v;
   range.set(v === "screen" ? "" : v);
 }
-$("global-range").addEventListener("change", () => {
-  const v = $("global-range").value;
+function chooseRange(v) {
   range.saveStored(store, v);
   setRange(v);
   prefsSync?.save("range", v);
-});
+}
+$("global-range").addEventListener("change", () => chooseRange($("global-range").value));
 setRange(range.readStored(store));
 function runSearch(text) {
   search.setPending(text);

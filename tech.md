@@ -1,11 +1,12 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v164** (2026-12-14)
-**Program version: v0.100.0**
+**Document version: v165** (2026-12-14)
+**Program version: v0.101.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
+- v0.101.0: task 93, second part (18.109). Account has a Preferences tab: language, theme, start screen, time range, help tooltips and "Replay the tour". The start screen is a new preference of the account (`start`, one of the 19 screens; one the role may not use opens Overview). Each control calls the function of its switch in the top bar, and a change made in the top bar shows in the tab.
 - v0.100.0: task 93, first part (18.109). Account has tabs: Sign in (password and second factor), Sessions, Tokens and Sign in history; the sessions, the API tokens and the sign in history moved there from Security, which keeps the security check. The routes, the permissions and what each control does are unchanged.
 - v0.99.0: task 92, sixth part (18.108). One time range in the top bar (each screen, last hour, 6 hours, 24 hours, 7 days) sets the period of the Overview chart, Events and Metrics; each takes the nearest period it has and shows it in its own control. The choice is a preference of the account (`range`).
 - v0.98.0: task 92, fifth part (18.108). A guided tour of at most nine steps, shown once at the first sign in of an account and replayable from the `?` menu ("Take the tour"); it lights one menu item at a time, skips the screens the role cannot see, never blocks the page and ends with Escape or "Skip the tour". The tooltip switch and the tour state are now preferences of the account (`tips`, `tour`) and follow the person to another browser.
@@ -46,6 +47,7 @@ Program changelog. Only the last five entries are kept; older ones are deleted (
 - v0.65.0: 18.82. `PANEL_2FA_REQUIRED=privileged` asks for a second factor only the accounts that may change the system; `-require-2fa` takes yes, privileged or no (bare means yes).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v165: v0.101.0. Task 93 second part, 18.109 with decisions D431 to D433. The headings and the index of tasks 92 and 93 are brought up to date. `docs/dashboard.md` and `docs/dashboard.ru.md` describe the groups of the menu, the top bar (search, range, help), "Finding your way" and the Security and Account screens. State of the branches: `dev` is at v0.101.0 with CI green; `main` and the last release are v0.94.0, because the owner asked not to merge `dev` into `main` yet.
 - v164: v0.100.0. Task 93 first part, 18.109 with decisions D428 to D430; the references to "task 93" in D419, D421, D424 and D427 are corrected (Events is task 101, Alerts v2 task 96, Traffic v2 task 102, Network v2 task 103; there is no task for a tour on narrow screens).
 - v163: v0.99.0. Task 92 sixth part, 18.108 with decisions D425 to D427. Task 92 is done except the further items of the pivot menu.
 - v162: v0.98.0. Task 92 fifth part, 18.108 with decisions D422 to D424; D413 is replaced by D422.
@@ -1466,7 +1468,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 88 | Capture of a whole network: capture modes | **planned** (18.104) | | 18.104 |
 | 89 | The top bar with five controls and a menu of languages | **done** (v0.82.0) (18.105) | v0.82.0 | 18.105 |
 | 90 | A menu of themes, like the menu of languages | **done** (v0.83.0) (18.106) | v0.83.0 | 18.106 |
-| 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | **in progress** (18.109): the sessions, tokens and sign ins are tabs of Account (v0.100.0) | | 18.109 |
+| 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | **in progress** (18.109): the sessions, tokens and sign ins are tabs of Account (v0.100.0) and so are the preferences (v0.101.0) | | 18.109 |
 | 92 | Panel v2, the shell: the menu groups, the top bar, the pivot menu, the tooltip dictionary, the guided tour | **in progress** (18.108): the menu groups are done (v0.94.0), the tooltips and the help menu (v0.95.0), the search box (v0.96.0) and the first pivot menu (v0.97.0), the guided tour with the account preferences `tips` and `tour` (v0.98.0) and the one time range (v0.99.0) are done on `dev`; `main` stays at v0.94.0 for now | | 18.108 |
 | 91 | Panel v2: a SIEM layout, tooltips, a tour, AI access, the migration of ntopng and EveBox | **planned** (18.107): wireframes and decisions D370 to D410; the work is proposed as tasks 92 to 108 | | 18.107 |
 
@@ -4609,7 +4611,7 @@ Rules, each with a test:
 - **Nothing hidden behind a tooltip.** A warning (a risky value, a restart needed) is visible text on the row, with the chip.
 
 
-### 18.108 Task 92: the shell of panel v2 (in progress, first part v0.94.0)
+### 18.108 Task 92: the shell of panel v2 (done in v0.94.0 to v0.99.0, except the further items of the pivot menu)
 
 **The gap.** Task 91 (18.107) designed a menu that follows the work of an analyst: detect, understand, protect, verify. The panel still had the three groups of task 74: Monitoring, Protection and System.
 
@@ -4685,7 +4687,7 @@ Rules, each with a test:
 | D427 | **Only screens that have a period are covered.** Overview, Events and Metrics. History is counted in days, and Alerts, Traffic and Network have no period today; they take the range when their rework (Alerts v2 is task 96, Traffic v2 task 102, Network v2 task 103) gives them one, with `SUPPORTED` as the only place to change |
 
 
-### 18.109 Task 93: Account, Security and Settings (in progress, first part v0.100.0)
+### 18.109 Task 93: Account, Security and Settings (in progress, parts one and two: v0.100.0 and v0.101.0)
 
 **The gap.** Point 10 of 18.107 says Account is about the signed in person only: their sign in, sessions, tokens and preferences. Until now the sessions, the API tokens and the sign in history sat on Security, next to the check of the panel, and Account held the user list.
 
@@ -4695,7 +4697,13 @@ Rules, each with a test:
 2. **Two screens, one module, two parts.** `security.start(api, areas, onError, perms, parts)` runs the check (`{check: true}`) and/or the personal lists (`{personal: true}`); the default is both, which the old tests use. Security starts `{check: true, personal: false}` and holds only the check; Account starts `{check: false, personal: true}` beside `account.start`, with its own message lines (`acct-sec-error`, `acct-sec-message`) so a poll of the lists does not wipe the message of a password change. Leaving Account stops all three.
 3. **Tests.** `test/security.test.mjs`: the check-only start reads only the check and needs no personal element, the personal start reads the three lists and not the check, and the page has the four tabs and panes, the moved ids on Account and not on Security. `ui-check` opens Account, each tab (it is shown, the others are hidden, its list is drawn) and Security (no personal list, the check is drawn).
 
-**Not in this part (still task 93).** The Profile, Preferences and My activity tabs; Users and roles to a Security tab and the HTTPS notice to Security; Build info and the update panel to Settings, "About and updates"; the health strip and the impact chips of Settings.
+**The second part (v0.101.0): the Preferences tab.**
+
+1. **The tab.** A fifth tab of Account, "Preferences", with six controls: language, theme, start screen, time range, help tooltips and a button "Replay the tour". `modules/preferences.js` fills them and wires them; `app.js` gives each the function of its switch in the top bar (`chooseLang`, `chooseTheme`, `chooseRange`, `chooseTips`, `tour.start`), so the browser copy, the account and the page agree. A change in the top bar shows in the tab (the language and range watchers), and the tab is read again when it is opened.
+2. **The start screen.** A new account preference `start` (the Go list in `internal/prefs`, its hint and tests, `prefs-model.js`, the sync in `prefs.js`, the browser copy `dpistack.start`). It is used when the address names no screen; a screen the role may not use, or an unknown name, opens Overview. The tab offers only the screens the role may use. A test keeps four lists equal: the menu screens of the tab, `VIEWS` of `app.js`, the values of the preference and the Go list.
+3. **Tests.** `test/preferences.test.mjs` (the four lists, the offers by role, the saved start screen and a broken storage, the sync, filling the controls and calling the functions, a change from the top bar, stopping) and a step of `ui-check` that opens the tab, counts the options, and checks that the range chosen in the tab reaches the top bar.
+
+**Not in this part (still task 93).** The Profile and My activity tabs; Users and roles to a Security tab and the HTTPS notice to Security; Build info and the update panel to Settings, "About and updates"; the health strip and the impact chips of Settings.
 
 **Decisions.**
 
@@ -4704,3 +4712,6 @@ Rules, each with a test:
 | D428 | **The tab "Sign in" is read "Войти" in Russian.** The page dictionary has one text for one English text and the sign in button already is "Sign in" ("Войти"). A tab named by a verb is understandable next to "Sessions" and "Tokens"; a context in the dictionary for one label is not worth it (the same reasoning as D412) |
 | D429 | **The administrator's extras stay in their blocks for now.** "Sign everyone out", "Show everyone's tokens" and the "everyone's" sign ins are shown only with the permission (`users.manage`, `audit.view`), as before; they now appear inside the personal tabs for an administrator. The design puts them with the administration (Security, Audit); they move with the tab "Users and roles", so each is moved once |
 | D430 | **Each screen runs only what it shows.** The check runs a command on the machine and belongs to Security only; the lists of the person are read, and polled every 30 seconds, only while Account is open. Opening Account no longer runs the check, and opening Security no longer reads the sessions |
+| D431 | **The tab repeats the switches of the top bar, on purpose.** The top bar is for the moment, the tab is the place where a person looks for "my settings"; both call the same function, so there is no second behaviour to keep right. The tab says so in its first line |
+| D432 | **The start screen is checked where it is used, not where it is stored.** The store allows any of the 19 screens, because it does not know the role; the page opens Overview for one the role may not use, as it already does for an address. A role change therefore needs no clean up of preferences |
+| D433 | **"Profile" and "My activity" wait.** The design lists them, but the account has no editable profile (name and role are set by an administrator) and "my activity" needs the audit log of the signed in account only: `GET /api/audit` can filter by `user` but needs the `audit.view` permission, which a viewer does not have, so a tab for every role needs a new route that returns only the caller's own records; a tab with nothing to do is not added |

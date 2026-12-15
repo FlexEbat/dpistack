@@ -394,6 +394,21 @@ const chooseTheme = async (code) => {
   });
   for (const name of ["sessions", "tokens", "history"]) if (!tabs[name].shown || tabs[name].others !== 0 || !tabs[name].filled) problems.push(`account: the ${name} tab is ${JSON.stringify(tabs[name])}`);
   if (!tabs.back) problems.push("account: the Sign in tab did not come back");
+  // the Preferences tab holds the six controls with their options, and its time range is the one of the top bar
+  await page.evaluate(() => document.getElementById("account-tab-prefs").click());
+  await new Promise((r) => setTimeout(r, 400));
+  const pf = await page.evaluate(() => ({
+    shown: !document.getElementById("account-pane-prefs").hidden,
+    lang: document.getElementById("pref-lang").options.length,
+    start: document.getElementById("pref-start").options.length,
+    range: document.getElementById("pref-range").options.length,
+    langNow: document.getElementById("pref-lang").value,
+  }));
+  if (!pf.shown || pf.lang < 2 || pf.start < 5 || pf.range !== 5 || !pf.langNow) problems.push(`preferences: the tab is ${JSON.stringify(pf)}`);
+  await page.select("#pref-range", "6h");
+  if ((await page.evaluate(() => document.getElementById("global-range").value)) !== "6h") problems.push("preferences: the time range of the tab did not reach the top bar");
+  await page.select("#pref-range", "screen");
+  await page.evaluate(() => document.getElementById("account-tab-signin").click());
   await page.evaluate(() => document.querySelector('button[data-view="security"]').click());
   await new Promise((r) => setTimeout(r, 900));
   if (await page.evaluate(() => document.getElementById("view-security").querySelectorAll("#sec-sessions, #sec-tokens, #sec-logins").length > 0 || document.getElementById("sec-check-list").querySelector(".skeleton") !== null)) problems.push("security: it still holds the personal lists or never drew the check");

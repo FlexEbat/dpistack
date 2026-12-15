@@ -7,6 +7,7 @@ import { plan, valid } from "./prefs-model.js";
 import { TIPS_KEY } from "./help.js";
 import { TOUR_KEY } from "./tour.js";
 import { STORE_KEY as RANGE_KEY } from "./range.js";
+import { START_STORE_KEY as START_KEY } from "./preferences.js";
 
 export const SYSTEM_KEY = "dpistack.overview.system";
 export const GEO_KEY = "dpistack.geo";
@@ -41,6 +42,7 @@ export function start({ api, theme, i18n, storage, wait = WAIT_MS, onGeo = () =>
     const tp = get(TIPS_KEY);
     const tr = get(TOUR_KEY);
     const rg = get(RANGE_KEY);
+    const sv = get(START_KEY);
     if (t !== null) out.theme = t;
     if (l !== null) out.lang = l;
     if (s !== null) out.system_box = s;
@@ -48,6 +50,7 @@ export function start({ api, theme, i18n, storage, wait = WAIT_MS, onGeo = () =>
     if (tp !== null) out.tips = tp;
     if (tr !== null) out.tour = tr;
     if (rg !== null) out.range = rg;
+    if (sv !== null) out.start = sv;
     return out;
   };
 
@@ -91,6 +94,13 @@ export function start({ api, theme, i18n, storage, wait = WAIT_MS, onGeo = () =>
       if (apply.tour) {
         try {
           storage.setItem(TOUR_KEY, apply.tour);
+        } catch {
+          /* not kept */
+        }
+      }
+      if (apply.start) {
+        try {
+          storage.setItem(START_KEY, apply.start);
         } catch {
           /* not kept */
         }

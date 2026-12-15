@@ -643,6 +643,7 @@
       <button type="button" role="tab" id="account-tab-sessions" data-tab="sessions" aria-selected="false" aria-controls="account-pane-sessions" tabindex="-1">Sessions</button>
       <button type="button" role="tab" id="account-tab-tokens" data-tab="tokens" aria-selected="false" aria-controls="account-pane-tokens" tabindex="-1">Tokens</button>
       <button type="button" role="tab" id="account-tab-history" data-tab="history" aria-selected="false" aria-controls="account-pane-history" tabindex="-1">Sign in history</button>
+      <button type="button" role="tab" id="account-tab-prefs" data-tab="prefs" aria-selected="false" aria-controls="account-pane-prefs" tabindex="-1">Preferences</button>
     </div>
     <div id="account-pane-signin" class="pane" role="tabpanel" aria-labelledby="account-tab-signin" data-pane="signin">
     <form id="account-password" class="toolbar">
@@ -713,6 +714,18 @@
     <h2>Sign in history</h2>
     <label id="sec-login-scope-box">Show <select id="sec-login-scope"><option value="mine">my sign ins</option><option value="all">everyone's</option></select></label>
     <div id="sec-logins"><div class="skeleton" aria-hidden="true"></div></div>
+    </div>
+    <div id="account-pane-prefs" class="pane" role="tabpanel" aria-labelledby="account-tab-prefs" data-pane="prefs" hidden>
+      <h2>Preferences</h2>
+      <p class="muted">These follow your account to other browsers. The top bar keeps quick switches for the same things.</p>
+      <div class="prefs-grid">
+        <label>Language <select id="pref-lang"></select></label>
+        <label>Theme <select id="pref-theme"></select></label>
+        <label>Start screen <select id="pref-start"></select></label>
+        <label>Time range <select id="pref-range"></select></label>
+        <label class="switch"><input id="pref-tips" type="checkbox"> Help tooltips</label>
+      </div>
+      <div class="toolbar"><button id="pref-tour" type="button">Replay the tour</button></div>
     </div>
     <section id="account-manage" hidden>
       <h2>Users</h2>
