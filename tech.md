@@ -1,11 +1,12 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v167** (2026-12-15)
-**Program version: v0.103.0**
+**Document version: v168** (2026-12-15)
+**Program version: v0.104.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
+- v0.104.0: task 93, fifth part (18.109). Settings has a last category, "About and updates": the build facts, whether a newer release exists, and a button that opens the Build info window of the top bar ("Update…" when one exists). The window and the version chip stay.
 - v0.103.0: task 93, fourth part (18.109). Security shows a standing note that recommends HTTPS (the title and words of the pop-up) while the page is open over plain HTTP; the pop-up is unchanged.
 - v0.102.0: task 93, third part (18.109). Security has two tabs: the security check and, for a role that may manage users, "Users and roles" (the user list, Add a user, roles, two factor reset, Unlock) moved there from Account. The routes, the permissions and what each control does are unchanged; Account keeps only what concerns the signed in person.
 - v0.101.0: task 93, second part (18.109). Account has a Preferences tab: language, theme, start screen, time range, help tooltips and "Replay the tour". The start screen is a new preference of the account (`start`, one of the 19 screens; one the role may not use opens Overview). Each control calls the function of its switch in the top bar, and a change made in the top bar shows in the tab.
@@ -49,6 +50,7 @@ Program changelog. Only the last five entries are kept; older ones are deleted (
 - v0.65.0: 18.82. `PANEL_2FA_REQUIRED=privileged` asks for a second factor only the accounts that may change the system; `-require-2fa` takes yes, privileged or no (bare means yes).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v168: v0.104.0. Task 93 fifth part, 18.109 with decision D437. v0.103.0 was merged into `main` (PR 160, `f4c6a88`) on the owner's word; `dev` goes on at v0.104.0.
 - v167: v0.103.0. Task 93 fourth part, 18.109: the HTTPS note on Security, D435 revised and D436 added; the Russian texts are the pop-up's. `dev` is at v0.103.0; nothing is merged into `main`.
 - v166: v0.102.0. Task 93 third part, 18.109 with decisions D434 to D436. `docs/dashboard.md` and `.ru.md` say where the user list is. State of the branches: `dev` is at v0.102.0; `main` and the last release are v0.94.0, nothing is merged into `main` on the owner's request.
 - v165: v0.101.0. Task 93 second part, 18.109 with decisions D431 to D433. The headings and the index of tasks 92 and 93 are brought up to date. `docs/dashboard.md` and `docs/dashboard.ru.md` describe the groups of the menu, the top bar (search, range, help), "Finding your way" and the Security and Account screens. State of the branches: `dev` is at v0.101.0 with CI green; `main` and the last release are v0.94.0, because the owner asked not to merge `dev` into `main` yet.
@@ -1472,7 +1474,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 88 | Capture of a whole network: capture modes | **planned** (18.104) | | 18.104 |
 | 89 | The top bar with five controls and a menu of languages | **done** (v0.82.0) (18.105) | v0.82.0 | 18.105 |
 | 90 | A menu of themes, like the menu of languages | **done** (v0.83.0) (18.106) | v0.83.0 | 18.106 |
-| 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | **in progress** (18.109): the sessions, tokens and sign ins are tabs of Account (v0.100.0) and so are the preferences (v0.101.0); Users and roles is a tab of Security (v0.102.0) and Security has a standing HTTPS note (v0.103.0) | | 18.109 |
+| 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | **in progress** (18.109): the sessions, tokens and sign ins are tabs of Account (v0.100.0) and so are the preferences (v0.101.0); Users and roles is a tab of Security (v0.102.0) Security has a standing HTTPS note (v0.103.0), and Settings has About and updates (v0.104.0) | | 18.109 |
 | 92 | Panel v2, the shell: the menu groups, the top bar, the pivot menu, the tooltip dictionary, the guided tour | **in progress** (18.108): the menu groups are done (v0.94.0), the tooltips and the help menu (v0.95.0), the search box (v0.96.0) and the first pivot menu (v0.97.0), the guided tour with the account preferences `tips` and `tour` (v0.98.0) and the one time range (v0.99.0) are done on `dev`; `main` stays at v0.94.0 for now | | 18.108 |
 | 91 | Panel v2: a SIEM layout, tooltips, a tour, AI access, the migration of ntopng and EveBox | **planned** (18.107): wireframes and decisions D370 to D410; the work is proposed as tasks 92 to 108 | | 18.107 |
 
@@ -4691,7 +4693,7 @@ Rules, each with a test:
 | D427 | **Only screens that have a period are covered.** Overview, Events and Metrics. History is counted in days, and Alerts, Traffic and Network have no period today; they take the range when their rework (Alerts v2 is task 96, Traffic v2 task 102, Network v2 task 103) gives them one, with `SUPPORTED` as the only place to change |
 
 
-### 18.109 Task 93: Account, Security and Settings (in progress, parts one to four: v0.100.0 to v0.103.0)
+### 18.109 Task 93: Account, Security and Settings (in progress, parts one to five: v0.100.0 to v0.104.0)
 
 **The gap.** Point 10 of 18.107 says Account is about the signed in person only: their sign in, sessions, tokens and preferences. Until now the sessions, the API tokens and the sign in history sat on Security, next to the check of the panel, and Account held the user list.
 
@@ -4714,7 +4716,9 @@ Rules, each with a test:
 3. **The HTTPS note (v0.103.0).** A banner above the tabs of Security, hidden over https, with the title and the words of the pop-up (D436).
 4. **Tests.** `test/security.test.mjs`: the note over http and https, no request and a hidden block without the permission, the list drawn with the own row unable to remove or disable itself and a locked account marked, and the page (the tab, the pane, the moved ids, the wiring); `ui-check` opens the tab and checks the list is there and not on Account. The Russian texts "Users and roles" and "Security sections" are in `ru.json`.
 
-**Not in this part (still task 93).** The Profile and My activity tabs; the HTTPS notice moves nowhere (a pop-up of the page; Security gets a standing note of its own, D435 and D436); Build info and the update panel to Settings, "About and updates"; the health strip and the impact chips of Settings.
+5. **About and updates (v0.104.0).** The last category of the Settings list is not a group of keys: it shows the build facts (`facts` of `version.js`, from `GET /api/version`), the state of the update (the question of the update, or "No newer release.", or the error of the check; `statusLine` is shared with the window) and one button, "Open Build info" or, with an update, "Update…" with the accent, which opens the Build info window. A search leaves it, as for any category. Tests in `settings2.test.mjs`: the facts and the status, the question and the accent with an update, a failed check and a refused read, the wiring and the Russian texts; `ui-check` still walks the categories.
+
+**Not in this part (still task 93).** The Profile and My activity tabs; the HTTPS notice moves nowhere (a pop-up of the page; Security gets a standing note of its own, D435 and D436); the health strip and the impact chips of Settings.
 
 **Decisions.**
 
@@ -4729,3 +4733,4 @@ Rules, each with a test:
 | D434 | **Users and roles stays one block.** The list and the form were moved as they were, with their ids, texts and checks, and `startUsers` is the old second half of `account.start` cut out at the line that was already there (`users.manage`). Account keeps its own message lines and the user list uses those of Security, so a refusal in one never shows on the other |
 | D435 | **The HTTPS notice is added to Security, not moved.** Point 10 lists "Use HTTPS notice, Account to Security", but the notice is the pop-up of D242 to D246, shown on every page load whatever the screen; Account holds no notice of its own, so there is nothing to move. The owner asked for a notification on Security in addition (2026-12-15), see D436 |
 | D436 | **A standing HTTPS note on Security, next to the pop-up.** Security shows a banner above its tabs with the title and the words of the pop-up (one text, so one Russian translation and a test that the two are equal) while `needsNotice(location.protocol)` is true, that is, whenever the page was not opened over https. It does not block anything and has no button; the pop-up stays as it is. Over HTTPS the note is hidden. It is judged by the address like the pop-up (D242), so a panel behind a TLS proxy shows nothing
+| D437 | **The update flow stays in one window.** The design moves "Build info and the update panel" from Account to Settings, but they were never on Account: Build info is the window of the version chip (18.35), and its Update question, plan and progress are wired to that window. Settings gets the category About and updates with the facts and the state, and a button that opens the same window, so there is one update flow, one confirmation and one place that restarts the panel. Moving the flow into the page would mean a second copy of the plan, the progress poll and the reload. The chip stays in the top bar (D41). Chosen by the developer ("choose yourself") |

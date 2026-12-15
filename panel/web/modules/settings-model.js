@@ -12,6 +12,10 @@ export const GROUPS = [
   ["tests", "Test checks"],
 ];
 
+// About and updates is not a group of keys: it shows the build and the state of the update.
+export const ABOUT_ID = "about";
+export const ABOUT_TITLE = "About and updates";
+
 // What each key does, in a sentence. A key without a line shows its name only.
 export const HINTS = {
   SURICATA_RUNTIME: "Where Suricata runs: on the host or in a Docker container.",

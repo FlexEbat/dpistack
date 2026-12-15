@@ -443,3 +443,69 @@ test("the Settings screen shows the pending box and marks the rows", () => {
   assert.match(src, /pendingLabel\(k\.pending\)/);
   assert.match(src, /els\.groups\.replaceChildren\(\.\.\.\(box \? \[box, card\] : \[card\]\)\)/);
 });
+
+// ---- About and updates ----
+
+const versionDoc = (over = {}) => ({ version: "0.103.0", latest: "0.103.0", update_available: false, build: { time: "2026-12-15T10:00:00Z", commit: "f4c6a88f5c701ee173b44b19e440f65b912fa480", go: "go1.25", platform: "linux/amd64" }, ...over });
+
+async function openAbout(info) {
+  const { els } = screen();
+  let opened = 0;
+  els.openBuildInfo = () => opened++;
+  const log = [];
+  const stop = start(apiFor(log, { "/api/version": async () => info }), els, () => assert.fail());
+  await wait();
+  const about = find(els.cats, (n) => n.tag === "button").at(-1);
+  about.listeners.click();
+  await wait();
+  stop();
+  return { els, about, log, opened: () => opened };
+}
+
+test("About and updates is the last category, shows the build and says there is no newer release", async () => {
+  const { els, about, log, opened } = await openAbout(versionDoc());
+  assert.equal(text(about).trim(), "About and updates");
+  assert.equal(find(els.cats, (n) => n.tag === "button").length > 1, true);
+  const t = text(els.groups);
+  assert.match(t, /About and updates/);
+  assert.match(t, /v0\.103\.0/);
+  assert.match(t, /f4c6a88f5c70/, "the short commit");
+  assert.match(t, /go1\.25 on linux\/amd64/);
+  assert.match(t, /No newer release\./);
+  assert.ok(log.some((l) => l[0] === "/api/version"));
+  const open = find(els.groups, (n) => n.tag === "button")[0];
+  assert.equal(open.textContent, "Open Build info");
+  assert.equal(open.className, "", "no accent without an update");
+  open.listeners.click();
+  assert.equal(opened(), 1, "the button opens the Build info window of the top bar");
+});
+
+test("About and updates asks the question of the update and offers the window with the accent", async () => {
+  const { els } = await openAbout(versionDoc({ latest: "0.104.0", update_available: true }));
+  const t = text(els.groups);
+  assert.match(t, /Update dpistack from v0\.103\.0 to v0\.104\.0\?/);
+  assert.doesNotMatch(t, /No newer release/);
+  const open = find(els.groups, (n) => n.tag === "button")[0];
+  assert.equal(open.textContent, "Update…");
+  assert.match(open.className, /primary/);
+});
+
+test("About and updates names a failed check, and a refused read shows its message", async () => {
+  let r = await openAbout(versionDoc({ check_error: "no route to github" }));
+  assert.match(text(r.els.groups), /Update check: no route to github/);
+  const { els } = screen();
+  const stop = start(apiFor([], { "/api/version": async () => { throw new Error("version unavailable"); } }), els, () => assert.fail());
+  await wait();
+  find(els.cats, (n) => n.tag === "button").at(-1).listeners.click();
+  await wait();
+  stop();
+  assert.match(text(els.groups), /version unavailable/);
+});
+
+test("the Settings page opens the Build info window from the About button, and Russian has its texts", () => {
+  const app = here("app.js");
+  assert.match(app, /openBuildInfo: \(\) => \$\("version-badge"\)\.click\(\)/);
+  const ru = JSON.parse(here("i18n/ru.json"));
+  const have = (k) => ru.strings ? k in ru.strings : Object.values(ru).some((v) => v && typeof v === "object" && k in v) || k in ru;
+  for (const k of ["About and updates", "Open Build info", "Update…"]) assert.ok(have(k), k);
+});

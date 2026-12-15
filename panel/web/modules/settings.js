@@ -28,7 +28,10 @@ import {
   profileAll,
   loadProfile,
   PROFILE_NAME_RE,
+  ABOUT_ID,
+  ABOUT_TITLE,
 } from "./settings-model.js";
+import { facts, question, statusLine } from "./version.js";
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -188,7 +191,46 @@ export function start(api, els, onError) {
     return { items: keys.filter((k) => k.group === category && (showAdvanced || k.level === "basic")), hiddenAdvanced: 0 };
   }
 
+  // About and updates: the build facts and the state of the update, read from
+  // /api/version. The update itself, with its plan and its question, is the Build
+  // info window of the top bar, which this screen opens.
+  async function renderAbout() {
+    fields.clear();
+    const card = el("section", "card settings-group");
+    card.append(el("h2", "", ABOUT_TITLE));
+    const body = el("div");
+    card.append(body);
+    els.groups.replaceChildren(card);
+    let info;
+    try {
+      info = await api("/api/version");
+    } catch (err) {
+      if (err.status === 401) return onError(err);
+      body.append(el("p", "muted", err.message));
+      return;
+    }
+    if (!running || category !== ABOUT_ID) return;
+    const dl = el("dl", "facts");
+    for (const [label, value] of facts(info)) {
+      const row = el("div", "fact");
+      row.append(el("dt", "", label), el("dd", "", value));
+      dl.append(row);
+    }
+    body.append(dl);
+    const update = Boolean(info.update_available);
+    body.append(el("p", update ? "" : "muted", update ? question(info) : statusLine(info)));
+    if (els.openBuildInfo) {
+      const open = el("button", update ? "primary" : "", update ? "Update…" : "Open Build info");
+      open.type = "button";
+      open.addEventListener("click", els.openBuildInfo);
+      const bar = el("div", "toolbar");
+      bar.append(open);
+      body.append(bar);
+    }
+  }
+
   function renderMain() {
+    if (category === ABOUT_ID && !query.trim()) return renderAbout();
     fields.clear();
     const { items, hiddenAdvanced } = visibleKeys();
     const card = el("section", "card settings-group");
@@ -246,6 +288,17 @@ export function start(api, els, onError) {
       });
       list.append(b);
     }
+    const about = el("button", "cat-btn");
+    about.type = "button";
+    about.setAttribute("aria-pressed", !query.trim() && category === ABOUT_ID ? "true" : "false");
+    about.append(el("span", "cat-name", ABOUT_TITLE));
+    about.addEventListener("click", () => {
+      category = ABOUT_ID;
+      query = "";
+      els.search.value = "";
+      render();
+    });
+    list.append(about);
     els.cats.replaceChildren(list);
   }
 

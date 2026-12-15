@@ -166,6 +166,7 @@ const SCREENS = {
         profileName: $("settings-profile-name"),
         profileSave: $("settings-profile-save"),
         profileSaveAll: $("settings-profile-save-all"),
+        openBuildInfo: () => $("version-badge").click(),
       },
       showLogin,
     ),

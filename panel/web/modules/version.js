@@ -37,6 +37,12 @@ export function badge(info) {
   return { text: version, title, update: false, visible: true };
 }
 
+// statusLine is what the window and Settings say when there is nothing to update.
+export function statusLine(info) {
+  if (info && info.update_available) return "";
+  return info && info.check_error ? `Update check: ${info.check_error}` : "No newer release.";
+}
+
 // question is the text of the dialog.
 export function question(info) {
   return (
@@ -129,7 +135,7 @@ export function start(api, els) {
     const update = !!info.update_available;
     if (els.banner) els.banner.hidden = !update;
     if (update) els.text.textContent = question(info);
-    els.status.textContent = update ? "" : info.check_error ? `Update check: ${info.check_error}` : "No newer release.";
+    els.status.textContent = statusLine(info);
     els.log.textContent = "";
     els.yes.disabled = false;
     els.no.disabled = false;
