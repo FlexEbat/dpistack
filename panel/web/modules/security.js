@@ -40,7 +40,9 @@ function button(label, onClick) {
   return b;
 }
 
-export function start(api, areas, onError, perms) {
+// parts says which blocks this screen runs: the security check (Security) or the
+// personal lists of sessions, tokens and sign ins (Account). Both are the default.
+export function start(api, areas, onError, perms, parts = { check: true, personal: true }) {
   const can = (p) => perms.includes(p);
   let running = true;
   let timer = null;
@@ -56,10 +58,12 @@ export function start(api, areas, onError, perms) {
   }
 
   // The parts that need a permission are hidden without it.
-  areas.checkBox.hidden = !can("audit.view");
-  areas.loginScopeBox.hidden = !can("audit.view");
-  areas.signOutAll.hidden = !can("users.manage");
-  areas.tokenAllBox.hidden = !can("users.manage");
+  if (parts.check) areas.checkBox.hidden = !can("audit.view");
+  if (parts.personal) {
+    areas.loginScopeBox.hidden = !can("audit.view");
+    areas.signOutAll.hidden = !can("users.manage");
+    areas.tokenAllBox.hidden = !can("users.manage");
+  }
 
   function renderCheck(res) {
     areas.checkSummary.textContent = checkSummary(res.counts);
@@ -133,12 +137,15 @@ export function start(api, areas, onError, perms) {
     if (busy) return;
     busy = true;
     try {
-      const jobs = [
-        api("/api/security/sessions").then(renderSessions),
-        api(q(areas.tokenAll.checked, "/api/security/tokens")).then(renderTokens),
-        api(areas.loginScope.value === "all" ? "/api/security/logins?all=1" : "/api/security/logins").then(renderLogins),
-      ];
-      if (can("audit.view")) jobs.push(api("/api/security/check").then(renderCheck));
+      const jobs = [];
+      if (parts.personal) {
+        jobs.push(
+          api("/api/security/sessions").then(renderSessions),
+          api(q(areas.tokenAll.checked, "/api/security/tokens")).then(renderTokens),
+          api(areas.loginScope.value === "all" ? "/api/security/logins?all=1" : "/api/security/logins").then(renderLogins),
+        );
+      }
+      if (parts.check && can("audit.view")) jobs.push(api("/api/security/check").then(renderCheck));
       const results = await Promise.allSettled(jobs);
       if (!running) return;
       const bad = results.find((r) => r.status === "rejected");
@@ -246,36 +253,39 @@ export function start(api, areas, onError, perms) {
 
   const onAll = () => refreshLists();
   const onLoginScope = () => loadAll();
-  areas.run.addEventListener("click", loadAll);
-  areas.endOthers.addEventListener("click", endOthers);
-  areas.signOutAll.addEventListener("click", signOutAll);
-  areas.tokenCreate.addEventListener("click", createToken);
-  areas.secretCopy.addEventListener("click", copySecret);
-  areas.secretHide.addEventListener("click", hideSecret);
-  areas.tokenAll.addEventListener("change", onAll);
-  areas.loginScope.addEventListener("change", onLoginScope);
-
-  areas.tokenScope.replaceChildren(
-    ...SCOPES.map((s) => {
-      const o = el("option", "", s);
-      o.value = s;
-      return o;
-    }),
-  );
-  areas.secretBox.hidden = true;
+  if (parts.check) areas.run.addEventListener("click", loadAll);
+  if (parts.personal) {
+    areas.endOthers.addEventListener("click", endOthers);
+    areas.signOutAll.addEventListener("click", signOutAll);
+    areas.tokenCreate.addEventListener("click", createToken);
+    areas.secretCopy.addEventListener("click", copySecret);
+    areas.secretHide.addEventListener("click", hideSecret);
+    areas.tokenAll.addEventListener("change", onAll);
+    areas.loginScope.addEventListener("change", onLoginScope);
+    areas.tokenScope.replaceChildren(
+      ...SCOPES.map((s) => {
+        const o = el("option", "", s);
+        o.value = s;
+        return o;
+      }),
+    );
+    areas.secretBox.hidden = true;
+  }
   loadAll();
-  timer = setInterval(refreshLists, POLL_MS);
+  if (parts.personal) timer = setInterval(refreshLists, POLL_MS);
   return () => {
     running = false;
-    hideSecret();
     if (timer !== null) clearInterval(timer);
-    areas.run.removeEventListener("click", loadAll);
-    areas.endOthers.removeEventListener("click", endOthers);
-    areas.signOutAll.removeEventListener("click", signOutAll);
-    areas.tokenCreate.removeEventListener("click", createToken);
-    areas.secretCopy.removeEventListener("click", copySecret);
-    areas.secretHide.removeEventListener("click", hideSecret);
-    areas.tokenAll.removeEventListener("change", onAll);
-    areas.loginScope.removeEventListener("change", onLoginScope);
+    if (parts.check) areas.run.removeEventListener("click", loadAll);
+    if (parts.personal) {
+      hideSecret();
+      areas.endOthers.removeEventListener("click", endOthers);
+      areas.signOutAll.removeEventListener("click", signOutAll);
+      areas.tokenCreate.removeEventListener("click", createToken);
+      areas.secretCopy.removeEventListener("click", copySecret);
+      areas.secretHide.removeEventListener("click", hideSecret);
+      areas.tokenAll.removeEventListener("change", onAll);
+      areas.loginScope.removeEventListener("change", onLoginScope);
+    }
   };
 }

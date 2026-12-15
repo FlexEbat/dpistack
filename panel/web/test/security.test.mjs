@@ -291,3 +291,50 @@ test("the page has the Security screen: the menu entry in Admin, every element, 
   assert.match(here("app.css"), /\.secret-box/);
   assert.match(here("app.css"), /\.secret-box/);
 });
+
+test("the Security screen runs only the check, and reads nothing that belongs to the person", async () => {
+  const { areas, perms } = screen(ADMIN);
+  const only = {};
+  for (const k of ["error", "message", "checkBox", "checkSummary", "checkList", "run"]) only[k] = areas[k]; // no personal element at all
+  const log = [];
+  const stop = start(apiFor(log), only, () => assert.fail(), perms, { check: true, personal: false });
+  await wait();
+  stop();
+  assert.deepEqual(log.map((l) => l[0]), ["/api/security/check"]);
+  assert.match(text(only.checkList), /To fix/);
+});
+
+test("the Account screen runs the personal lists, and the check, which runs a command on the machine, stays on Security", async () => {
+  const { areas, perms } = screen(ADMIN);
+  const log = [];
+  const stop = start(apiFor(log), areas, () => assert.fail(), perms, { check: false, personal: true });
+  await wait();
+  stop();
+  const paths = log.map((l) => l[0]).sort();
+  assert.deepEqual(paths, ["/api/security/logins", "/api/security/sessions", "/api/security/tokens"]);
+  assert.match(text(areas.sessions), /this one/);
+  assert.equal(areas.checkSummary.textContent, "", "the check was not drawn");
+  assert.equal(areas.tokenScope.children.length, 5);
+});
+
+test("the sessions, tokens and sign ins are tabs of Account, and Security keeps only the check", () => {
+  const html = here("index.html");
+  const app = here("app.js");
+  const sec = html.slice(html.indexOf('id="view-security"'), html.indexOf('id="view-account"'));
+  const acc = html.slice(html.indexOf('id="view-account"'), html.indexOf('id="https-notice"') > 0 ? html.indexOf('id="https-notice"') : undefined);
+  for (const id of ["sec-sessions", "sec-others", "sec-tokens", "sec-token-create", "sec-secret-box", "sec-logins", "sec-login-scope"]) {
+    assert.ok(!sec.includes(`id="${id}"`), `${id} left Security`);
+    assert.ok(acc.includes(`id="${id}"`), `${id} is on Account`);
+  }
+  for (const id of ["sec-check-box", "sec-check-list", "sec-run"]) assert.ok(sec.includes(`id="${id}"`), id);
+  assert.deepEqual([...acc.matchAll(/data-tab="(\w+)"/g)].map((m) => m[1]), ["signin", "sessions", "tokens", "history"]);
+  assert.deepEqual([...acc.matchAll(/data-pane="(\w+)"/g)].map((m) => m[1]), ["signin", "sessions", "tokens", "history"]);
+  assert.match(acc, /id="account-pane-signin"[^>]*data-pane="signin">/, "the first pane is shown");
+  assert.match(acc, /id="account-pane-sessions"[^>]*hidden>/);
+  assert.match(acc, /id="account-password"/, "the password form is in the Sign in pane");
+  assert.match(acc, /id="acct-sec-error"[^>]*role="alert"/);
+  assert.match(app, /\{ check: true, personal: false \}/);
+  assert.match(app, /\{ check: false, personal: true \}/);
+  assert.match(app, /startTabs\(\$\("account-tabs"\), \$\("view-account"\), "dpistack\.account\.tab"\)/);
+  assert.match(app, /stopAccount\(\);\s+stopPersonal\(\);\s+stopTabs\(\);/);
+});

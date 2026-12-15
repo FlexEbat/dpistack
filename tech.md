@@ -1,11 +1,12 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v163** (2026-12-14)
-**Program version: v0.99.0**
+**Document version: v164** (2026-12-14)
+**Program version: v0.100.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
+- v0.100.0: task 93, first part (18.109). Account has tabs: Sign in (password and second factor), Sessions, Tokens and Sign in history; the sessions, the API tokens and the sign in history moved there from Security, which keeps the security check. The routes, the permissions and what each control does are unchanged.
 - v0.99.0: task 92, sixth part (18.108). One time range in the top bar (each screen, last hour, 6 hours, 24 hours, 7 days) sets the period of the Overview chart, Events and Metrics; each takes the nearest period it has and shows it in its own control. The choice is a preference of the account (`range`).
 - v0.98.0: task 92, fifth part (18.108). A guided tour of at most nine steps, shown once at the first sign in of an account and replayable from the `?` menu ("Take the tour"); it lights one menu item at a time, skips the screens the role cannot see, never blocks the page and ends with Escape or "Skip the tour". The tooltip switch and the tour state are now preferences of the account (`tips`, `tour`) and follow the person to another browser.
 - v0.97.0: task 92, fourth part (18.108). The pivot menu: the addresses, the domain, the rule number and the application of an event (open its details) and the remote addresses of the Overview are small buttons; a click opens one menu with "Search events with this ..." (it fills the filters of Events, like the search box) and "Copy".
@@ -45,6 +46,7 @@ Program changelog. Only the last five entries are kept; older ones are deleted (
 - v0.65.0: 18.82. `PANEL_2FA_REQUIRED=privileged` asks for a second factor only the accounts that may change the system; `-require-2fa` takes yes, privileged or no (bare means yes).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v164: v0.100.0. Task 93 first part, 18.109 with decisions D428 to D430; the references to "task 93" in D419, D421, D424 and D427 are corrected (Events is task 101, Alerts v2 task 96, Traffic v2 task 102, Network v2 task 103; there is no task for a tour on narrow screens).
 - v163: v0.99.0. Task 92 sixth part, 18.108 with decisions D425 to D427. Task 92 is done except the further items of the pivot menu.
 - v162: v0.98.0. Task 92 fifth part, 18.108 with decisions D422 to D424; D413 is replaced by D422.
 - v161: v0.97.0. Task 92 fourth part, 18.108 with decisions D419 to D421.
@@ -1464,6 +1466,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 88 | Capture of a whole network: capture modes | **planned** (18.104) | | 18.104 |
 | 89 | The top bar with five controls and a menu of languages | **done** (v0.82.0) (18.105) | v0.82.0 | 18.105 |
 | 90 | A menu of themes, like the menu of languages | **done** (v0.83.0) (18.106) | v0.83.0 | 18.106 |
+| 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | **in progress** (18.109): the sessions, tokens and sign ins are tabs of Account (v0.100.0) | | 18.109 |
 | 92 | Panel v2, the shell: the menu groups, the top bar, the pivot menu, the tooltip dictionary, the guided tour | **in progress** (18.108): the menu groups are done (v0.94.0), the tooltips and the help menu (v0.95.0), the search box (v0.96.0) and the first pivot menu (v0.97.0), the guided tour with the account preferences `tips` and `tour` (v0.98.0) and the one time range (v0.99.0) are done on `dev`; `main` stays at v0.94.0 for now | | 18.108 |
 | 91 | Panel v2: a SIEM layout, tooltips, a tour, AI access, the migration of ntopng and EveBox | **planned** (18.107): wireframes and decisions D370 to D410; the work is proposed as tasks 92 to 108 | | 18.107 |
 
@@ -4671,12 +4674,33 @@ Rules, each with a test:
 | D416 | **The search maps onto the filters that Events already has.** A new query language over the same data would be a second place to keep right. The screen shows the result in its own fields, so a person sees how the line was understood and can change it there |
 | D417 | **A search is part of the address.** `#events?q=` (a test of the shell module refused any text after the screen name; it now says that a search keeps its screen and that an unknown name with a query is still no screen). The address is set with `replaceState`, so the browser does not start the screen twice |
 | D418 | **The one time range waits.** Today every screen keeps its own period; one range for Detect and Insights needs a shared state and a place in the account preferences (D413), and touches every screen. It comes with the move of the preferences, not as a half measure here |
-| D419 | **The first pivot menu has two items.** The design lists seven; an item has to be "a link or a call that exists". Search and Copy do; the asset, the traffic of a host, the owner look up exist only when the screens of tasks 93 to 97 do. The Block and Create exception buttons of an event stay where they are until the menu can carry them on every screen, so there is one way to do each thing on each screen, not two |
+| D419 | **The first pivot menu has two items.** The design lists seven; an item has to be "a link or a call that exists". Search and Copy do; the asset, the traffic of a host, the owner look up exist only when the screens of tasks 102 and 103 do. The Block and Create exception buttons of an event stay where they are until the menu can carry them on every screen, so there is one way to do each thing on each screen, not two |
 | D420 | **A value is a button only where the screen draws it from its own data.** Events and the Overview now; the tables of Alerts, Traffic and IPS are rebuilt by their own tasks and take the same `chip()` there. Doing all of them by editing text out of cells would be a second, worse version |
-| D421 | **The filters of Events stay when the screen is left.** The fields are part of the page and keep what was typed, a search from the box or a pivot sets them and a new one replaces them. This was already so before the search box; a "clear" button belongs to the rework of Events (task 93) |
+| D421 | **The filters of Events stay when the screen is left.** The fields are part of the page and keep what was typed, a search from the box or a pivot sets them and a new one replaces them. This was already so before the search box; a "clear" button belongs to the rework of Events (task 101) |
 | D422 | **The tips switch and the tour state are preferences of the account.** The change of the API that D413 waited for was two words in a list (`tips`, `tour`) and their tests, once the tour needed the same place, so both go there now. The browser still keeps a copy (as for the theme) so the page is right before the sign in |
 | D423 | **An account that already exists sees the tour once after this version.** The state is new, so nobody has `tour=done`; a short, skippable tour on the next sign in is the cost of not guessing who "is new". Skipping it stores `done` in the account and it does not come back |
-| D424 | **The tour needs the side menu in view.** On a phone the menu is closed and has no items to light, so no step is visible: the tour does not start and is not marked done, and `Take the tour` does nothing until the screen is wide. A tour of a closed menu would point at nothing; one for narrow screens (the steps pointing at the menu button) is left for the mobile pass of task 93 |
+| D424 | **The tour needs the side menu in view.** On a phone the menu is closed and has no items to light, so no step is visible: the tour does not start and is not marked done, and `Take the tour` does nothing until the screen is wide. A tour of a closed menu would point at nothing; one for narrow screens (the steps pointing at the menu button) has no task yet and is left for a later pass |
 | D425 | **The range maps to the nearest period a screen has, never a shorter one.** The screens have different periods because their data differs (Metrics keeps 24 hours of samples, Events has 15 minutes, the Overview chart has 7 days). A shorter period would show less than was asked without saying so; a longer one shows more, and the control of the screen says which. The top bar offers only the periods that two or more screens have: 15 minutes is Events only, so it stays on that screen |
 | D426 | **\"each screen\" is a stored value, not an empty one.** The account sync sends a browser's value up when the server has none; if \"no range\" were no key, clearing it in one browser would let another browser bring the old range back. `screen` is written like any other value, so the last choice wins everywhere |
-| D427 | **Only screens that have a period are covered.** Overview, Events and Metrics. History is counted in days, and Alerts, Traffic and Network have no period today; they take the range when their rework (tasks 93 to 97) gives them one, with `SUPPORTED` as the only place to change |
+| D427 | **Only screens that have a period are covered.** Overview, Events and Metrics. History is counted in days, and Alerts, Traffic and Network have no period today; they take the range when their rework (Alerts v2 is task 96, Traffic v2 task 102, Network v2 task 103) gives them one, with `SUPPORTED` as the only place to change |
+
+
+### 18.109 Task 93: Account, Security and Settings (in progress, first part v0.100.0)
+
+**The gap.** Point 10 of 18.107 says Account is about the signed in person only: their sign in, sessions, tokens and preferences. Until now the sessions, the API tokens and the sign in history sat on Security, next to the check of the panel, and Account held the user list.
+
+**What was built in the first part.**
+
+1. **Tabs in Account.** The existing tab component (`modules/tabs.js`, the one of Rules) draws four tabs: Sign in (the password and the second factor, as before), Sessions, Tokens and Sign in history. The selected tab is kept for the session (`dpistack.account.tab`). The blocks were moved in `index.html` with their ids, so their texts, styles and tests are the same.
+2. **Two screens, one module, two parts.** `security.start(api, areas, onError, perms, parts)` runs the check (`{check: true}`) and/or the personal lists (`{personal: true}`); the default is both, which the old tests use. Security starts `{check: true, personal: false}` and holds only the check; Account starts `{check: false, personal: true}` beside `account.start`, with its own message lines (`acct-sec-error`, `acct-sec-message`) so a poll of the lists does not wipe the message of a password change. Leaving Account stops all three.
+3. **Tests.** `test/security.test.mjs`: the check-only start reads only the check and needs no personal element, the personal start reads the three lists and not the check, and the page has the four tabs and panes, the moved ids on Account and not on Security. `ui-check` opens Account, each tab (it is shown, the others are hidden, its list is drawn) and Security (no personal list, the check is drawn).
+
+**Not in this part (still task 93).** The Profile, Preferences and My activity tabs; Users and roles to a Security tab and the HTTPS notice to Security; Build info and the update panel to Settings, "About and updates"; the health strip and the impact chips of Settings.
+
+**Decisions.**
+
+| id | decision |
+| --- | --- |
+| D428 | **The tab "Sign in" is read "Войти" in Russian.** The page dictionary has one text for one English text and the sign in button already is "Sign in" ("Войти"). A tab named by a verb is understandable next to "Sessions" and "Tokens"; a context in the dictionary for one label is not worth it (the same reasoning as D412) |
+| D429 | **The administrator's extras stay in their blocks for now.** "Sign everyone out", "Show everyone's tokens" and the "everyone's" sign ins are shown only with the permission (`users.manage`, `audit.view`), as before; they now appear inside the personal tabs for an administrator. The design puts them with the administration (Security, Audit); they move with the tab "Users and roles", so each is moved once |
+| D430 | **Each screen runs only what it shows.** The check runs a command on the machine and belongs to Security only; the lists of the person are read, and polled every 30 seconds, only while Account is open. Opening Account no longer runs the check, and opening Security no longer reads the sessions |

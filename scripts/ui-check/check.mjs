@@ -377,6 +377,26 @@ const chooseTheme = async (code) => {
     r.value = "";
     r.dispatchEvent(new Event("change")); // the later steps want the events of the fixture, whatever their age
   });
+  // Account: the sessions, tokens and sign ins are tabs and are read when the tab is opened; Security keeps the check
+  await page.evaluate(() => document.querySelector('button[data-view="account"]').click());
+  await new Promise((r) => setTimeout(r, 900));
+  const tabs = await page.evaluate(async () => {
+    const out = {};
+    const done = { sessions: () => !document.querySelector("#sec-sessions .skeleton") && document.getElementById("sec-sessions").textContent.length > 0, tokens: () => document.getElementById("sec-tokens").textContent.length > 0, history: () => !document.querySelector("#sec-logins .skeleton") && document.getElementById("sec-logins").textContent.length > 0 };
+    for (const name of ["sessions", "tokens", "history"]) {
+      document.getElementById("account-tab-" + name).click();
+      await new Promise((r) => setTimeout(r, 500));
+      out[name] = { shown: !document.getElementById("account-pane-" + name).hidden, others: ["signin", "sessions", "tokens", "history"].filter((n) => n !== name && !document.getElementById("account-pane-" + n).hidden).length, filled: done[name]() };
+    }
+    document.getElementById("account-tab-signin").click();
+    out.back = !document.getElementById("account-pane-signin").hidden && Boolean(document.getElementById("account-password"));
+    return out;
+  });
+  for (const name of ["sessions", "tokens", "history"]) if (!tabs[name].shown || tabs[name].others !== 0 || !tabs[name].filled) problems.push(`account: the ${name} tab is ${JSON.stringify(tabs[name])}`);
+  if (!tabs.back) problems.push("account: the Sign in tab did not come back");
+  await page.evaluate(() => document.querySelector('button[data-view="security"]').click());
+  await new Promise((r) => setTimeout(r, 900));
+  if (await page.evaluate(() => document.getElementById("view-security").querySelectorAll("#sec-sessions, #sec-tokens, #sec-logins").length > 0 || document.getElementById("sec-check-list").querySelector(".skeleton") !== null)) problems.push("security: it still holds the personal lists or never drew the check");
   // the search box opens Events with the filters of the line, keeps the line in the
   // address, and says which words it could not use
   await page.click("#global-search");

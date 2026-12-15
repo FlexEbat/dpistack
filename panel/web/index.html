@@ -631,39 +631,20 @@
       <div id="sec-check-list"><div class="skeleton" aria-hidden="true"></div></div>
       <div class="toolbar"><button id="sec-run" type="button">Run the check again</button></div>
     </section>
-    <h2>Your sessions</h2>
-    <div id="sec-sessions"><div class="skeleton" aria-hidden="true"></div></div>
-    <div class="toolbar">
-      <button id="sec-others" type="button">End all my other sessions</button>
-      <button id="sec-signout-all" type="button">Sign everyone out</button>
-    </div>
-    <p class="muted">There is no session key to rotate: a session is a random token that lives in the memory of the panel. Signing everyone out makes every cookie that was ever given out worthless.</p>
-    <h2>API tokens</h2>
-    <p class="muted">A token lets a script call the API as you, with <code>Authorization: Bearer ...</code>. A read token may only read. A token with a role never holds more than you may do, and it expires. Tokens and sessions can be managed only from here, never with a token.</p>
-    <label id="sec-token-all-box" class="switch"><input id="sec-token-all" type="checkbox"> Show everyone's tokens</label>
-    <div id="sec-tokens"></div>
-    <div class="toolbar">
-      <label>Name <input id="sec-token-name" type="text" maxlength="32" placeholder="backup script" autocomplete="off" spellcheck="false"></label>
-      <label>Scope <select id="sec-token-scope"></select></label>
-      <label>Days <input id="sec-token-days" type="number" min="1" max="365" value="90"></label>
-      <button id="sec-token-create" type="button">Make a token</button>
-    </div>
-    <div id="sec-secret-box" class="secret-box" hidden>
-      <p id="sec-secret-note" class="muted"></p>
-      <code id="sec-secret"></code>
-      <div class="toolbar">
-        <button id="sec-secret-copy" type="button">Copy</button>
-        <button id="sec-secret-hide" type="button">I have copied it</button>
-      </div>
-    </div>
-    <h2>Sign in history</h2>
-    <label id="sec-login-scope-box">Show <select id="sec-login-scope"><option value="mine">my sign ins</option><option value="all">everyone's</option></select></label>
-    <div id="sec-logins"><div class="skeleton" aria-hidden="true"></div></div>
   </div>
   <div id="view-account" hidden>
     <p id="account-error" class="error" role="alert"></p>
     <p id="account-message" class="muted" aria-live="polite"></p>
     <h2>You: <span id="account-who"></span></h2>
+    <p id="acct-sec-error" class="error" role="alert"></p>
+    <p id="acct-sec-message" class="muted" aria-live="polite"></p>
+    <div id="account-tabs" class="tabs" role="tablist" aria-label="Account sections">
+      <button type="button" role="tab" id="account-tab-signin" data-tab="signin" aria-selected="true" aria-controls="account-pane-signin">Sign in</button>
+      <button type="button" role="tab" id="account-tab-sessions" data-tab="sessions" aria-selected="false" aria-controls="account-pane-sessions" tabindex="-1">Sessions</button>
+      <button type="button" role="tab" id="account-tab-tokens" data-tab="tokens" aria-selected="false" aria-controls="account-pane-tokens" tabindex="-1">Tokens</button>
+      <button type="button" role="tab" id="account-tab-history" data-tab="history" aria-selected="false" aria-controls="account-pane-history" tabindex="-1">Sign in history</button>
+    </div>
+    <div id="account-pane-signin" class="pane" role="tabpanel" aria-labelledby="account-tab-signin" data-pane="signin">
     <form id="account-password" class="toolbar">
       <input id="account-current" type="password" autocomplete="current-password" placeholder="current password" aria-label="Current password" required>
       <input id="account-next" type="password" autocomplete="new-password" placeholder="new password (8 or more characters)" aria-label="New password" minlength="8" required>
@@ -698,6 +679,41 @@
       <button id="account-2fa-off" type="submit">Turn off</button>
       <button id="account-2fa-newcodes" type="button">New recovery codes (needs the code of the app)</button>
     </form>
+    </div>
+    <div id="account-pane-sessions" class="pane" role="tabpanel" aria-labelledby="account-tab-sessions" data-pane="sessions" hidden>
+    <h2>Your sessions</h2>
+    <div id="sec-sessions"><div class="skeleton" aria-hidden="true"></div></div>
+    <div class="toolbar">
+      <button id="sec-others" type="button">End all my other sessions</button>
+      <button id="sec-signout-all" type="button">Sign everyone out</button>
+    </div>
+    <p class="muted">There is no session key to rotate: a session is a random token that lives in the memory of the panel. Signing everyone out makes every cookie that was ever given out worthless.</p>
+    </div>
+    <div id="account-pane-tokens" class="pane" role="tabpanel" aria-labelledby="account-tab-tokens" data-pane="tokens" hidden>
+    <h2>API tokens</h2>
+    <p class="muted">A token lets a script call the API as you, with <code>Authorization: Bearer ...</code>. A read token may only read. A token with a role never holds more than you may do, and it expires. Tokens and sessions can be managed only from here, never with a token.</p>
+    <label id="sec-token-all-box" class="switch"><input id="sec-token-all" type="checkbox"> Show everyone's tokens</label>
+    <div id="sec-tokens"></div>
+    <div class="toolbar">
+      <label>Name <input id="sec-token-name" type="text" maxlength="32" placeholder="backup script" autocomplete="off" spellcheck="false"></label>
+      <label>Scope <select id="sec-token-scope"></select></label>
+      <label>Days <input id="sec-token-days" type="number" min="1" max="365" value="90"></label>
+      <button id="sec-token-create" type="button">Make a token</button>
+    </div>
+    <div id="sec-secret-box" class="secret-box" hidden>
+      <p id="sec-secret-note" class="muted"></p>
+      <code id="sec-secret"></code>
+      <div class="toolbar">
+        <button id="sec-secret-copy" type="button">Copy</button>
+        <button id="sec-secret-hide" type="button">I have copied it</button>
+      </div>
+    </div>
+    </div>
+    <div id="account-pane-history" class="pane" role="tabpanel" aria-labelledby="account-tab-history" data-pane="history" hidden>
+    <h2>Sign in history</h2>
+    <label id="sec-login-scope-box">Show <select id="sec-login-scope"><option value="mine">my sign ins</option><option value="all">everyone's</option></select></label>
+    <div id="sec-logins"><div class="skeleton" aria-hidden="true"></div></div>
+    </div>
     <section id="account-manage" hidden>
       <h2>Users</h2>
       <section id="account-list"><div class="skeleton" aria-hidden="true"></div></section>

@@ -358,6 +358,19 @@ const SCREENS = {
         checkSummary: $("sec-check-summary"),
         checkList: $("sec-check-list"),
         run: $("sec-run"),
+      },
+      showLogin,
+      me.perms,
+      { check: true, personal: false },
+    ),
+  account: () => {
+    const stopTabs = startTabs($("account-tabs"), $("view-account"), "dpistack.account.tab");
+    // the lists that belong to the person: sessions, tokens and sign ins
+    const stopPersonal = security.start(
+      api,
+      {
+        error: $("acct-sec-error"),
+        message: $("acct-sec-message"),
         sessions: $("sec-sessions"),
         endOthers: $("sec-others"),
         signOutAll: $("sec-signout-all"),
@@ -379,9 +392,9 @@ const SCREENS = {
       },
       showLogin,
       me.perms,
-    ),
-  account: () =>
-    account.start(
+      { check: false, personal: true },
+    );
+    const stopAccount = account.start(
       api,
       {
         error: $("account-error"),
@@ -417,7 +430,13 @@ const SCREENS = {
       },
       showLogin,
       me,
-    ),
+    );
+    return () => {
+      stopAccount();
+      stopPersonal();
+      stopTabs();
+    };
+  },
   metrics: () =>
     startMetrics(
       api,
