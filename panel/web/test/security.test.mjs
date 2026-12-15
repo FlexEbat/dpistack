@@ -375,6 +375,19 @@ test("Users and roles: with users.manage the list is read and drawn, and one can
   assert.equal(els.newRole.children.length, 3);
 });
 
+test("Security carries a standing HTTPS note, shown only when the page is not on HTTPS, with the words of the pop-up", () => {
+  const html = here("index.html");
+  const app = here("app.js");
+  const sec = html.slice(html.indexOf('id="view-security"'), html.indexOf('id="view-account"'));
+  const note = sec.slice(sec.indexOf('id="sec-https"'), sec.indexOf('id="security-tabs"'));
+  assert.match(note, /role="status" hidden>/, "hidden until the page is judged");
+  const pop = html.slice(html.indexOf('id="https-notice"'));
+  const words = (s) => s.match(/This page was opened over plain HTTP[^<]*/)[0];
+  assert.equal(words(note), words(pop), "one wording, one Russian text");
+  assert.match(note, /<strong>Use HTTPS<\/strong>/);
+  assert.match(app, /\$\("sec-https"\)\.hidden = !httpsNotice\.needsNotice\(location\.protocol\)/);
+});
+
 test("Users and roles is a tab of Security (shown only with users.manage), and Account no longer holds the user list", () => {
   const html = here("index.html");
   const app = here("app.js");

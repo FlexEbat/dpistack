@@ -1,11 +1,12 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v166** (2026-12-15)
-**Program version: v0.102.0**
+**Document version: v167** (2026-12-15)
+**Program version: v0.103.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
+- v0.103.0: task 93, fourth part (18.109). Security shows a standing note that recommends HTTPS (the title and words of the pop-up) while the page is open over plain HTTP; the pop-up is unchanged.
 - v0.102.0: task 93, third part (18.109). Security has two tabs: the security check and, for a role that may manage users, "Users and roles" (the user list, Add a user, roles, two factor reset, Unlock) moved there from Account. The routes, the permissions and what each control does are unchanged; Account keeps only what concerns the signed in person.
 - v0.101.0: task 93, second part (18.109). Account has a Preferences tab: language, theme, start screen, time range, help tooltips and "Replay the tour". The start screen is a new preference of the account (`start`, one of the 19 screens; one the role may not use opens Overview). Each control calls the function of its switch in the top bar, and a change made in the top bar shows in the tab.
 - v0.100.0: task 93, first part (18.109). Account has tabs: Sign in (password and second factor), Sessions, Tokens and Sign in history; the sessions, the API tokens and the sign in history moved there from Security, which keeps the security check. The routes, the permissions and what each control does are unchanged.
@@ -48,7 +49,8 @@ Program changelog. Only the last five entries are kept; older ones are deleted (
 - v0.65.0: 18.82. `PANEL_2FA_REQUIRED=privileged` asks for a second factor only the accounts that may change the system; `-require-2fa` takes yes, privileged or no (bare means yes).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
-- v166: v0.102.0. Task 93 third part, 18.109 with decisions D434 and D435. `docs/dashboard.md` and `.ru.md` say where the user list is. State of the branches: `dev` is at v0.102.0; `main` and the last release are v0.94.0, nothing is merged into `main` on the owner's request.
+- v167: v0.103.0. Task 93 fourth part, 18.109: the HTTPS note on Security, D435 revised and D436 added; the Russian texts are the pop-up's. `dev` is at v0.103.0; nothing is merged into `main`.
+- v166: v0.102.0. Task 93 third part, 18.109 with decisions D434 to D436. `docs/dashboard.md` and `.ru.md` say where the user list is. State of the branches: `dev` is at v0.102.0; `main` and the last release are v0.94.0, nothing is merged into `main` on the owner's request.
 - v165: v0.101.0. Task 93 second part, 18.109 with decisions D431 to D433. The headings and the index of tasks 92 and 93 are brought up to date. `docs/dashboard.md` and `docs/dashboard.ru.md` describe the groups of the menu, the top bar (search, range, help), "Finding your way" and the Security and Account screens. State of the branches: `dev` is at v0.101.0 with CI green; `main` and the last release are v0.94.0, because the owner asked not to merge `dev` into `main` yet.
 - v164: v0.100.0. Task 93 first part, 18.109 with decisions D428 to D430; the references to "task 93" in D419, D421, D424 and D427 are corrected (Events is task 101, Alerts v2 task 96, Traffic v2 task 102, Network v2 task 103; there is no task for a tour on narrow screens).
 - v163: v0.99.0. Task 92 sixth part, 18.108 with decisions D425 to D427. Task 92 is done except the further items of the pivot menu.
@@ -1470,7 +1472,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 88 | Capture of a whole network: capture modes | **planned** (18.104) | | 18.104 |
 | 89 | The top bar with five controls and a menu of languages | **done** (v0.82.0) (18.105) | v0.82.0 | 18.105 |
 | 90 | A menu of themes, like the menu of languages | **done** (v0.83.0) (18.106) | v0.83.0 | 18.106 |
-| 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | **in progress** (18.109): the sessions, tokens and sign ins are tabs of Account (v0.100.0) and so are the preferences (v0.101.0); Users and roles is a tab of Security (v0.102.0) | | 18.109 |
+| 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | **in progress** (18.109): the sessions, tokens and sign ins are tabs of Account (v0.100.0) and so are the preferences (v0.101.0); Users and roles is a tab of Security (v0.102.0) and Security has a standing HTTPS note (v0.103.0) | | 18.109 |
 | 92 | Panel v2, the shell: the menu groups, the top bar, the pivot menu, the tooltip dictionary, the guided tour | **in progress** (18.108): the menu groups are done (v0.94.0), the tooltips and the help menu (v0.95.0), the search box (v0.96.0) and the first pivot menu (v0.97.0), the guided tour with the account preferences `tips` and `tour` (v0.98.0) and the one time range (v0.99.0) are done on `dev`; `main` stays at v0.94.0 for now | | 18.108 |
 | 91 | Panel v2: a SIEM layout, tooltips, a tour, AI access, the migration of ntopng and EveBox | **planned** (18.107): wireframes and decisions D370 to D410; the work is proposed as tasks 92 to 108 | | 18.107 |
 
@@ -4689,7 +4691,7 @@ Rules, each with a test:
 | D427 | **Only screens that have a period are covered.** Overview, Events and Metrics. History is counted in days, and Alerts, Traffic and Network have no period today; they take the range when their rework (Alerts v2 is task 96, Traffic v2 task 102, Network v2 task 103) gives them one, with `SUPPORTED` as the only place to change |
 
 
-### 18.109 Task 93: Account, Security and Settings (in progress, parts one to three: v0.100.0 to v0.102.0)
+### 18.109 Task 93: Account, Security and Settings (in progress, parts one to four: v0.100.0 to v0.103.0)
 
 **The gap.** Point 10 of 18.107 says Account is about the signed in person only: their sign in, sessions, tokens and preferences. Until now the sessions, the API tokens and the sign in history sat on Security, next to the check of the panel, and Account held the user list.
 
@@ -4709,9 +4711,10 @@ Rules, each with a test:
 
 1. **The tab.** Security gets the tab component (`dpistack.security.tab` keeps the choice): "Security check" and "Users and roles". The user list, "Add a user", the role boxes, Reset two factor and Unlock are the same block with the same ids; only its place changed. The tab button is hidden for a role without `users.manage`, and `tabs.js` skips a hidden tab (the arrow keys and the remembered choice), so a role cannot land on it.
 2. **Two functions in `account.js`.** `start` keeps the password and the second factor of the signed in person; the new `startUsers` runs the user list (it hides the block and asks for nothing without `users.manage`). `io` holds the shared `say` and `run` helpers. Security gives `startUsers` its own message lines (`sec-error`, `sec-message`).
-3. **Tests.** `test/security.test.mjs`: no request and a hidden block without the permission, the list drawn with the own row unable to remove or disable itself and a locked account marked, and the page (the tab, the pane, the moved ids, the wiring); `ui-check` opens the tab and checks the list is there and not on Account. The Russian texts "Users and roles" and "Security sections" are in `ru.json`.
+3. **The HTTPS note (v0.103.0).** A banner above the tabs of Security, hidden over https, with the title and the words of the pop-up (D436).
+4. **Tests.** `test/security.test.mjs`: the note over http and https, no request and a hidden block without the permission, the list drawn with the own row unable to remove or disable itself and a locked account marked, and the page (the tab, the pane, the moved ids, the wiring); `ui-check` opens the tab and checks the list is there and not on Account. The Russian texts "Users and roles" and "Security sections" are in `ru.json`.
 
-**Not in this part (still task 93).** The Profile and My activity tabs; the HTTPS notice (a pop-up of the page, it has no place on Account to move from, see D435); Build info and the update panel to Settings, "About and updates"; the health strip and the impact chips of Settings.
+**Not in this part (still task 93).** The Profile and My activity tabs; the HTTPS notice moves nowhere (a pop-up of the page; Security gets a standing note of its own, D435 and D436); Build info and the update panel to Settings, "About and updates"; the health strip and the impact chips of Settings.
 
 **Decisions.**
 
@@ -4724,4 +4727,5 @@ Rules, each with a test:
 | D432 | **The start screen is checked where it is used, not where it is stored.** The store allows any of the 19 screens, because it does not know the role; the page opens Overview for one the role may not use, as it already does for an address. A role change therefore needs no clean up of preferences |
 | D433 | **"Profile" and "My activity" wait.** The design lists them, but the account has no editable profile (name and role are set by an administrator) and "my activity" needs the audit log of the signed in account only: `GET /api/audit` can filter by `user` but needs the `audit.view` permission, which a viewer does not have, so a tab for every role needs a new route that returns only the caller's own records; a tab with nothing to do is not added |
 | D434 | **Users and roles stays one block.** The list and the form were moved as they were, with their ids, texts and checks, and `startUsers` is the old second half of `account.start` cut out at the line that was already there (`users.manage`). Account keeps its own message lines and the user list uses those of Security, so a refusal in one never shows on the other |
-| D435 | **The HTTPS notice does not move.** Point 10 lists "Use HTTPS notice, Account to Security", but the notice is the pop-up of D242 to D246, shown on every page load whatever the screen; Account holds no notice of its own. Nothing is moved and no second copy is added; Security already reports the transport in its check (`tls`) |
+| D435 | **The HTTPS notice is added to Security, not moved.** Point 10 lists "Use HTTPS notice, Account to Security", but the notice is the pop-up of D242 to D246, shown on every page load whatever the screen; Account holds no notice of its own, so there is nothing to move. The owner asked for a notification on Security in addition (2026-12-15), see D436 |
+| D436 | **A standing HTTPS note on Security, next to the pop-up.** Security shows a banner above its tabs with the title and the words of the pop-up (one text, so one Russian translation and a test that the two are equal) while `needsNotice(location.protocol)` is true, that is, whenever the page was not opened over https. It does not block anything and has no button; the pop-up stays as it is. Over HTTPS the note is hidden. It is judged by the address like the pop-up (D242), so a panel behind a TLS proxy shows nothing

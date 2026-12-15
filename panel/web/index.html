@@ -625,6 +625,10 @@
   <div id="view-security" hidden>
     <p id="sec-error" class="error" role="alert"></p>
     <p id="sec-message" class="muted" aria-live="polite"></p>
+    <section id="sec-https" class="banner" role="status" hidden>
+      <div><strong>Use HTTPS</strong>
+      <p>This page was opened over plain HTTP, so the password and the session of the panel travel unencrypted and can be read by anyone on the network path. Use HTTPS: open the panel at an address that starts with https://. If the panel sits behind your own proxy, turn TLS on there.</p></div>
+    </section>
     <div id="security-tabs" class="tabs" role="tablist" aria-label="Security sections">
       <button type="button" role="tab" id="security-tab-check" data-tab="check" aria-selected="true" aria-controls="security-pane-check">Security check</button>
       <button type="button" role="tab" id="security-tab-users" data-tab="users" aria-selected="false" aria-controls="security-pane-users" tabindex="-1" hidden>Users and roles</button>

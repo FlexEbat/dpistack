@@ -412,6 +412,8 @@ const chooseTheme = async (code) => {
   await page.evaluate(() => document.querySelector('button[data-view="security"]').click());
   await new Promise((r) => setTimeout(r, 900));
   if (await page.evaluate(() => document.getElementById("view-security").querySelectorAll("#sec-sessions, #sec-tokens, #sec-logins").length > 0 || document.getElementById("sec-check-list").querySelector(".skeleton") !== null)) problems.push("security: it still holds the personal lists or never drew the check");
+  // the fixture is served over plain HTTP, so Security shows the standing HTTPS note above its tabs
+  if (await page.evaluate(() => document.getElementById("sec-https").hidden || !document.getElementById("view-security").contains(document.getElementById("sec-https")))) problems.push("security: the HTTPS note is not shown over plain HTTP");
   // Security has a second tab, "Users and roles", for a role that may manage users: the list is drawn there and not on Account
   await page.evaluate(() => document.getElementById("security-tab-users").click());
   await new Promise((r) => setTimeout(r, 600));

@@ -352,6 +352,8 @@ const SCREENS = {
   security: () => {
     // the tab "Users and roles" is for a role that may manage users
     $("security-tab-users").hidden = !me.perms.includes("users.manage");
+    // the pop-up shows once per page load; this note stays on Security for as long as the page is not on HTTPS
+    $("sec-https").hidden = !httpsNotice.needsNotice(location.protocol);
     const stopTabs = startTabs($("security-tabs"), $("view-security"), "dpistack.security.tab");
     const stopCheck = security.start(
       api,
