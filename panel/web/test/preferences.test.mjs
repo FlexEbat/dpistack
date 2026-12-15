@@ -101,9 +101,21 @@ test("the tab fills its controls from the state, and a change calls the function
   assert.equal(els.lang.value, "en", "a stopped tab ignores the language listener that cannot be removed");
 });
 
+// elementFrom returns the text of the <div> whose attributes start at `at`, up to its own closing tag
+// (a count of nested divs), so a test does not depend on what the page holds after the element.
+function elementFrom(html, at) {
+  const open = html.lastIndexOf("<div", at);
+  let depth = 0;
+  for (const m of html.slice(open).matchAll(/<div\b|<\/div>/g)) {
+    depth += m[0] === "</div>" ? -1 : 1;
+    if (depth === 0) return html.slice(open, open + m.index + m[0].length);
+  }
+  throw new Error("the element is not closed");
+}
+
 test("the page has the tab and the six controls, and app.js gives them the same functions as the top bar", () => {
   const html = read("index.html");
-  const pane = html.slice(html.indexOf('id="account-pane-prefs"'), html.indexOf('<dialog id="https-notice"'));
+  const pane = elementFrom(html, html.indexOf('id="account-pane-prefs"'));
   for (const id of ["pref-lang", "pref-theme", "pref-start", "pref-range", "pref-tips", "pref-tour"]) assert.ok(pane.includes(`id="${id}"`), id);
   assert.match(html, /id="account-tab-prefs" data-tab="prefs"/);
   const app = read("app.js");
