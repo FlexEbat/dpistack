@@ -3,6 +3,7 @@ import { fromEvent, setDraft } from "./exceptions-model.js";
 import { blockTargets } from "./ips-model.js";
 import { remoteEnd } from "./geo-model.js";
 import { chip, pivotsOf } from "./pivot.js";
+import { current as rangeNow, pickFor, subscribe as followRange } from "./range.js";
 import { fillGeo } from "./geo.js";
 import { activeFilters, exportName, filterEvents, groupBy, related, since, sidHistory, toCSV, toJSON } from "./events-model.js";
 
@@ -389,10 +390,21 @@ export function start(api, els, onError, initial = null) {
     els.q.value = f.q;
     for (const k of ["ip", "sid", "category", "proto", "severity", "domain"]) els[k].value = f[k];
   }
+  // the one range of the top bar is this screen's period; the screen's own control can still change it
+  const takeRange = () => {
+    const p = pickFor("events", rangeNow());
+    if (p) els.range.value = p;
+    return Boolean(p);
+  };
+  takeRange();
+  const stopRange = followRange(() => {
+    if (takeRange() && running) load();
+  });
   const first = load();
   if (initial && initial.ignored.length) first.then(() => (els.error.textContent = `Ignored by the search, not supported yet: ${initial.ignored.join(" ")}`));
   return () => {
     running = false;
+    stopRange();
     stopFollow();
     if (timer !== null) clearTimeout(timer);
     for (const f of filterEls) f.removeEventListener("input", onFilter);

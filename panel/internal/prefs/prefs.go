@@ -1,7 +1,7 @@
 // Package prefs keeps the few settings of a screen that follow a user from
 // one browser to another: the theme, the language, whether the system block of
 // Overview is open, how much of the origin and owner of an address is shown,
-// whether the tooltips are on and whether the guided tour was shown. They are cosmetic: a file that cannot be read or
+// whether the tooltips are on, whether the guided tour was shown and the one time range. They are cosmetic: a file that cannot be read or
 // written costs the user a setting, never a sign-in.
 package prefs
 
@@ -28,6 +28,8 @@ var Allowed = map[string][]string{
 	// once the guided tour was shown or skipped (removing it replays the tour).
 	"tips": {"0", "1"},
 	"tour": {"done"},
+	// range is the one time range of the top bar; "screen" lets every screen keep its own.
+	"range": {"screen", "1h", "6h", "24h", "7d"},
 }
 
 // ErrBad is wrapped by every refusal of Set.

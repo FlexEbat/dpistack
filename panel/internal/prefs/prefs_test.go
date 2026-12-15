@@ -35,14 +35,15 @@ func TestSetRefusesBadPairsAndChangesNothing(t *testing.T) {
 	s := &Store{}
 	s.Set("an", map[string]string{"theme": "dark"})
 	for name, c := range map[string]map[string]string{
-		"unknown key":    {"colour": "red"},
-		"bad value":      {"theme": "purple"},
-		"one bad pair":   {"lang": "ru", "theme": "x"},
-		"long value":     {"lang": string(make([]byte, 5000))},
-		"system_box 2":   {"system_box": "2"},
-		"geo is a word":  {"geo": "everything"},
-		"tips is 0 or 1": {"tips": "yes"},
-		"tour is done":   {"tour": "seen"},
+		"unknown key":     {"colour": "red"},
+		"bad value":       {"theme": "purple"},
+		"one bad pair":    {"lang": "ru", "theme": "x"},
+		"long value":      {"lang": string(make([]byte, 5000))},
+		"system_box 2":    {"system_box": "2"},
+		"geo is a word":   {"geo": "everything"},
+		"tips is 0 or 1":  {"tips": "yes"},
+		"range is a list": {"range": "30d"},
+		"tour is done":    {"tour": "seen"},
 	} {
 		err := s.Set("an", c)
 		if !errors.Is(err, ErrBad) {
@@ -130,5 +131,17 @@ func TestTipsAndTourFollowTheUserAndTheTourCanBeReplayed(t *testing.T) {
 	}
 	if got := s.Get("an"); got["tour"] != "" || got["tips"] != "0" {
 		t.Errorf("removing the tour left %v", got)
+	}
+}
+
+func TestRangeIsOneOfTheListedValues(t *testing.T) {
+	s := &Store{}
+	for _, v := range []string{"screen", "1h", "6h", "24h", "7d"} {
+		if err := s.Set("an", map[string]string{"range": v}); err != nil {
+			t.Errorf("%s refused: %v", v, err)
+		}
+	}
+	if got := s.Get("an")["range"]; got != "7d" {
+		t.Errorf("range = %q, want 7d", got)
 	}
 }

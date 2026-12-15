@@ -6,6 +6,7 @@
 import { plan, valid } from "./prefs-model.js";
 import { TIPS_KEY } from "./help.js";
 import { TOUR_KEY } from "./tour.js";
+import { STORE_KEY as RANGE_KEY } from "./range.js";
 
 export const SYSTEM_KEY = "dpistack.overview.system";
 export const GEO_KEY = "dpistack.geo";
@@ -14,7 +15,7 @@ const WAIT_MS = 2500;
 
 // start({api, theme, i18n, storage}) returns {save, stop}. api is the page's
 // fetch helper (it throws on an error status); theme and i18n are the modules.
-export function start({ api, theme, i18n, storage, wait = WAIT_MS, onGeo = () => {}, onTips = () => {} }) {
+export function start({ api, theme, i18n, storage, wait = WAIT_MS, onGeo = () => {}, onTips = () => {}, onRange = () => {} }) {
   let active = true;
   const notify = (v) => {
     try {
@@ -39,12 +40,14 @@ export function start({ api, theme, i18n, storage, wait = WAIT_MS, onGeo = () =>
     const g = get(GEO_KEY);
     const tp = get(TIPS_KEY);
     const tr = get(TOUR_KEY);
+    const rg = get(RANGE_KEY);
     if (t !== null) out.theme = t;
     if (l !== null) out.lang = l;
     if (s !== null) out.system_box = s;
     if (g !== null) out.geo = g;
     if (tp !== null) out.tips = tp;
     if (tr !== null) out.tour = tr;
+    if (rg !== null) out.range = rg;
     return out;
   };
 
@@ -90,6 +93,18 @@ export function start({ api, theme, i18n, storage, wait = WAIT_MS, onGeo = () =>
           storage.setItem(TOUR_KEY, apply.tour);
         } catch {
           /* not kept */
+        }
+      }
+      if (apply.range) {
+        try {
+          storage.setItem(RANGE_KEY, apply.range);
+        } catch {
+          /* not kept */
+        }
+        try {
+          onRange(apply.range);
+        } catch {
+          /* a page without the range */
         }
       }
       if (Object.keys(upload).length) await put(upload);

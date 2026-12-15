@@ -23,6 +23,7 @@ import * as help from "./modules/help.js";
 import * as search from "./modules/search.js";
 import * as pivot from "./modules/pivot.js";
 import * as tourMod from "./modules/tour.js";
+import * as range from "./modules/range.js";
 import { start as startSettings } from "./modules/settings.js";
 import * as account from "./modules/account.js";
 import * as login from "./modules/login.js";
@@ -498,7 +499,7 @@ async function showOverview() {
   // What this user chose in another browser is applied before the first screen.
   prefsSync?.stop();
   geo = createGeo({ api, storage: store, lang: () => i18n.lang, onMode: (m) => prefsSync?.save("geo", m) });
-  prefsSync = startPrefs({ api, theme, i18n, storage: store, onGeo: (m) => geo?.adopt(m), onTips: (v) => tips.set(v === "1") }); // store: the browser storage, or one that keeps nothing
+  prefsSync = startPrefs({ api, theme, i18n, storage: store, onGeo: (m) => geo?.adopt(m), onTips: (v) => tips.set(v === "1"), onRange: (v) => setRange(v) }); // store: the browser storage, or one that keeps nothing
   await prefsSync.ready;
   for (const b of document.querySelectorAll("#nav button[data-view]")) {
     b.hidden = !account.visibleViews([b.dataset.view], me.perms).length;
@@ -799,6 +800,19 @@ $("help-tour").addEventListener("click", () => {
   helpControl.close();
   tour.start(menuHas);
 });
+// The one time range: the select in the top bar, the browser copy, the account and the screens agree.
+function setRange(v) {
+  if (!range.VALUES.includes(v)) return;
+  $("global-range").value = v;
+  range.set(v === "screen" ? "" : v);
+}
+$("global-range").addEventListener("change", () => {
+  const v = $("global-range").value;
+  range.saveStored(store, v);
+  setRange(v);
+  prefsSync?.save("range", v);
+});
+setRange(range.readStored(store));
 function runSearch(text) {
   search.setPending(text);
   $("global-search").value = text;

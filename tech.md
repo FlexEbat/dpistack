@@ -1,11 +1,12 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v162** (2026-12-14)
-**Program version: v0.98.0**
+**Document version: v163** (2026-12-14)
+**Program version: v0.99.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
+- v0.99.0: task 92, sixth part (18.108). One time range in the top bar (each screen, last hour, 6 hours, 24 hours, 7 days) sets the period of the Overview chart, Events and Metrics; each takes the nearest period it has and shows it in its own control. The choice is a preference of the account (`range`).
 - v0.98.0: task 92, fifth part (18.108). A guided tour of at most nine steps, shown once at the first sign in of an account and replayable from the `?` menu ("Take the tour"); it lights one menu item at a time, skips the screens the role cannot see, never blocks the page and ends with Escape or "Skip the tour". The tooltip switch and the tour state are now preferences of the account (`tips`, `tour`) and follow the person to another browser.
 - v0.97.0: task 92, fourth part (18.108). The pivot menu: the addresses, the domain, the rule number and the application of an event (open its details) and the remote addresses of the Overview are small buttons; a click opens one menu with "Search events with this ..." (it fills the filters of Events, like the search box) and "Copy".
 - v0.96.0: task 92, third part (18.108). The top bar has a search box: a line such as `10.0.0.5 sid:2001219 sev:1 "bad.com"` opens Events with those filters set, on all event types, and the line stays in the address (`#events?q=...`) so it can be shared. Words it cannot use yet are named on the screen. `/` moves the focus to the box. The box is hidden for a role that may not see Events.
@@ -44,6 +45,7 @@ Program changelog. Only the last five entries are kept; older ones are deleted (
 - v0.65.0: 18.82. `PANEL_2FA_REQUIRED=privileged` asks for a second factor only the accounts that may change the system; `-require-2fa` takes yes, privileged or no (bare means yes).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v163: v0.99.0. Task 92 sixth part, 18.108 with decisions D425 to D427. Task 92 is done except the further items of the pivot menu.
 - v162: v0.98.0. Task 92 fifth part, 18.108 with decisions D422 to D424; D413 is replaced by D422.
 - v161: v0.97.0. Task 92 fourth part, 18.108 with decisions D419 to D421.
 - v160: v0.96.0. Task 92 third part, 18.108 with decisions D416 to D418. The tooltips branch was merged into `dev` (fast forward, CI green); `main` is untouched since v0.94.0 on the owner's request.
@@ -1462,7 +1464,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 88 | Capture of a whole network: capture modes | **planned** (18.104) | | 18.104 |
 | 89 | The top bar with five controls and a menu of languages | **done** (v0.82.0) (18.105) | v0.82.0 | 18.105 |
 | 90 | A menu of themes, like the menu of languages | **done** (v0.83.0) (18.106) | v0.83.0 | 18.106 |
-| 92 | Panel v2, the shell: the menu groups, the top bar, the pivot menu, the tooltip dictionary, the guided tour | **in progress** (18.108): the menu groups are done (v0.94.0), the tooltips and the help menu (v0.95.0), the search box (v0.96.0) and the first pivot menu (v0.97.0) and the guided tour with the account preferences `tips` and `tour` (v0.98.0) are done on `dev`; `main` stays at v0.94.0 for now | | 18.108 |
+| 92 | Panel v2, the shell: the menu groups, the top bar, the pivot menu, the tooltip dictionary, the guided tour | **in progress** (18.108): the menu groups are done (v0.94.0), the tooltips and the help menu (v0.95.0), the search box (v0.96.0) and the first pivot menu (v0.97.0), the guided tour with the account preferences `tips` and `tour` (v0.98.0) and the one time range (v0.99.0) are done on `dev`; `main` stays at v0.94.0 for now | | 18.108 |
 | 91 | Panel v2: a SIEM layout, tooltips, a tour, AI access, the migration of ntopng and EveBox | **planned** (18.107): wireframes and decisions D370 to D410; the work is proposed as tasks 92 to 108 | | 18.107 |
 
 **Rules for the tasks not yet done.** Decided on the request of 2026-10-31 (`todo.md`), "choose yourself". General rules for all of them: (1) Nothing is shown that the program cannot really do: the IPS page does not say "dry run" unless a drop is really tested (task 42 calls what it does a "rule test"). (2) Every change of the system goes through a verb of section 4.5; the panel never writes outside `/var/lib/dpistack`. (3) Every action that changes something is written to the audit log (task 35) with the user, the time, the address and the result. (4) The permission of the user is checked in the panel for every route (task 34), the verbs trust the panel. (5) There are no resource budgets for the panel. (6) New screens follow the design of 9.1 and work in both themes.
@@ -4614,7 +4616,7 @@ Rules, each with a test:
 2. **The words.** The group names are plain page text, translated in `i18n/ru.json` (Обнаружение, Аналитика, Защита, Платформа; "Verify" already had a Russian text, "Проверить", from the Backups button). The entries "Monitoring" and "System" are removed from the dictionary because no text uses them any more.
 3. **Tests.** `test/shell.test.mjs` reads the markup and checks the order of the groups, the screens of each, that every screen of `VIEWS` has one place, and that Overview has no heading. Four tests that looked for a screen inside the old groups (`ips`, `exceptions`, `network`, `traffic`) name the new ones.
 
-**Not in this part (still task 92).** The one time range, and the rest of the pivot menu (18.107 lists asset, traffic, exception, block and look up). The AI group of the design comes with task 106; the Mode rename with task 94.
+**Not in this part (still task 92).** The rest of the pivot menu (18.107 lists asset, traffic, exception, block and look up). The AI group of the design comes with task 106; the Mode rename with task 94.
 
 **The second part (v0.95.0): tooltips and the `?` menu.**
 
@@ -4648,6 +4650,13 @@ Rules, each with a test:
 3. **When it starts.** 1.2 seconds after the first screen of a sign in, only when `tour` is not `done` (in the browser or in the account) and the focus is not in a field. It is part of the panel for people: tokens cannot reach it (the preferences are session only). `Take the tour` in the `?` menu starts it again at any time.
 4. **Tests.** `test/tour.test.mjs` (the steps and their words, the filtering by role, the stored state, the placement, forward and back, Done once, Escape and Skip with the focus restored, the Tab trap, the page wiring), the model tests for the new keys, the Go test of both keys and of the replay by removing `tour`, and a step of `ui-check` that opens the tour from `?`, checks the count, the lit item, the place of the card, Next and Escape (the check sets `tour` to done at the start so the tour does not sit over its other screens).
 
+**The sixth part (v0.99.0): the one time range.**
+
+1. **The control.** A select in the top bar, before the search box: "Range: each screen" (the default), last hour, 6 hours, 24 hours, 7 days. `modules/range.js` holds the value (one module state, `current`, `set`, `subscribe`), the periods that each screen can show (`SUPPORTED`) and the choice of the nearest one (`pickFor`: the shortest period of the screen that covers the range, or its longest).
+2. **The screens.** Overview (chart period), Events (time filter) and Metrics (period buttons) take `pickFor(screen, range)` when they start and follow every change until they stop; each says what it used in its own control (6 hours shows as 24 hours on Events, which has 15 minutes, 1 hour, 24 hours and 7 days; 7 days shows as 24 hours on Metrics, which keeps 24 hours of samples). A screen's own control still works and then changes only that screen, until the top bar changes again.
+3. **The account.** `range` is a preference (`screen`, `1h`, `6h`, `24h`, `7d`; the Go list, its hint and tests, `prefs-model.js`, the sync in `prefs.js`) with a browser copy, like the others.
+4. **Tests.** `test/range.test.mjs` (the mapping table, no range, the clamping, every value is showable by every ranged screen, the single state and its watchers, the stored copy, the preference and the select agreeing, the wiring of the three screens and of `app.js`), the Go test of the values, and a step of `ui-check` that picks 6 hours and reads the period of the three screens.
+
 **Still to come for the tooltips.** Tips on the headings and column headers that scripts draw, on each key of Settings (the settings already have their own help, section 18 of 18.107), and on status words; the preference moves from the browser to the account with the tour.
 
 **Decisions.**
@@ -4668,3 +4677,6 @@ Rules, each with a test:
 | D422 | **The tips switch and the tour state are preferences of the account.** The change of the API that D413 waited for was two words in a list (`tips`, `tour`) and their tests, once the tour needed the same place, so both go there now. The browser still keeps a copy (as for the theme) so the page is right before the sign in |
 | D423 | **An account that already exists sees the tour once after this version.** The state is new, so nobody has `tour=done`; a short, skippable tour on the next sign in is the cost of not guessing who "is new". Skipping it stores `done` in the account and it does not come back |
 | D424 | **The tour needs the side menu in view.** On a phone the menu is closed and has no items to light, so no step is visible: the tour does not start and is not marked done, and `Take the tour` does nothing until the screen is wide. A tour of a closed menu would point at nothing; one for narrow screens (the steps pointing at the menu button) is left for the mobile pass of task 93 |
+| D425 | **The range maps to the nearest period a screen has, never a shorter one.** The screens have different periods because their data differs (Metrics keeps 24 hours of samples, Events has 15 minutes, the Overview chart has 7 days). A shorter period would show less than was asked without saying so; a longer one shows more, and the control of the screen says which. The top bar offers only the periods that two or more screens have: 15 minutes is Events only, so it stays on that screen |
+| D426 | **\"each screen\" is a stored value, not an empty one.** The account sync sends a browser's value up when the server has none; if \"no range\" were no key, clearing it in one browser would let another browser bring the old range back. `screen` is written like any other value, so the last choice wins everywhere |
+| D427 | **Only screens that have a period are covered.** Overview, Events and Metrics. History is counted in days, and Alerts, Traffic and Network have no period today; they take the range when their rework (tasks 93 to 97) gives them one, with `SUPPORTED` as the only place to change |

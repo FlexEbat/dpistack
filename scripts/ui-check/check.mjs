@@ -307,10 +307,10 @@ const chooseTheme = async (code) => {
   await page.setViewport({ width: 1440, height: 900 });
   // the top bar holds search, the account menu, help, GitHub, the version, the language and the theme, and nothing else
   const bar = await page.evaluate(() => [...document.querySelectorAll("#overview > header .corner > *")].filter((e) => e.offsetParent).map((e) => e.id || e.querySelector("button, a")?.id));
-  const allowed = new Set(["theme-btn", "translate-btn", "version-badge", "github-link", "user-btn", "help-btn", "search-box"]);
+  const allowed = new Set(["theme-btn", "translate-btn", "version-badge", "github-link", "user-btn", "help-btn", "search-box", "global-range"]);
   const extra = bar.filter((id) => !allowed.has(id));
   if (extra.length) problems.push(`top bar: unexpected controls ${JSON.stringify(extra)}`);
-  for (const need of ["theme-btn", "translate-btn", "github-link", "user-btn", "help-btn", "search-box"]) if (!bar.includes(need)) problems.push(`top bar: ${need} is missing`);
+  for (const need of ["theme-btn", "translate-btn", "github-link", "user-btn", "help-btn", "search-box", "global-range"]) if (!bar.includes(need)) problems.push(`top bar: ${need} is missing`);
   // the ? menu and the tips: the menu opens and closes with Escape, a tip opens on a click
   // beside its heading and stays inside the window, and the switch hides every (?)
   await page.evaluate(() => document.getElementById("help-btn").click());
@@ -360,6 +360,23 @@ const chooseTheme = async (code) => {
     await page.keyboard.press("Escape");
     if (await page.evaluate(() => Boolean(document.getElementById("tour")) || document.querySelectorAll("#nav .tour-lit").length > 0 || "tour" in document.body.dataset)) problems.push("tour: Escape did not end it");
   }
+  // the one time range sets the period of Overview, Events and Metrics (the nearest one each has)
+  await page.select("#global-range", "6h");
+  const periodOf = async (view, read) => {
+    await page.evaluate((v) => document.querySelector(`button[data-view="${v}"]`).click(), view);
+    await new Promise((r) => setTimeout(r, 900));
+    return page.evaluate(read);
+  };
+  const ov = await periodOf("overview", () => [...document.querySelectorAll("#flow-range button")].find((b) => b.getAttribute("aria-pressed") === "true")?.dataset.period);
+  const ev = await periodOf("events", () => document.getElementById("ev-range").value);
+  const mx = await periodOf("metrics", () => [...document.querySelectorAll("#mx-ranges button[data-range]")].find((b) => b.getAttribute("aria-pressed") === "true")?.dataset.range);
+  if (ov !== "6h" || ev !== "24h" || mx !== "6h") problems.push(`range: 6 hours gave overview ${ov}, events ${ev}, metrics ${mx}`);
+  await page.select("#global-range", "screen");
+  await page.evaluate(() => {
+    const r = document.getElementById("ev-range");
+    r.value = "";
+    r.dispatchEvent(new Event("change")); // the later steps want the events of the fixture, whatever their age
+  });
   // the search box opens Events with the filters of the line, keeps the line in the
   // address, and says which words it could not use
   await page.click("#global-search");

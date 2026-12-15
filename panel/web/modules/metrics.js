@@ -6,6 +6,7 @@
 import { dateLocale, numberLocale } from "./i18n.js";
 import { tickets } from "./poll.js";
 import { areaChart } from "./charts.js";
+import { current as rangeNow, pickFor, subscribe as followRange } from "./range.js";
 
 const POLL_MS = 30000; // the server samples every 30 s, so asking more often shows nothing new
 
@@ -106,7 +107,7 @@ export function start(api, els, onError) {
   let timer = null;
   const seq = tickets();
   let running = true;
-  let range = "1h";
+  let range = pickFor("metrics", rangeNow()) || "1h";
 
   const input = els.customHours || null;
   const apply = els.customApply || null;
@@ -175,10 +176,15 @@ export function start(api, els, onError) {
     };
   }
   document.addEventListener("visibilitychange", onVisible);
+  const stopRange = followRange(() => {
+    const p = pickFor("metrics", rangeNow());
+    if (p && p !== range) pick(p);
+  });
   mark();
   load();
   return () => {
     running = false;
+    stopRange();
     clearTimeout(timer);
     document.removeEventListener("visibilitychange", onVisible);
   };
