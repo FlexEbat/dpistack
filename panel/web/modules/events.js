@@ -2,6 +2,8 @@ import { dateLocale } from "./i18n.js";
 import { fromEvent, setDraft } from "./exceptions-model.js";
 import { blockTargets } from "./ips-model.js";
 import { remoteEnd } from "./geo-model.js";
+import { chip, pivotsOf } from "./pivot.js";
+import { current as rangeNow, pickFor, subscribe as followRange } from "./range.js";
 import { fillGeo } from "./geo.js";
 import { activeFilters, exportName, filterEvents, groupBy, related, since, sidHistory, toCSV, toJSON } from "./events-model.js";
 
@@ -60,7 +62,7 @@ function when(iso) {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(dateLocale());
 }
 
-export function start(api, els, onError) {
+export function start(api, els, onError, initial = null) {
   let source = null;
   let running = true;
   let loaded = []; // the events of the last load, newest first
@@ -149,6 +151,14 @@ export function start(api, els, onError) {
     const details = el("details");
     details.append(el("summary", "", summarize(ev.type, ev.event) || "(no description)"));
     details.append(el("pre", "log", JSON.stringify(ev.event, null, 2)));
+    // what the event is about, each value a button with the pivot menu
+    const about = pivotsOf(ev.event);
+    if (about.length) {
+      const line = el("div", "toolbar pivots");
+      line.append(el("span", "muted", "Search for"));
+      for (const p of about) line.append(chip(document, p.kind, p.value));
+      details.append(line);
+    }
     const actions = el("div", "toolbar");
     const add = (label, fn) => {
       const b = el("button", "", label);
@@ -372,9 +382,29 @@ export function start(api, els, onError) {
     if (event.key === "Enter") load();
   };
 
-  load();
+  // A search from the top bar opens the screen with its filters set, on all types of event.
+  if (initial) {
+    const f = initial.filters;
+    els.type.replaceChildren(option("", "All types"), option("alert", "alert"));
+    els.type.value = f.sid || f.severity ? "alert" : "";
+    els.q.value = f.q;
+    for (const k of ["ip", "sid", "category", "proto", "severity", "domain"]) els[k].value = f[k];
+  }
+  // the one range of the top bar is this screen's period; the screen's own control can still change it
+  const takeRange = () => {
+    const p = pickFor("events", rangeNow());
+    if (p) els.range.value = p;
+    return Boolean(p);
+  };
+  takeRange();
+  const stopRange = followRange(() => {
+    if (takeRange() && running) load();
+  });
+  const first = load();
+  if (initial && initial.ignored.length) first.then(() => (els.error.textContent = `Ignored by the search, not supported yet: ${initial.ignored.join(" ")}`));
   return () => {
     running = false;
+    stopRange();
     stopFollow();
     if (timer !== null) clearTimeout(timer);
     for (const f of filterEls) f.removeEventListener("input", onFilter);

@@ -1,6 +1,7 @@
 // Package prefs keeps the few settings of a screen that follow a user from
 // one browser to another: the theme, the language, whether the system block of
-// Overview is open and how much of the origin and owner of an address is shown. They are cosmetic: a file that cannot be read or
+// Overview is open, how much of the origin and owner of an address is shown,
+// whether the tooltips are on, whether the guided tour was shown, the one time range and the start screen. They are cosmetic: a file that cannot be read or
 // written costs the user a setting, never a sign-in.
 package prefs
 
@@ -23,6 +24,15 @@ var Allowed = map[string][]string{
 	// geo is how much of the origin and owner of an address the screens show
 	// beside it: nothing, the country, the owner of the network, or both with the city.
 	"geo": {"off", "country", "owner", "full"},
+	// tips is whether the (?) tooltips of the pages are shown; tour is "done"
+	// once the guided tour was shown or skipped (removing it replays the tour).
+	"tips": {"0", "1"},
+	"tour": {"done"},
+	// range is the one time range of the top bar; "screen" lets every screen keep its own.
+	"range": {"screen", "1h", "6h", "24h", "7d"},
+	// start is the screen that opens when the address names none; a screen the
+	// role may not use opens Overview instead (the page decides, not the store).
+	"start": {"overview", "alerts", "events", "traffic", "network", "metrics", "history", "rules", "exceptions", "ips", "tests", "components", "logs", "backups", "configs", "settings", "audit", "security", "account"},
 }
 
 // ErrBad is wrapped by every refusal of Set.

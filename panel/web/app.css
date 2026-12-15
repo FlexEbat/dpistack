@@ -641,3 +641,43 @@ dialog[open]::backdrop { animation: scrim-in var(--dur-3) var(--ease-decel); }
 .geo-credit { margin: 8px 0 0; }
 #geo-mode { max-width: 14rem; }
 .comp-db { margin: 0; padding: 0; list-style: none; font-size: var(--t-sm); }
+
+/* tooltips (task 92): the (?) button after a heading, the tip, and the help menu */
+.help-tip { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: var(--s2); padding: 0; vertical-align: middle; background: transparent; border: 1px solid var(--edge-strong); border-radius: var(--r-full); color: var(--muted); font-size: var(--t-sm); font-weight: 600; line-height: 1; cursor: help; }
+.help-tip:hover, .help-tip[aria-expanded="true"] { background: var(--hover); color: var(--text); }
+:root[data-tips-off] .help-tip { display: none; }
+.help-pop { position: fixed; z-index: 60; max-width: min(320px, calc(100vw - 16px)); padding: var(--s3); background: var(--card); border: 1px solid var(--edge-strong); border-radius: var(--r-md); box-shadow: var(--shadow); font-size: var(--t-sm); line-height: 1.5; color: var(--text); }
+.help-pop[hidden] { display: none; }
+.chip.help { padding: var(--s1); min-width: 34px; justify-content: center; }
+.menu-pop a { display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); border-radius: var(--r-sm); color: var(--text); text-decoration: none; cursor: pointer; }
+.menu-pop a:hover { background: var(--hover); }
+.menu-pop button[aria-checked="true"]::before { content: "\2713"; }
+
+/* the search box of the top bar (task 92) */
+.gsearch { flex: 0 1 190px; min-width: 130px; }
+.gsearch[hidden] { display: none; }
+.gsearch input { width: 100%; min-height: 34px; padding: var(--s1) var(--s3); background: var(--card); border: 1px solid var(--edge); border-radius: var(--r-full); color: var(--text); font-size: var(--t-sm); }
+.gsearch input:focus { border-color: var(--accent); }
+
+/* the pivot menu (task 92): a value that can be searched is a small button */
+.pivot-chip { appearance: none; background: transparent; border: 1px solid var(--edge); border-radius: var(--r-full); padding: 1px var(--s3); font: inherit; font-size: var(--t-sm); color: var(--text); cursor: pointer; }
+.pivot-chip:hover, .pivot-chip[aria-expanded="true"] { background: var(--hover); }
+.pivots { align-items: center; flex-wrap: wrap; }
+.pivot-menu { position: fixed; right: auto; z-index: 60; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* the guided tour (task 92): a card beside the lit menu item, nothing blocked */
+.tour { position: fixed; z-index: 70; width: min(340px, calc(100vw - 16px)); padding: var(--s4); background: var(--card); border: 1px solid var(--edge-strong); border-radius: var(--r-md); box-shadow: var(--shadow); }
+.tour h2 { margin: 0 0 var(--s2); font-size: var(--t-lg); }
+.tour p { margin: 0 0 var(--s3); }
+.tour .tour-count { font-size: var(--t-sm); margin-bottom: var(--s1); }
+.tour .tour-skip { margin-left: auto; background: transparent; border: 0; color: var(--muted); }
+body[data-tour] #nav button[data-view]:not(.tour-lit) { opacity: 0.5; }
+#nav button.tour-lit { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+#global-range { max-width: 160px; font-size: var(--t-sm); }
+
+/* the Preferences tab of Account */
+.prefs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s4); margin: var(--s4) 0; }
+.prefs-grid label { display: grid; gap: var(--s1); }
+.prefs-grid label.switch { display: flex; align-items: center; gap: var(--s2); }

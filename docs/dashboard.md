@@ -8,7 +8,7 @@ The interface is responsive: on a wide screen the navigation is on the left, on 
 
 ## Look
 
-The panel is one console in Material Design 3, in a light and a dark theme. A sidebar in groups (it collapses to icons), a top bar with five controls (the account menu, the GitHub link, the version, the language menu and the theme switch), and cards. The top bar and the sidebar are glass: a translucent fill that blurs what scrolls under it. The Overview shows the health banner, four state cards, ring gauges for CPU, memory and disks, the interfaces, traffic charts, alerts by severity and the components. Charts show the values under the pointer, you can drag over a stretch to zoom and double click to reset. Things move only as an answer to what you do (a screen cross fades, a dialog comes in), and nothing moves under `prefers-reduced-motion`.
+The panel is one console in Material Design 3, in a light and a dark theme. A sidebar in groups (Overview, then Detect, Insights, Protect, Verify, Platform and Admin; it collapses to icons), a top bar (the search box, the time range, the help menu, the account menu, the GitHub link, the version, the language menu and the theme switch), and cards. The top bar and the sidebar are glass: a translucent fill that blurs what scrolls under it. The Overview shows the health banner, four state cards, ring gauges for CPU, memory and disks, the interfaces, traffic charts, alerts by severity and the components. Charts show the values under the pointer, you can drag over a stretch to zoom and double click to reset. Things move only as an answer to what you do (a screen cross fades, a dialog comes in), and nothing moves under `prefers-reduced-motion`.
 ## Theme
 
 The button with the sun, the moon or the screen in the top bar, and on the sign-in page, opens a small menu of three themes: the system's (the default: the panel follows the light or dark setting of the computer), light and dark. A click on the button only opens the menu; the theme changes when one is chosen. The choice is kept in the browser. Under `prefers-reduced-transparency` the glass becomes solid.
@@ -18,6 +18,14 @@ The button with the sun, the moon or the screen in the top bar, and on the sign-
 The panel is available in English and Russian. The globe button in the top bar, and on the sign-in page, opens a small menu of languages; a click on a language changes it and closes the menu, and the code beside the globe shows the language that is on. The choice is kept in the browser. On the first visit the language of the browser is used: a Russian browser gets Russian, anything else gets English. Dates and numbers follow the language too.
 
 Everything the panel itself writes is translated: screens, buttons, messages, questions and the errors of the API. Text that comes from a program is shown as that program wrote it: log lines, the output of the checks and of `dpistack` commands, the descriptions of Suricata rules, and the details that the watchdog reports. The command line, the installer and the logs stay in English.
+
+## Finding your way
+
+- **Search box** (top bar; press `/` to reach it): type an address, a rule number, a domain or words, with the keys `ip:`, `sid:`, `sev:` (1 to 3), `app:`, `domain:` and `category:`, for example `10.0.0.5 sid:2001219 sev:1`. Events opens with those filters set and the line stays in the address, so it can be shared. A word that the screen cannot use yet (for example `port:`) is named under the filters, not dropped quietly.
+- **Time range** (top bar): one period for the chart of the Overview, Events and Metrics: last hour, 6 hours, 24 hours or 7 days. A screen without that period shows the nearest longer one (Metrics keeps 24 hours). "Each screen" lets every screen keep its own.
+- **Values you can click:** an address, a domain, a rule number or an application in an open event, and the remote addresses of the Overview, are buttons. One click opens a menu to search the events for that value or to copy it.
+- **Help:** the `?` button opens a menu with the guided tour (shown once at the first sign in of an account), the page tooltips on or off, and a link to this documentation. A small `?` beside a heading shows what it means.
+- **Preferences** (Account, tab Preferences): language, theme, start screen, time range and tooltips, kept with your account in every browser.
 
 ## The HTTPS notice
 
@@ -40,6 +48,8 @@ When the dashboard is opened over plain HTTP (the address starts with `http://`)
 | Metrics | charts of the Suricata statistics and the state of the host |
 | Tests | check tests (BitTorrent, HTTPS) |
 | Alerts | watchdog messages and delivery channels; the Alert Center lists the alerts with a state (new, acknowledged, snoozed, resolved) and an assignee: take an alert, give it up or take it over, and filter by mine or unassigned (`dpistack alerts assign`, `unassign`, `list --assignee`) |
+| Security | tabs: the security check of the panel and the host (access mode, default ports, rule files, secret files, accounts that do not sign in, TLS and the second factor) and, for a user who may manage users, Users and roles; a note recommends HTTPS while the page is open over plain HTTP |
+| Account | tabs: Sign in (password and second factor), Sessions, Tokens, Sign in history and Preferences; for an administrator, also the update panel |
 
 ## The Settings screen
 
@@ -67,7 +77,7 @@ The panel has more than one user. The first one is `admin`, with the password yo
 | admin | everything, including settings, configs, IPS mode, updates and users |
 | custom | exactly the permissions you tick |
 
-The Account screen changes your own password and, for users who may manage users, adds users, changes roles, disables and removes them. The same from the command line (the password is read from stdin):
+The Account screen changes your own password. The Security screen has a tab "Users and roles" for users who may manage users: it adds users, changes roles, disables and removes them. The same from the command line (the password is read from stdin):
 
 ```
 printf '%s\n' 'a long password' | sudo dpistack users add anna operator

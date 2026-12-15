@@ -21,6 +21,7 @@ const browser = await puppeteer.launch({
   headless: "shell",
 });
 const page = await browser.newPage();
+await page.evaluateOnNewDocument(() => localStorage.setItem("dpistack.tour", "done")); // the tour has its own step below; elsewhere it would sit over the screens
 const problems = [];
 // The notice stamps its own opening and the moment its button starts to work,
 // so the three seconds are measured in the page and not by this script.
@@ -304,12 +305,161 @@ const chooseTheme = async (code) => {
 // checked each screen's content, so here only the layout and the headings.
 {
   await page.setViewport({ width: 1440, height: 900 });
-  // the top bar holds the account menu, GitHub, the version, the language and the theme, and nothing else
+  // the top bar holds search, the account menu, help, GitHub, the version, the language and the theme, and nothing else
   const bar = await page.evaluate(() => [...document.querySelectorAll("#overview > header .corner > *")].filter((e) => e.offsetParent).map((e) => e.id || e.querySelector("button, a")?.id));
-  const allowed = new Set(["theme-btn", "translate-btn", "version-badge", "github-link", "user-btn"]);
+  const allowed = new Set(["theme-btn", "translate-btn", "version-badge", "github-link", "user-btn", "help-btn", "search-box", "global-range"]);
   const extra = bar.filter((id) => !allowed.has(id));
   if (extra.length) problems.push(`top bar: unexpected controls ${JSON.stringify(extra)}`);
-  for (const need of ["theme-btn", "translate-btn", "github-link", "user-btn"]) if (!bar.includes(need)) problems.push(`top bar: ${need} is missing`);
+  for (const need of ["theme-btn", "translate-btn", "github-link", "user-btn", "help-btn", "search-box", "global-range"]) if (!bar.includes(need)) problems.push(`top bar: ${need} is missing`);
+  // the ? menu and the tips: the menu opens and closes with Escape, a tip opens on a click
+  // beside its heading and stays inside the window, and the switch hides every (?)
+  await page.evaluate(() => document.getElementById("help-btn").click());
+  const hm = await page.evaluate(() => {
+    const m = document.getElementById("help-menu");
+    return { shown: !m.hidden && m.offsetParent !== null, rows: [...m.querySelectorAll("button, a")].map((e) => e.id) };
+  });
+  if (!hm.shown) problems.push("help: the ? button does not open the menu");
+  if (hm.rows.join() !== "help-tour,help-tips,help-docs") problems.push(`help: the menu holds ${JSON.stringify(hm.rows)}`);
+  await page.keyboard.press("Escape");
+  if (await page.evaluate(() => !document.getElementById("help-menu").hidden)) problems.push("help: Escape did not close the menu");
+  await page.evaluate(() => document.querySelector('button[data-view="overview"]').click());
+  await new Promise((r) => setTimeout(r, 600));
+  const seen = () => page.evaluate(() => [...document.querySelectorAll(".help-tip")].filter((e) => e.offsetParent !== null).length);
+  if (!(await seen())) problems.push("help: the Overview shows no (?) beside its headings");
+  await page.evaluate(() => [...document.querySelectorAll(".help-tip")].find((e) => e.offsetParent !== null)?.scrollIntoView({ block: "center", behavior: "instant" }));
+  await new Promise((r) => setTimeout(r, 300)); // the scroll event closes a tip, so it comes before the click
+  await page.evaluate(() => [...document.querySelectorAll(".help-tip")].find((e) => e.offsetParent !== null)?.click());
+  const tip = await page.evaluate(() => {
+    const p = document.getElementById("help-pop");
+    const r = p.getBoundingClientRect();
+    return { shown: !p.hidden, text: p.textContent.length, inside: r.left >= 0 && r.right <= document.documentElement.clientWidth && r.top >= 0 && r.bottom <= document.documentElement.clientHeight };
+  });
+  if (!tip.shown || tip.text < 20) problems.push(`help: a click on a (?) did not open its tip (${JSON.stringify(tip)})`);
+  else if (!tip.inside) problems.push("help: the tip is outside the window");
+  await page.keyboard.press("Escape");
+  if (await page.evaluate(() => !document.getElementById("help-pop").hidden)) problems.push("help: Escape did not close the tip");
+  await page.evaluate(() => { document.getElementById("help-btn").click(); document.getElementById("help-tips").click(); });
+  if (await seen()) problems.push("help: a (?) stays on the page with the tips off");
+  await page.evaluate(() => document.getElementById("help-tips").click());
+  if (!(await seen())) problems.push("help: the (?) did not come back with the tips on");
+  await page.keyboard.press("Escape");
+  // the tour opens from the ? menu on a wide screen, lights the first menu item, steps, and Escape ends it
+  await page.evaluate(() => { document.getElementById("help-btn").click(); document.getElementById("help-tour").click(); });
+  await new Promise((r) => setTimeout(r, 300));
+  const t1 = await page.evaluate(() => {
+    const c = document.getElementById("tour");
+    return c ? { count: c.querySelector(".tour-count")?.textContent, lit: document.querySelectorAll("#nav .tour-lit").length, inside: c.getBoundingClientRect().right <= document.documentElement.clientWidth && c.getBoundingClientRect().bottom <= document.documentElement.clientHeight } : null;
+  });
+  if (!t1 || !/^1 of \d+$/.test(t1.count || "")) problems.push(`tour: the card is ${JSON.stringify(t1)}`);
+  else {
+    if (t1.lit !== 1) problems.push(`tour: ${t1.lit} menu items are lit`);
+    if (!t1.inside) problems.push("tour: the card is outside the window");
+    await page.evaluate(() => [...document.querySelectorAll("#tour button")].find((b) => b.textContent === "Next").click());
+    const t2 = await page.evaluate(() => document.querySelector("#tour .tour-count")?.textContent);
+    if (!/^2 of \d+$/.test(t2 || "")) problems.push(`tour: Next gave ${t2}`);
+    await page.keyboard.press("Escape");
+    if (await page.evaluate(() => Boolean(document.getElementById("tour")) || document.querySelectorAll("#nav .tour-lit").length > 0 || "tour" in document.body.dataset)) problems.push("tour: Escape did not end it");
+  }
+  // the one time range sets the period of Overview, Events and Metrics (the nearest one each has)
+  await page.select("#global-range", "6h");
+  const periodOf = async (view, read) => {
+    await page.evaluate((v) => document.querySelector(`button[data-view="${v}"]`).click(), view);
+    await new Promise((r) => setTimeout(r, 900));
+    return page.evaluate(read);
+  };
+  const ov = await periodOf("overview", () => [...document.querySelectorAll("#flow-range button")].find((b) => b.getAttribute("aria-pressed") === "true")?.dataset.period);
+  const ev = await periodOf("events", () => document.getElementById("ev-range").value);
+  const mx = await periodOf("metrics", () => [...document.querySelectorAll("#mx-ranges button[data-range]")].find((b) => b.getAttribute("aria-pressed") === "true")?.dataset.range);
+  if (ov !== "6h" || ev !== "24h" || mx !== "6h") problems.push(`range: 6 hours gave overview ${ov}, events ${ev}, metrics ${mx}`);
+  await page.select("#global-range", "screen");
+  await page.evaluate(() => {
+    const r = document.getElementById("ev-range");
+    r.value = "";
+    r.dispatchEvent(new Event("change")); // the later steps want the events of the fixture, whatever their age
+  });
+  // Account: the sessions, tokens and sign ins are tabs and are read when the tab is opened; Security keeps the check
+  await page.evaluate(() => document.querySelector('button[data-view="account"]').click());
+  await new Promise((r) => setTimeout(r, 900));
+  const tabs = await page.evaluate(async () => {
+    const out = {};
+    const done = { sessions: () => !document.querySelector("#sec-sessions .skeleton") && document.getElementById("sec-sessions").textContent.length > 0, tokens: () => document.getElementById("sec-tokens").textContent.length > 0, history: () => !document.querySelector("#sec-logins .skeleton") && document.getElementById("sec-logins").textContent.length > 0 };
+    for (const name of ["sessions", "tokens", "history"]) {
+      document.getElementById("account-tab-" + name).click();
+      await new Promise((r) => setTimeout(r, 500));
+      out[name] = { shown: !document.getElementById("account-pane-" + name).hidden, others: ["signin", "sessions", "tokens", "history"].filter((n) => n !== name && !document.getElementById("account-pane-" + n).hidden).length, filled: done[name]() };
+    }
+    document.getElementById("account-tab-signin").click();
+    out.back = !document.getElementById("account-pane-signin").hidden && Boolean(document.getElementById("account-password"));
+    return out;
+  });
+  for (const name of ["sessions", "tokens", "history"]) if (!tabs[name].shown || tabs[name].others !== 0 || !tabs[name].filled) problems.push(`account: the ${name} tab is ${JSON.stringify(tabs[name])}`);
+  if (!tabs.back) problems.push("account: the Sign in tab did not come back");
+  // the Preferences tab holds the six controls with their options, and its time range is the one of the top bar
+  await page.evaluate(() => document.getElementById("account-tab-prefs").click());
+  await new Promise((r) => setTimeout(r, 400));
+  const pf = await page.evaluate(() => ({
+    shown: !document.getElementById("account-pane-prefs").hidden,
+    lang: document.getElementById("pref-lang").options.length,
+    start: document.getElementById("pref-start").options.length,
+    range: document.getElementById("pref-range").options.length,
+    langNow: document.getElementById("pref-lang").value,
+  }));
+  if (!pf.shown || pf.lang < 2 || pf.start < 5 || pf.range !== 5 || !pf.langNow) problems.push(`preferences: the tab is ${JSON.stringify(pf)}`);
+  await page.select("#pref-range", "6h");
+  if ((await page.evaluate(() => document.getElementById("global-range").value)) !== "6h") problems.push("preferences: the time range of the tab did not reach the top bar");
+  await page.select("#pref-range", "screen");
+  await page.evaluate(() => document.getElementById("account-tab-signin").click());
+  await page.evaluate(() => document.querySelector('button[data-view="security"]').click());
+  await new Promise((r) => setTimeout(r, 900));
+  if (await page.evaluate(() => document.getElementById("view-security").querySelectorAll("#sec-sessions, #sec-tokens, #sec-logins").length > 0 || document.getElementById("sec-check-list").querySelector(".skeleton") !== null)) problems.push("security: it still holds the personal lists or never drew the check");
+  // the fixture is served over plain HTTP, so Security shows the standing HTTPS note above its tabs
+  if (await page.evaluate(() => document.getElementById("sec-https").hidden || !document.getElementById("view-security").contains(document.getElementById("sec-https")))) problems.push("security: the HTTPS note is not shown over plain HTTP");
+  // Security has a second tab, "Users and roles", for a role that may manage users: the list is drawn there and not on Account
+  await page.evaluate(() => document.getElementById("security-tab-users").click());
+  await new Promise((r) => setTimeout(r, 600));
+  const secUsers = await page.evaluate(() => ({
+    shown: !document.getElementById("security-pane-users").hidden,
+    checkHidden: document.getElementById("security-pane-check").hidden,
+    rows: document.querySelectorAll("#account-list tr").length,
+    onAccount: Boolean(document.getElementById("view-account").querySelector("#account-list")),
+  }));
+  if (!secUsers.shown || !secUsers.checkHidden || secUsers.rows < 2 || secUsers.onAccount) problems.push(`security: the Users and roles tab is ${JSON.stringify(secUsers)}`);
+  await page.evaluate(() => document.getElementById("security-tab-check").click());
+  // the search box opens Events with the filters of the line, keeps the line in the
+  // address, and says which words it could not use
+  await page.click("#global-search");
+  await page.type("#global-search", "sid:2001219 sev:1 app:tls");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => !document.getElementById("view-events").hidden, { timeout: 10000 }).catch(() => problems.push("search: Enter did not open Events"));
+  const sr = await page.evaluate(() => ({ sid: document.getElementById("ev-sid").value, sev: document.getElementById("ev-severity").value, proto: document.getElementById("ev-proto").value, hash: location.hash }));
+  if (sr.sid !== "2001219" || sr.sev !== "1" || sr.proto !== "tls") problems.push(`search: the filters are ${JSON.stringify(sr)}`);
+  if (!sr.hash.startsWith("#events?q=")) problems.push(`search: the address is ${sr.hash}`);
+  await page.$eval("#global-search", (e) => (e.value = ""));
+  await page.type("#global-search", "port:443 evil");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => /port:443/.test(document.getElementById("events-error").textContent), { timeout: 10000 }).catch(() => problems.push("search: a word that cannot be used was not named"));
+  // a value of an event is a button with the pivot menu: its search fills the filters of Events
+  await page.evaluate(() => {
+    for (const id of ["ev-q", "ev-ip", "ev-sid", "ev-category", "ev-proto", "ev-domain", "ev-severity"]) document.getElementById(id).value = ""; // the last search left its filters
+    document.querySelector('button[data-view="events"]').click();
+  });
+  await new Promise((r) => setTimeout(r, 900));
+  await page.evaluate(() => document.querySelector("#view-events details summary")?.click());
+  const chipText = await page.evaluate(() => document.querySelector("#view-events .pivot-chip")?.textContent || "");
+  if (!chipText) problems.push("pivot: an open event has no value buttons");
+  else {
+    await page.evaluate(() => document.querySelector("#view-events .pivot-chip").click());
+    const pm = await page.evaluate(() => {
+      const m = document.getElementById("pivot-menu");
+      return { shown: !m.hidden, items: [...m.querySelectorAll("button")].length };
+    });
+    if (!pm.shown || pm.items !== 2) problems.push(`pivot: the menu is ${JSON.stringify(pm)}`);
+    await page.evaluate(() => document.querySelector("#pivot-menu button").click());
+    await new Promise((r) => setTimeout(r, 900));
+    const pv = await page.evaluate(() => ({ ip: document.getElementById("ev-ip").value, sid: document.getElementById("ev-sid").value, hash: location.hash, box: document.getElementById("global-search").value }));
+    if (pv.ip !== chipText) problems.push(`pivot: searching ${chipText} gave the address filter ${JSON.stringify(pv.ip)}`);
+    if (!pv.hash.startsWith("#events?q=") || pv.box !== "ip:" + chipText) problems.push(`pivot: the address is ${pv.hash} and the box ${pv.box}`);
+  }
   await page.evaluate(() => document.getElementById("translate-btn").click());
   const opened = await page.evaluate(() => {
     const m = document.querySelector("#overview .lang-pop");

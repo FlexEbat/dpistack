@@ -8,6 +8,8 @@ import { ringGauge, stackedChart } from "./charts.js";
 import { connections } from "./traffic-model.js";
 import { timeline, bucketOf, ranking, talkers, remotes, fromHistory } from "./overview-traffic.js";
 import { remoteEnd } from "./geo-model.js";
+import { chip } from "./pivot.js";
+import { current as rangeNow, pickFor, subscribe as followRange } from "./range.js";
 import { fillGeo, creditOf } from "./geo.js";
 import { humanBytes } from "./system.js";
 import { alertsOf, since, severityCounts, stateCards, warningItems } from "./overview-model.js";
@@ -181,6 +183,7 @@ export function renderRemote(conns, areas) {
     const line = el("span", "muted geo-line");
     line.hidden = true;
     row.insertBefore(line, row.querySelector(".share-track"));
+    row.querySelector("strong").replaceChildren(chip(document, "ip", d.ip));
     lines.push([d.ip, line]);
     list.append(row);
   });
@@ -430,6 +433,9 @@ export function start(api, areas, onError) {
   let timer = null;
   let running = true;
   const seq = tickets();
+  // the one range of the top bar is the period of the chart; its own buttons can still change it
+  const first = pickFor("overview", rangeNow());
+  if (first) period = first;
   try {
     bindSystemToggle(areas.systemToggle, areas.systemBox, globalThis.localStorage);
   } catch {
@@ -517,9 +523,17 @@ export function start(api, areas, onError) {
   }
 
   document.addEventListener("visibilitychange", onVisible);
+  const stopRange = followRange(() => {
+    const p = pickFor("overview", rangeNow());
+    if (p && p !== period && running) {
+      period = p;
+      refresh();
+    }
+  });
   tick();
   return () => {
     running = false;
+    stopRange();
     clearTimeout(timer);
     document.removeEventListener("visibilitychange", onVisible);
   };

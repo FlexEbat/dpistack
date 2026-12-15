@@ -1,0 +1,10 @@
+{
+ "overview.remote": "The busiest addresses outside your network. Country, city and owner show when the GeoIP databases are in place (Components, GeoIP databases); the menu beside the title chooses how much is shown.",
+ "overview.checks": "The latest results of the watchdog checks of the stack. A check that fails names what is wrong and where to look.",
+ "rules.sets": "A rule set is a published collection of Suricata rules, such as the open Emerging Threats set. Enable the sets you need; the rules update downloads them.",
+ "rules.disabled": "Rules switched off by their number (sid). A disabled rule raises no alert until you switch it on again.",
+ "network.chain": "The path traffic takes on this host, from the network interface through the capture method to Suricata. A broken link means traffic is not being inspected.",
+ "ips.readiness": "Checks that show whether IPS can block traffic safely right now. A failing item names what is missing.",
+ "alerts.center": "Alerts raised by Suricata, each with a state: new, acknowledged, snoozed or resolved. Changes of state are kept under Decisions.",
+ "security.check": "A review of the security settings of this panel and host, such as the second factor and HTTPS. An item that is not good says what to change."
+}

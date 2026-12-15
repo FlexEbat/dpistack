@@ -19,6 +19,12 @@ import { start as startRuleTemplates } from "./modules/rule-templates.js";
 import { start as startExceptions } from "./modules/exceptions.js";
 import { start as startHistory } from "./modules/history.js";
 import * as topbar from "./modules/topbar.js";
+import * as help from "./modules/help.js";
+import * as search from "./modules/search.js";
+import * as pivot from "./modules/pivot.js";
+import * as tourMod from "./modules/tour.js";
+import * as range from "./modules/range.js";
+import * as preferences from "./modules/preferences.js";
 import { start as startSettings } from "./modules/settings.js";
 import * as account from "./modules/account.js";
 import * as login from "./modules/login.js";
@@ -343,8 +349,13 @@ const SCREENS = {
       },
       showLogin,
     ),
-  security: () =>
-    security.start(
+  security: () => {
+    // the tab "Users and roles" is for a role that may manage users
+    $("security-tab-users").hidden = !me.perms.includes("users.manage");
+    // the pop-up shows once per page load; this note stays on Security for as long as the page is not on HTTPS
+    $("sec-https").hidden = !httpsNotice.needsNotice(location.protocol);
+    const stopTabs = startTabs($("security-tabs"), $("view-security"), "dpistack.security.tab");
+    const stopCheck = security.start(
       api,
       {
         error: $("sec-error"),
@@ -353,6 +364,41 @@ const SCREENS = {
         checkSummary: $("sec-check-summary"),
         checkList: $("sec-check-list"),
         run: $("sec-run"),
+      },
+      showLogin,
+      me.perms,
+      { check: true, personal: false },
+    );
+    const stopUsers = account.startUsers(
+      api,
+      {
+        error: $("sec-error"),
+        message: $("sec-message"),
+        manage: $("account-manage"),
+        list: $("account-list"),
+        add: $("account-add"),
+        newName: $("account-new-name"),
+        newRole: $("account-new-role"),
+        newPerms: $("account-new-perms"),
+        newPassword: $("account-new-password"),
+      },
+      showLogin,
+      me,
+    );
+    return () => {
+      stopUsers();
+      stopCheck();
+      stopTabs();
+    };
+  },
+  account: () => {
+    const stopTabs = startTabs($("account-tabs"), $("view-account"), "dpistack.account.tab");
+    // the lists that belong to the person: sessions, tokens and sign ins
+    const stopPersonal = security.start(
+      api,
+      {
+        error: $("acct-sec-error"),
+        message: $("acct-sec-message"),
         sessions: $("sec-sessions"),
         endOthers: $("sec-others"),
         signOutAll: $("sec-signout-all"),
@@ -374,9 +420,40 @@ const SCREENS = {
       },
       showLogin,
       me.perms,
-    ),
-  account: () =>
-    account.start(
+      { check: false, personal: true },
+    );
+    // the preferences of the account, with the same functions as the switches of the top bar
+    const prefView = preferences.start({
+      doc: document,
+      els: { lang: $("pref-lang"), theme: $("pref-theme"), start: $("pref-start"), range: $("pref-range"), tips: $("pref-tips"), tour: $("pref-tour") },
+      langs: i18n.LANG_OPTIONS,
+      themes: theme.THEME_OPTIONS,
+      ranges: preferences.RANGES,
+      screens: preferences.startOptions((v) => account.visibleViews([v], me.perms).length > 0),
+      lang: i18n.lang,
+      theme: theme.pref,
+      range: () => range.current() || "screen",
+      startScreen: () => preferences.startView(store, VIEWS, (v) => account.visibleViews([v], me.perms).length > 0) || "overview",
+      tips: tips.isOn,
+      setLang: chooseLang,
+      setTheme: chooseTheme,
+      setRange: chooseRange,
+      setStart: (v) => {
+        try {
+          store.setItem(preferences.START_STORE_KEY, v);
+        } catch {
+          /* the account still remembers it */
+        }
+        prefsSync?.save("start", v);
+      },
+      setTips: chooseTips,
+      replay: () => tour.start(menuHas),
+      onLang: i18n.onChange,
+      onRange: range.subscribe,
+    });
+    const showPrefs = () => prefView.show();
+    $("account-tab-prefs").addEventListener("click", showPrefs);
+    const stopAccount = account.start(
       api,
       {
         error: $("account-error"),
@@ -385,13 +462,6 @@ const SCREENS = {
         passwordForm: $("account-password"),
         current: $("account-current"),
         next: $("account-next"),
-        manage: $("account-manage"),
-        list: $("account-list"),
-        add: $("account-add"),
-        newName: $("account-new-name"),
-        newRole: $("account-new-role"),
-        newPerms: $("account-new-perms"),
-        newPassword: $("account-new-password"),
         tfStatus: $("account-2fa-status"),
         tfStart: $("account-2fa-start"),
         tfStartPassword: $("account-2fa-start-password"),
@@ -412,7 +482,15 @@ const SCREENS = {
       },
       showLogin,
       me,
-    ),
+    );
+    return () => {
+      stopAccount();
+      stopPersonal();
+      stopTabs();
+      $("account-tab-prefs").removeEventListener("click", showPrefs);
+      prefView.stop();
+    };
+  },
   metrics: () =>
     startMetrics(
       api,
@@ -448,6 +526,7 @@ const SCREENS = {
         },
       },
       showLogin,
+      search.takePending(),
     ),
 };
 
@@ -455,7 +534,7 @@ let current = "";
 
 function showView(name) {
   current = name;
-  if (location.hash !== shell.hashOf(name)) location.hash = shell.hashOf(name);
+  if (shell.viewFromHash(location.hash, VIEWS) !== name) location.hash = shell.hashOf(name);
   const btn = document.querySelector(`#nav button[data-view="${name}"]`);
   if (btn) $("page-title").textContent = btn.textContent.trim();
   show("overview"); // the signed-in page
@@ -493,16 +572,22 @@ async function showOverview() {
   // What this user chose in another browser is applied before the first screen.
   prefsSync?.stop();
   geo = createGeo({ api, storage: store, lang: () => i18n.lang, onMode: (m) => prefsSync?.save("geo", m) });
-  prefsSync = startPrefs({ api, theme, i18n, storage: store, onGeo: (m) => geo?.adopt(m) }); // store: the browser storage, or one that keeps nothing
+  prefsSync = startPrefs({ api, theme, i18n, storage: store, onGeo: (m) => geo?.adopt(m), onTips: (v) => tips.set(v === "1"), onRange: (v) => setRange(v) }); // store: the browser storage, or one that keeps nothing
   await prefsSync.ready;
   for (const b of document.querySelectorAll("#nav button[data-view]")) {
     b.hidden = !account.visibleViews([b.dataset.view], me.perms).length;
   }
   shell.syncGroups(document);
   // The address names the screen; one the user may not use opens Overview.
-  const wanted = shell.viewFromHash(location.hash, VIEWS);
+  const wanted = shell.viewFromHash(location.hash, VIEWS) || preferences.startView(store, VIEWS, (v) => account.visibleViews([v], me.perms).length > 0);
   const allowed = wanted && account.visibleViews([wanted], me.perms).length;
+  if (allowed && wanted === "events") search.setPending(search.textOf(location.hash)); // a shared search opens with its filters
   showView(allowed ? wanted : "overview");
+  // The first sign in of an account shows the tour once, when the person is not typing.
+  setTimeout(() => {
+    const a = document.activeElement;
+    if (!tourMod.done(store) && !(a && /^(input|textarea|select)$/i.test(a.tagName))) tour.start(menuHas);
+  }, 1200);
   // A page that was not opened over HTTPS says so, once for each load of it.
   notice.show();
   // The corner: the version, and the update when there is one.
@@ -513,6 +598,7 @@ async function showOverview() {
   // The top bar: the name of the signed-in user.
   $("user-name").textContent = me.name || "User";
   $("user-account").hidden = !account.visibleViews(["account"], me.perms).length;
+  $("search-box").hidden = !account.visibleViews(["events"], me.perms).length;
   stopVersion?.();
   stopVersion = startVersion(api, {
     badge: $("version-badge"),
@@ -545,16 +631,19 @@ function showLogin() {
 
 // The language menu is on the sign-in page and in the top bar; a click opens it
 // and a choice in it changes the language.
-topbar.langMenu(document, { options: i18n.LANG_OPTIONS, current: i18n.lang, select: (code) => {
-    prefsSync?.save("lang", code);
-    return i18n.setLang(code);
-  }, onChange: i18n.onChange });
+// Language and theme are changed here and on the Preferences tab of Account, by the same functions.
+const chooseLang = (code) => {
+  prefsSync?.save("lang", code);
+  return i18n.setLang(code);
+};
+const chooseTheme = (code) => {
+  prefsSync?.save("theme", code);
+  return theme.set(code);
+};
+topbar.langMenu(document, { options: i18n.LANG_OPTIONS, current: i18n.lang, select: chooseLang, onChange: i18n.onChange });
 // The theme menu, likewise: the system's theme, light, dark.
 theme.init();
-topbar.themeMenu(document, { options: theme.THEME_OPTIONS, current: theme.pref, select: (code) => {
-    prefsSync?.save("theme", code);
-    return theme.set(code);
-  } });
+topbar.themeMenu(document, { options: theme.THEME_OPTIONS, current: theme.pref, select: chooseTheme });
 window.addEventListener("dpistack:pref", (e) => prefsSync?.save(e.detail.key, e.detail.value));
 
 async function boot() {
@@ -754,6 +843,58 @@ window.addEventListener("hashchange", () => {
   showView(name);
 });
 
+const tips = help.start({
+  doc: document,
+  storage: store,
+  lang: i18n.lang,
+  load: async (code) => {
+    const res = await fetch("help/" + code + ".json", { credentials: "same-origin" });
+    if (!res.ok) throw new Error("help " + res.status);
+    return res.json();
+  },
+});
+i18n.onChange(() => tips.reload());
+const menuHas = (view) => {
+  const b = document.querySelector(`button[data-view="${view}"]`);
+  return Boolean(b) && !b.hidden && b.offsetParent !== null;
+};
+const tour = tourMod.create({
+  doc: document,
+  onEnd: () => {
+    tourMod.markDone(store);
+    prefsSync?.save("tour", "done");
+  },
+});
+const chooseTips = (on) => {
+  tips.set(on);
+  prefsSync?.save("tips", on ? "1" : "0");
+};
+const helpControl = topbar.helpMenu(document, { isOn: tips.isOn, set: chooseTips });
+$("help-tour").addEventListener("click", () => {
+  helpControl.close();
+  tour.start(menuHas);
+});
+// The one time range: the select in the top bar, the browser copy, the account and the screens agree.
+function setRange(v) {
+  if (!range.VALUES.includes(v)) return;
+  $("global-range").value = v;
+  range.set(v === "screen" ? "" : v);
+}
+function chooseRange(v) {
+  range.saveStored(store, v);
+  setRange(v);
+  prefsSync?.save("range", v);
+}
+$("global-range").addEventListener("change", () => chooseRange($("global-range").value));
+setRange(range.readStored(store));
+function runSearch(text) {
+  search.setPending(text);
+  $("global-search").value = text;
+  showView("events");
+  history.replaceState(null, "", search.hashOf(text)); // the search stays in the address, so it can be shared
+}
+search.wire(document, $("global-search"), runSearch);
+pivot.start({ doc: document, onSearch: runSearch, copy: (text) => pivot.copyText(document, navigator, text) });
 const userMenu = topbar.userMenu(document);
 $("user-account").addEventListener("click", () => {
   userMenu.close();

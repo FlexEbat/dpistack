@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { levelOf, levelWord, checkSummary, scopeText, tokenBody, sessionRows, tokenRows, loginRows, resultWord, SCOPES, SIGN_OUT_ALL_QUESTION, TOKEN_SHOWN_ONCE, TOKEN_NAME_RE } from "../modules/security-model.js";
 import { start } from "../modules/security.js";
+import { startUsers } from "../modules/account.js";
 
 const here = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 
@@ -290,4 +291,116 @@ test("the page has the Security screen: the menu entry in Admin, every element, 
   assert.match(html, /There is no session key to rotate/);
   assert.match(here("app.css"), /\.secret-box/);
   assert.match(here("app.css"), /\.secret-box/);
+});
+
+test("the Security screen runs only the check, and reads nothing that belongs to the person", async () => {
+  const { areas, perms } = screen(ADMIN);
+  const only = {};
+  for (const k of ["error", "message", "checkBox", "checkSummary", "checkList", "run"]) only[k] = areas[k]; // no personal element at all
+  const log = [];
+  const stop = start(apiFor(log), only, () => assert.fail(), perms, { check: true, personal: false });
+  await wait();
+  stop();
+  assert.deepEqual(log.map((l) => l[0]), ["/api/security/check"]);
+  assert.match(text(only.checkList), /To fix/);
+});
+
+test("the Account screen runs the personal lists, and the check, which runs a command on the machine, stays on Security", async () => {
+  const { areas, perms } = screen(ADMIN);
+  const log = [];
+  const stop = start(apiFor(log), areas, () => assert.fail(), perms, { check: false, personal: true });
+  await wait();
+  stop();
+  const paths = log.map((l) => l[0]).sort();
+  assert.deepEqual(paths, ["/api/security/logins", "/api/security/sessions", "/api/security/tokens"]);
+  assert.match(text(areas.sessions), /this one/);
+  assert.equal(areas.checkSummary.textContent, "", "the check was not drawn");
+  assert.equal(areas.tokenScope.children.length, 5);
+});
+
+test("the sessions, tokens and sign ins are tabs of Account, and Security keeps only the check", () => {
+  const html = here("index.html");
+  const app = here("app.js");
+  const sec = html.slice(html.indexOf('id="view-security"'), html.indexOf('id="view-account"'));
+  const acc = html.slice(html.indexOf('id="view-account"'), html.indexOf('id="https-notice"') > 0 ? html.indexOf('id="https-notice"') : undefined);
+  for (const id of ["sec-sessions", "sec-others", "sec-tokens", "sec-token-create", "sec-secret-box", "sec-logins", "sec-login-scope"]) {
+    assert.ok(!sec.includes(`id="${id}"`), `${id} left Security`);
+    assert.ok(acc.includes(`id="${id}"`), `${id} is on Account`);
+  }
+  for (const id of ["sec-check-box", "sec-check-list", "sec-run"]) assert.ok(sec.includes(`id="${id}"`), id);
+  assert.deepEqual([...acc.matchAll(/data-tab="(\w+)"/g)].map((m) => m[1]), ["signin", "sessions", "tokens", "history", "prefs"]);
+  assert.deepEqual([...acc.matchAll(/data-pane="(\w+)"/g)].map((m) => m[1]), ["signin", "sessions", "tokens", "history", "prefs"]);
+  assert.match(acc, /id="account-pane-signin"[^>]*data-pane="signin">/, "the first pane is shown");
+  assert.match(acc, /id="account-pane-sessions"[^>]*hidden>/);
+  assert.match(acc, /id="account-password"/, "the password form is in the Sign in pane");
+  assert.match(acc, /id="acct-sec-error"[^>]*role="alert"/);
+  assert.match(app, /\{ check: true, personal: false \}/);
+  assert.match(app, /\{ check: false, personal: true \}/);
+  assert.match(app, /startTabs\(\$\("account-tabs"\), \$\("view-account"\), "dpistack\.account\.tab"\)/);
+  assert.match(app, /stopAccount\(\);\s+stopPersonal\(\);\s+stopTabs\(\);/);
+});
+
+const usersEls = () => {
+  globalThis.document = { createElement: node };
+  const els = {};
+  for (const k of ["error", "message", "manage", "list", "newPerms"]) els[k] = node("div");
+  for (const k of ["add", "newName", "newRole", "newPassword"]) els[k] = node("input");
+  return els;
+};
+const usersDoc = { roles: ["admin", "viewer", "custom"], permissions: ["view", "rules.edit"], users: [{ name: "an", role: "admin", perms: [], two_factor: true }, { name: "bo", role: "viewer", perms: [], two_factor: false, locked_until: "2030-01-01T00:00:00Z" }] };
+
+test("Users and roles: without users.manage the block stays hidden and nothing is requested", async () => {
+  const els = usersEls();
+  const log = [];
+  const stop = startUsers(apiFor(log), els, () => assert.fail(), { name: "an", role: "viewer", perms: ["view"] });
+  await wait();
+  stop();
+  assert.equal(els.manage.hidden, true);
+  assert.deepEqual(log, []);
+});
+
+test("Users and roles: with users.manage the list is read and drawn, and one cannot remove or disable oneself", async () => {
+  const els = usersEls();
+  const log = [];
+  const stop = startUsers(apiFor(log, { "/api/users": async () => usersDoc }), els, () => assert.fail(), { name: "an", role: "admin", perms: ADMIN });
+  await wait();
+  stop();
+  assert.equal(els.manage.hidden, false);
+  assert.deepEqual(log.map((l) => l[0]), ["/api/users"]);
+  const rows = find(els.list, (n) => n.tag === "tr").slice(1);
+  assert.equal(rows.length, 2);
+  const own = find(rows[0], (n) => n.tag === "button" && ["Remove", "Disable"].includes(n.textContent));
+  assert.ok(own.length === 2 && own.every((b) => b.disabled), "the own row has no Remove or Disable");
+  assert.match(text(rows[1]), /locked/);
+  assert.equal(els.newRole.children.length, 3);
+});
+
+test("Security carries a standing HTTPS note, shown only when the page is not on HTTPS, with the words of the pop-up", () => {
+  const html = here("index.html");
+  const app = here("app.js");
+  const sec = html.slice(html.indexOf('id="view-security"'), html.indexOf('id="view-account"'));
+  const note = sec.slice(sec.indexOf('id="sec-https"'), sec.indexOf('id="security-tabs"'));
+  assert.match(note, /role="status" hidden>/, "hidden until the page is judged");
+  const pop = html.slice(html.indexOf('id="https-notice"'));
+  const words = (s) => s.match(/This page was opened over plain HTTP[^<]*/)[0];
+  assert.equal(words(note), words(pop), "one wording, one Russian text");
+  assert.match(note, /<strong>Use HTTPS<\/strong>/);
+  assert.match(app, /\$\("sec-https"\)\.hidden = !httpsNotice\.needsNotice\(location\.protocol\)/);
+});
+
+test("Users and roles is a tab of Security (shown only with users.manage), and Account no longer holds the user list", () => {
+  const html = here("index.html");
+  const app = here("app.js");
+  const sec = html.slice(html.indexOf('id="view-security"'), html.indexOf('id="view-account"'));
+  const acc = html.slice(html.indexOf('id="view-account"'), html.indexOf('</main>'));
+  assert.deepEqual([...sec.matchAll(/data-tab="(\w+)"/g)].map((m) => m[1]), ["check", "users"]);
+  assert.deepEqual([...sec.matchAll(/data-pane="(\w+)"/g)].map((m) => m[1]), ["check", "users"]);
+  assert.match(sec, /id="security-tab-users"[^>]*hidden>Users and roles</);
+  for (const id of ["account-manage", "account-list", "account-add", "account-new-name", "account-new-role", "account-new-password"]) {
+    assert.ok(sec.includes(`id="${id}"`), `${id} is on Security`);
+    assert.ok(!acc.includes(`id="${id}"`), `${id} left Account`);
+  }
+  assert.match(app, /\$\("security-tab-users"\)\.hidden = !me\.perms\.includes\("users\.manage"\)/);
+  assert.match(app, /startTabs\(\$\("security-tabs"\), \$\("view-security"\), "dpistack\.security\.tab"\)/);
+  assert.match(app, /stopUsers\(\);\s+stopCheck\(\);\s+stopTabs\(\);/);
 });

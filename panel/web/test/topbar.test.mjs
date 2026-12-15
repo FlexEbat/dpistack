@@ -23,11 +23,11 @@ test("the panel has a light and a dark theme and a switch for them", () => {
   assert.match(html, /theme-init\.js/);
 });
 
-test("the top bar holds the account menu, GitHub, the version, the language menu and the theme, and nothing else", () => {
+test("the top bar holds search, the account menu, help, GitHub, the version, the language menu and the theme, and nothing else", () => {
   const html = here("index.html");
   const bar = html.slice(html.indexOf('<div class="corner">'), html.indexOf("</header>"));
   const ids = [...bar.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(ids.sort(), ["github-link", "logout", "theme-btn", "translate-btn", "user-account", "user-btn", "user-menu", "user-name", "version-badge", "version-text"]);
+  assert.deepEqual(ids.sort(), ["github-link", "global-range", "global-search", "help-btn", "help-docs", "help-menu", "help-tips", "help-tour", "logout", "search-box", "theme-btn", "translate-btn", "user-account", "user-btn", "user-menu", "user-name", "version-badge", "version-text"]);
   assert.match(html, /id="user-menu"[^>]*hidden/);
   assert.doesNotMatch(bar, /chip static/);
   for (const gone of ["top-host", "top-state", "top-mode", "top-bell"]) assert.doesNotMatch(html, new RegExp(`id="${gone}"`), gone);

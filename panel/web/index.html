@@ -92,10 +92,20 @@
       <h1 id="page-title" tabindex="-1">Overview</h1>
     </div>
     <div class="corner">
+      <select id="global-range" class="chip" aria-label="Time range" title="One time range for Overview, Events and Metrics. A screen that has no such period shows the nearest one."><option value="screen">Range: each screen</option><option value="1h">Last hour</option><option value="6h">Last 6 hours</option><option value="24h">Last 24 hours</option><option value="7d">Last 7 days</option></select>
+      <div id="search-box" class="gsearch"><input id="global-search" type="search" placeholder="Search events (press /)" aria-label="Search events" title="Words: ip: sid: sev: app: domain: category:. A bare address, rule number or domain is recognised. Press / to search." autocomplete="off" spellcheck="false" enterkeyhint="search"></div>
       <div class="note-anchor" data-theme-anchor><button id="theme-btn" class="chip theme" type="button" data-theme-switch data-mode="system" aria-haspopup="menu" aria-expanded="false" aria-label="Theme" title="Theme"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="t-system"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></g><g class="t-light"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g><g class="t-dark"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></g></svg></button></div>
       <div class="note-anchor" data-lang-anchor><button id="translate-btn" class="chip lang" type="button" data-lang-switch aria-haspopup="menu" aria-expanded="false" aria-label="Language" title="Language"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.2 3.4 3.2 14.6 0 18M12 3c-3.2 3.4-3.2 14.6 0 18"/></svg><span class="lang-code">EN</span></button></div>
       <button id="version-badge" class="chip version" type="button" hidden aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg><span id="version-text"></span></button>
       <a id="github-link" class="chip" data-repo="" target="_blank" rel="noopener noreferrer" aria-label="GitHub, opens in a new tab"><svg viewBox="0 0 16 16" class="fill" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span>GitHub</span></a>
+      <div class="note-anchor">
+        <button id="help-btn" class="chip help" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="help-menu" aria-label="Help" title="Help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7"/><path d="M12 17h.01"/></svg></button>
+        <div id="help-menu" class="menu-pop" role="menu" hidden>
+          <button id="help-tour" type="button" role="menuitem">Take the tour</button>
+          <button id="help-tips" type="button" role="menuitemcheckbox" aria-checked="true">Page tooltips</button>
+          <a id="help-docs" role="menuitem" data-repo="tree/main/docs" target="_blank" rel="noopener noreferrer">Documentation</a>
+        </div>
+      </div>
       <div class="note-anchor">
         <button id="user-btn" class="chip" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg><span id="user-name">User</span></button>
         <div id="user-menu" class="menu-pop" role="menu" hidden>
@@ -186,7 +196,7 @@
     </div>
     <section id="remote-box" class="card panel" hidden>
       <div class="section-head">
-        <h2>Remote addresses</h2>
+        <h2 data-help="overview.remote">Remote addresses</h2>
         <select id="geo-mode" aria-label="Show where an address is and who owns it">
           <option value="full">Country, city and owner</option>
           <option value="country">Country only</option>
@@ -204,7 +214,7 @@
         <div id="components"><div class="skeleton" aria-hidden="true"></div></div>
       </section>
       <section class="card panel">
-        <div class="section-head"><h2>Checks</h2></div>
+        <div class="section-head"><h2 data-help="overview.checks">Checks</h2></div>
         <div id="checks"><div class="skeleton" aria-hidden="true"></div></div>
       </section>
     </div>
@@ -347,11 +357,11 @@
       <button type="button" role="tab" id="rules-tab-custom" data-tab="custom" aria-selected="false" aria-controls="rules-pane-custom" tabindex="-1">Custom rules</button>
     </div>
     <div id="rules-pane-overview" class="pane" role="tabpanel" aria-labelledby="rules-tab-overview" data-pane="overview">
-    <h2>Rule sets</h2>
+    <h2 data-help="rules.sets">Rule sets</h2>
     <section id="r2-stats"><div class="skeleton" aria-hidden="true"></div></section>
     <h2>Update history</h2>
     <section id="r2-history"><div class="skeleton" aria-hidden="true"></div></section>
-    <h2>Disabled rules</h2>
+    <h2 data-help="rules.disabled">Disabled rules</h2>
     <section id="rules-disabled"></section>
     <h2>Rules that drop</h2>
     <p class="muted">A rule or a group switched to drop blocks what it matches instead of only raising an alert. It takes effect in IPS mode, with the next rules update. Use Drop in the search results or on a group below.</p>
@@ -448,7 +458,7 @@
   </div>
   <div id="view-network" hidden>
     <p id="network-error" class="error" role="alert"></p>
-    <h2>Capture chain</h2>
+    <h2 data-help="network.chain">Capture chain</h2>
     <section id="network-topology"><div class="skeleton" aria-hidden="true"></div></section>
     <section id="network-others" hidden></section>
     <h2>Interfaces</h2>
@@ -459,7 +469,7 @@
     <p id="ips-error" class="error" role="alert"></p>
     <section id="ips-summary"><div class="skeleton" aria-hidden="true"></div></section>
     <p class="muted">Switching between IDS and IPS is on Components, where it is confirmed and counted down.</p>
-    <h2>Readiness</h2>
+    <h2 data-help="ips.readiness">Readiness</h2>
     <section id="ips-checks"><div class="skeleton" aria-hidden="true"></div></section>
     <h2>Counters</h2>
     <section id="ips-counters"></section>
@@ -565,7 +575,7 @@
     <section id="tests-result"></section>
   </div>
   <div id="view-alerts" hidden>
-    <h2>Alert Center</h2>
+    <h2 data-help="alerts.center">Alert Center</h2>
     <p id="ac-error" class="error" role="alert"></p>
     <p id="ac-summary" class="muted" aria-live="polite"></p>
     <p class="muted">Acknowledging or snoozing changes only what this page shows. To stop Suricata from alerting on a rule, use Exceptions.</p>
@@ -615,45 +625,51 @@
   <div id="view-security" hidden>
     <p id="sec-error" class="error" role="alert"></p>
     <p id="sec-message" class="muted" aria-live="polite"></p>
+    <section id="sec-https" class="banner" role="status" hidden>
+      <div><strong>Use HTTPS</strong>
+      <p>This page was opened over plain HTTP, so the password and the session of the panel travel unencrypted and can be read by anyone on the network path. Use HTTPS: open the panel at an address that starts with https://. If the panel sits behind your own proxy, turn TLS on there.</p></div>
+    </section>
+    <div id="security-tabs" class="tabs" role="tablist" aria-label="Security sections">
+      <button type="button" role="tab" id="security-tab-check" data-tab="check" aria-selected="true" aria-controls="security-pane-check">Security check</button>
+      <button type="button" role="tab" id="security-tab-users" data-tab="users" aria-selected="false" aria-controls="security-pane-users" tabindex="-1" hidden>Users and roles</button>
+    </div>
+    <div id="security-pane-check" class="pane" role="tabpanel" aria-labelledby="security-tab-check" data-pane="check">
     <section id="sec-check-box">
-      <h2>Security check</h2>
+      <h2 data-help="security.check">Security check</h2>
       <p id="sec-check-summary" class="muted"></p>
       <div id="sec-check-list"><div class="skeleton" aria-hidden="true"></div></div>
       <div class="toolbar"><button id="sec-run" type="button">Run the check again</button></div>
     </section>
-    <h2>Your sessions</h2>
-    <div id="sec-sessions"><div class="skeleton" aria-hidden="true"></div></div>
-    <div class="toolbar">
-      <button id="sec-others" type="button">End all my other sessions</button>
-      <button id="sec-signout-all" type="button">Sign everyone out</button>
     </div>
-    <p class="muted">There is no session key to rotate: a session is a random token that lives in the memory of the panel. Signing everyone out makes every cookie that was ever given out worthless.</p>
-    <h2>API tokens</h2>
-    <p class="muted">A token lets a script call the API as you, with <code>Authorization: Bearer ...</code>. A read token may only read. A token with a role never holds more than you may do, and it expires. Tokens and sessions can be managed only from here, never with a token.</p>
-    <label id="sec-token-all-box" class="switch"><input id="sec-token-all" type="checkbox"> Show everyone's tokens</label>
-    <div id="sec-tokens"></div>
-    <div class="toolbar">
-      <label>Name <input id="sec-token-name" type="text" maxlength="32" placeholder="backup script" autocomplete="off" spellcheck="false"></label>
-      <label>Scope <select id="sec-token-scope"></select></label>
-      <label>Days <input id="sec-token-days" type="number" min="1" max="365" value="90"></label>
-      <button id="sec-token-create" type="button">Make a token</button>
+    <div id="security-pane-users" class="pane" role="tabpanel" aria-labelledby="security-tab-users" data-pane="users" hidden>
+    <section id="account-manage" hidden>
+      <h2>Users</h2>
+      <section id="account-list"><div class="skeleton" aria-hidden="true"></div></section>
+      <h2>Add a user</h2>
+      <form id="account-add" class="toolbar">
+        <input id="account-new-name" type="text" autocomplete="off" placeholder="name" aria-label="User name" pattern="[a-z][a-z0-9_.\-]{1,31}" required>
+        <select id="account-new-role" aria-label="Role"></select>
+        <input id="account-new-password" type="password" autocomplete="new-password" placeholder="password (8 or more characters)" aria-label="Password" minlength="8" required>
+        <button type="submit">Add</button>
+        <span id="account-new-perms" class="perms" hidden></span>
+      </form>
+    </section>
     </div>
-    <div id="sec-secret-box" class="secret-box" hidden>
-      <p id="sec-secret-note" class="muted"></p>
-      <code id="sec-secret"></code>
-      <div class="toolbar">
-        <button id="sec-secret-copy" type="button">Copy</button>
-        <button id="sec-secret-hide" type="button">I have copied it</button>
-      </div>
-    </div>
-    <h2>Sign in history</h2>
-    <label id="sec-login-scope-box">Show <select id="sec-login-scope"><option value="mine">my sign ins</option><option value="all">everyone's</option></select></label>
-    <div id="sec-logins"><div class="skeleton" aria-hidden="true"></div></div>
   </div>
   <div id="view-account" hidden>
     <p id="account-error" class="error" role="alert"></p>
     <p id="account-message" class="muted" aria-live="polite"></p>
     <h2>You: <span id="account-who"></span></h2>
+    <p id="acct-sec-error" class="error" role="alert"></p>
+    <p id="acct-sec-message" class="muted" aria-live="polite"></p>
+    <div id="account-tabs" class="tabs" role="tablist" aria-label="Account sections">
+      <button type="button" role="tab" id="account-tab-signin" data-tab="signin" aria-selected="true" aria-controls="account-pane-signin">Sign in</button>
+      <button type="button" role="tab" id="account-tab-sessions" data-tab="sessions" aria-selected="false" aria-controls="account-pane-sessions" tabindex="-1">Sessions</button>
+      <button type="button" role="tab" id="account-tab-tokens" data-tab="tokens" aria-selected="false" aria-controls="account-pane-tokens" tabindex="-1">Tokens</button>
+      <button type="button" role="tab" id="account-tab-history" data-tab="history" aria-selected="false" aria-controls="account-pane-history" tabindex="-1">Sign in history</button>
+      <button type="button" role="tab" id="account-tab-prefs" data-tab="prefs" aria-selected="false" aria-controls="account-pane-prefs" tabindex="-1">Preferences</button>
+    </div>
+    <div id="account-pane-signin" class="pane" role="tabpanel" aria-labelledby="account-tab-signin" data-pane="signin">
     <form id="account-password" class="toolbar">
       <input id="account-current" type="password" autocomplete="current-password" placeholder="current password" aria-label="Current password" required>
       <input id="account-next" type="password" autocomplete="new-password" placeholder="new password (8 or more characters)" aria-label="New password" minlength="8" required>
@@ -688,18 +704,53 @@
       <button id="account-2fa-off" type="submit">Turn off</button>
       <button id="account-2fa-newcodes" type="button">New recovery codes (needs the code of the app)</button>
     </form>
-    <section id="account-manage" hidden>
-      <h2>Users</h2>
-      <section id="account-list"><div class="skeleton" aria-hidden="true"></div></section>
-      <h2>Add a user</h2>
-      <form id="account-add" class="toolbar">
-        <input id="account-new-name" type="text" autocomplete="off" placeholder="name" aria-label="User name" pattern="[a-z][a-z0-9_.\-]{1,31}" required>
-        <select id="account-new-role" aria-label="Role"></select>
-        <input id="account-new-password" type="password" autocomplete="new-password" placeholder="password (8 or more characters)" aria-label="Password" minlength="8" required>
-        <button type="submit">Add</button>
-        <span id="account-new-perms" class="perms" hidden></span>
-      </form>
-    </section>
+    </div>
+    <div id="account-pane-sessions" class="pane" role="tabpanel" aria-labelledby="account-tab-sessions" data-pane="sessions" hidden>
+    <h2>Your sessions</h2>
+    <div id="sec-sessions"><div class="skeleton" aria-hidden="true"></div></div>
+    <div class="toolbar">
+      <button id="sec-others" type="button">End all my other sessions</button>
+      <button id="sec-signout-all" type="button">Sign everyone out</button>
+    </div>
+    <p class="muted">There is no session key to rotate: a session is a random token that lives in the memory of the panel. Signing everyone out makes every cookie that was ever given out worthless.</p>
+    </div>
+    <div id="account-pane-tokens" class="pane" role="tabpanel" aria-labelledby="account-tab-tokens" data-pane="tokens" hidden>
+    <h2>API tokens</h2>
+    <p class="muted">A token lets a script call the API as you, with <code>Authorization: Bearer ...</code>. A read token may only read. A token with a role never holds more than you may do, and it expires. Tokens and sessions can be managed only from here, never with a token.</p>
+    <label id="sec-token-all-box" class="switch"><input id="sec-token-all" type="checkbox"> Show everyone's tokens</label>
+    <div id="sec-tokens"></div>
+    <div class="toolbar">
+      <label>Name <input id="sec-token-name" type="text" maxlength="32" placeholder="backup script" autocomplete="off" spellcheck="false"></label>
+      <label>Scope <select id="sec-token-scope"></select></label>
+      <label>Days <input id="sec-token-days" type="number" min="1" max="365" value="90"></label>
+      <button id="sec-token-create" type="button">Make a token</button>
+    </div>
+    <div id="sec-secret-box" class="secret-box" hidden>
+      <p id="sec-secret-note" class="muted"></p>
+      <code id="sec-secret"></code>
+      <div class="toolbar">
+        <button id="sec-secret-copy" type="button">Copy</button>
+        <button id="sec-secret-hide" type="button">I have copied it</button>
+      </div>
+    </div>
+    </div>
+    <div id="account-pane-history" class="pane" role="tabpanel" aria-labelledby="account-tab-history" data-pane="history" hidden>
+    <h2>Sign in history</h2>
+    <label id="sec-login-scope-box">Show <select id="sec-login-scope"><option value="mine">my sign ins</option><option value="all">everyone's</option></select></label>
+    <div id="sec-logins"><div class="skeleton" aria-hidden="true"></div></div>
+    </div>
+    <div id="account-pane-prefs" class="pane" role="tabpanel" aria-labelledby="account-tab-prefs" data-pane="prefs" hidden>
+      <h2>Preferences</h2>
+      <p class="muted">These follow your account to other browsers. The top bar keeps quick switches for the same things.</p>
+      <div class="prefs-grid">
+        <label>Language <select id="pref-lang"></select></label>
+        <label>Theme <select id="pref-theme"></select></label>
+        <label>Start screen <select id="pref-start"></select></label>
+        <label>Time range <select id="pref-range"></select></label>
+        <label class="switch"><input id="pref-tips" type="checkbox"> Help tooltips</label>
+      </div>
+      <div class="toolbar"><button id="pref-tour" type="button">Replay the tour</button></div>
+    </div>
   </div>
 </main>
 <dialog id="https-notice" class="dlg-warn" role="alertdialog" aria-labelledby="https-notice-title" aria-describedby="https-notice-text">
