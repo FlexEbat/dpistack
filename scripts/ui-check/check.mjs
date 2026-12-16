@@ -281,6 +281,8 @@ for (const [w, h] of WIDTHS) {
     if (first) first.focus();
     return { links: document.querySelectorAll("#settings-details dd button").length, resets: document.querySelectorAll("#settings-groups .setting-body button.linklike").length, dots: document.querySelectorAll("#settings-groups .setting-name .dot").length };
   });
+  const iconCount = await page.evaluate(() => ({ cats: document.querySelectorAll("#settings-cats .cat-btn").length, icons: document.querySelectorAll("#settings-cats .cat-btn .cat-icon svg").length }));
+  if (iconCount.icons !== iconCount.cats) problems.push(`settings: the category icons are ${JSON.stringify(iconCount)}`);
   if (detail.links < 1 || detail.resets < 1 || detail.resets !== detail.dots) problems.push(`settings: the details links, dots and reset buttons are ${JSON.stringify(detail)}`);
   const cats = await page.evaluate(() => document.querySelectorAll("#settings-cats .cat-btn").length);
   const shown = new Set();

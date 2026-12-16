@@ -37,6 +37,7 @@ import {
   shownOn,
 } from "./settings-model.js";
 import { facts, question, statusLine } from "./version.js";
+import { icon } from "./settings-icons.js";
 
 // chips draws the impact chips of a key or of a row of the staged change.
 function chips(k) {
@@ -46,6 +47,19 @@ function chips(k) {
     b.title = IMPACT[id][1];
     box.append(b);
   }
+  return box;
+}
+
+// catName is the left part of a category button: its icon and its name.
+function catName(id, title) {
+  const box = el("span", "cat-name");
+  const svg = icon(id);
+  if (svg) {
+    const holder = el("span", "cat-icon");
+    holder.append(svg);
+    box.append(holder);
+  }
+  box.append(el("span", "", title));
   return box;
 }
 
@@ -358,7 +372,7 @@ export function start(api, els, onError) {
       meta.append(el("span", "muted", c.count > 0 ? String(c.count) : ""));
       if (c.advanced) meta.append(el("span", "muted", `+${c.advanced} advanced`));
       if (c.changed) meta.append(el("span", "badge warn", String(c.changed)));
-      b.append(el("span", "cat-name", c.title), meta);
+      b.append(catName(c.id, c.title), meta);
       b.addEventListener("click", () => {
         category = c.id;
         query = "";
@@ -370,7 +384,7 @@ export function start(api, els, onError) {
     const about = el("button", "cat-btn");
     about.type = "button";
     about.setAttribute("aria-pressed", !query.trim() && category === ABOUT_ID ? "true" : "false");
-    about.append(el("span", "cat-name", ABOUT_TITLE));
+    about.append(catName(ABOUT_ID, ABOUT_TITLE));
     about.addEventListener("click", () => {
       category = ABOUT_ID;
       query = "";
