@@ -12,6 +12,10 @@ export const GROUPS = [
   ["tests", "Test checks"],
 ];
 
+// About and updates is not a group of keys: it shows the build and the state of the update.
+export const ABOUT_ID = "about";
+export const ABOUT_TITLE = "About and updates";
+
 // What each key does, in a sentence. A key without a line shows its name only.
 export const HINTS = {
   SURICATA_RUNTIME: "Where Suricata runs: on the host or in a Docker container.",
@@ -282,6 +286,77 @@ export function diffRows(keys, edits) {
   return keys
     .filter((k) => k.key in changed)
     .map((k) => ({ key: k.key, from: k.value, to: changed[k.key], weight: k.weight, touches: k.touches || [] }));
+}
+
+// What a change does, as chips on a key and on the staged change. A light
+// change that touches nothing takes effect at once; one that touches Suricata
+// or the panel says so; any other touched component restarts; a heavy one is a
+// reinstall or a rebuild. The words are the ones of the design (18.107).
+export const IMPACT = {
+  instant: ["instant", "Takes effect without restarting anything."],
+  components: ["restart components", "The components it touches restart. See Details for which."],
+  suricata: ["restart suricata", "Suricata restarts and loads the rules again."],
+  panel: ["restart panel", "This panel restarts for a moment and the page reloads."],
+  rebuild: ["rebuild", "A heavy change: it starts a reinstall or a rebuild of a component."],
+};
+
+// impact lists the chip ids of one key or one row of the staged change
+// (anything with `weight` and `touches`), in a fixed order.
+export function impact(k) {
+  const touches = k.touches || [];
+  if (k.weight === "heavy") return ["rebuild", ...(touches.includes("this panel") ? ["panel"] : [])];
+  if (!touches.length) return ["instant"];
+  const ids = [];
+  if (touches.includes("Suricata")) ids.push("suricata");
+  if (touches.includes("this panel")) ids.push("panel");
+  if (touches.some((t) => t !== "Suricata" && t !== "this panel")) ids.push("components");
+  return ids;
+}
+
+// widest says whether a LAN_CIDR value (one range or several, comma separated)
+// holds a range wider than a /16.
+function wide(cidr) {
+  return String(cidr || "")
+    .split(",")
+    .map((s) => s.trim())
+    .some((s) => {
+      const m = /^\d+\.\d+\.\d+\.\d+\/(\d+)$/.exec(s);
+      return m && Number(m[1]) < 16;
+    });
+}
+
+// risky is the small table of values that open the panel wider than a careful
+// set up would, judged on the values as they would be after the staged change.
+// A value left empty is read as its default.
+export function risky(keys, edits) {
+  const byName = new Map(keys.map((k) => [k.key, k]));
+  const val = (name) => {
+    const k = byName.get(name);
+    if (!k) return "";
+    const v = name in edits ? edits[name] : k.value;
+    return v === "" ? k.default : v;
+  };
+  const out = [];
+  const mode = val("ACCESS_MODE");
+  if (mode && mode !== "localhost") {
+    if (val("PANEL_2FA_REQUIRED") === "no") out.push({ key: "PANEL_2FA_REQUIRED", text: "The panel is reachable from the network and a second factor is not required." });
+    if (wide(val("LAN_CIDR"))) out.push({ key: "LAN_CIDR", text: "LAN_CIDR allows a very wide range of addresses." });
+  }
+  return out;
+}
+
+// health is what the strip above Settings counts: the settings, those that
+// differ from the default, those staged, the components the staged change
+// touches, and the risky values.
+export function health(keys, edits) {
+  const rows = diffRows(keys, edits);
+  return {
+    total: keys.length,
+    changed: keys.filter((k) => !k.secret && k.value !== "" && k.value !== k.default).length,
+    staged: rows.length,
+    touches: stageSummary(rows).touches,
+    risky: risky(keys, edits),
+  };
 }
 
 // stageSummary: the weight of the whole change and the components it touches.

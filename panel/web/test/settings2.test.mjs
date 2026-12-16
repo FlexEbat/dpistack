@@ -263,7 +263,7 @@ test("a heavy change says so in the staged change", async () => {
   src.listeners.input();
   assert.match(text(els.diff), /A heavy change: it starts a reinstall/);
   assert.match(text(els.diff), /It touches Suricata\./);
-  assert.match(text(els.diff), /reinstall/);
+  assert.match(text(els.diff), /rebuild/);
   stop();
 });
 
@@ -442,4 +442,154 @@ test("the Settings screen shows the pending box and marks the rows", () => {
   assert.match(src, /New or empty settings/);
   assert.match(src, /pendingLabel\(k\.pending\)/);
   assert.match(src, /els\.groups\.replaceChildren\(\.\.\.\(box \? \[box, card\] : \[card\]\)\)/);
+});
+
+// ---- About and updates ----
+
+const versionDoc = (over = {}) => ({ version: "0.103.0", latest: "0.103.0", update_available: false, build: { time: "2026-12-15T10:00:00Z", commit: "f4c6a88f5c701ee173b44b19e440f65b912fa480", go: "go1.25", platform: "linux/amd64" }, ...over });
+
+async function openAbout(info) {
+  const { els } = screen();
+  let opened = 0;
+  els.openBuildInfo = () => opened++;
+  const log = [];
+  const stop = start(apiFor(log, { "/api/version": async () => info }), els, () => assert.fail());
+  await wait();
+  const about = find(els.cats, (n) => n.tag === "button").at(-1);
+  about.listeners.click();
+  await wait();
+  stop();
+  return { els, about, log, opened: () => opened };
+}
+
+test("About and updates is the last category, shows the build and says there is no newer release", async () => {
+  const { els, about, log, opened } = await openAbout(versionDoc());
+  assert.equal(text(about).trim(), "About and updates");
+  assert.equal(find(els.cats, (n) => n.tag === "button").length > 1, true);
+  const t = text(els.groups);
+  assert.match(t, /About and updates/);
+  assert.match(t, /v0\.103\.0/);
+  assert.match(t, /f4c6a88f5c70/, "the short commit");
+  assert.match(t, /go1\.25 on linux\/amd64/);
+  assert.match(t, /No newer release\./);
+  assert.ok(log.some((l) => l[0] === "/api/version"));
+  const open = find(els.groups, (n) => n.tag === "button")[0];
+  assert.equal(open.textContent, "Open Build info");
+  assert.equal(open.className, "", "no accent without an update");
+  open.listeners.click();
+  assert.equal(opened(), 1, "the button opens the Build info window of the top bar");
+});
+
+test("About and updates asks the question of the update and offers the window with the accent", async () => {
+  const { els } = await openAbout(versionDoc({ latest: "0.104.0", update_available: true }));
+  const t = text(els.groups);
+  assert.match(t, /Update dpistack from v0\.103\.0 to v0\.104\.0\?/);
+  assert.doesNotMatch(t, /No newer release/);
+  const open = find(els.groups, (n) => n.tag === "button")[0];
+  assert.equal(open.textContent, "Update…");
+  assert.match(open.className, /primary/);
+});
+
+test("About and updates names a failed check, and a refused read shows its message", async () => {
+  let r = await openAbout(versionDoc({ check_error: "no route to github" }));
+  assert.match(text(r.els.groups), /Update check: no route to github/);
+  const { els } = screen();
+  const stop = start(apiFor([], { "/api/version": async () => { throw new Error("version unavailable"); } }), els, () => assert.fail());
+  await wait();
+  find(els.cats, (n) => n.tag === "button").at(-1).listeners.click();
+  await wait();
+  stop();
+  assert.match(text(els.groups), /version unavailable/);
+});
+
+test("the Settings page opens the Build info window from the About button, and Russian has its texts", () => {
+  const app = here("app.js");
+  assert.match(app, /openBuildInfo: \(\) => \$\("version-badge"\)\.click\(\)/);
+  const ru = JSON.parse(here("i18n/ru.json"));
+  const have = (k) => ru.strings ? k in ru.strings : Object.values(ru).some((v) => v && typeof v === "object" && k in v) || k in ru;
+  for (const k of ["About and updates", "Open Build info", "Update…"]) assert.ok(have(k), k);
+});
+
+// ---- the health strip and the impact chips ----
+
+import { impact, risky, health, IMPACT } from "../modules/settings-model.js";
+
+test("impact: a light change that touches nothing is instant, the others name what restarts, a heavy one is a rebuild", () => {
+  assert.deepEqual(impact({ weight: "light", touches: [] }), ["instant"]);
+  assert.deepEqual(impact({ weight: "light" }), ["instant"]);
+  assert.deepEqual(impact({ weight: "light", touches: ["the watchdog"] }), ["components"]);
+  assert.deepEqual(impact({ weight: "light", touches: ["Suricata", "this panel", "Redis"] }), ["suricata", "panel", "components"]);
+  assert.deepEqual(impact({ weight: "light", touches: ["this panel"] }), ["panel"]);
+  assert.deepEqual(impact({ weight: "heavy", touches: ["Suricata"] }), ["rebuild"]);
+  assert.deepEqual(impact({ weight: "heavy", touches: ["this panel"] }), ["rebuild", "panel"]);
+  for (const id of ["instant", "components", "suricata", "panel", "rebuild"]) assert.equal(IMPACT[id].length, 2, "a label and a help for " + id);
+});
+
+const RISK = [
+  K({ key: "ACCESS_MODE", type: "enum", options: ["localhost", "lan", "nginx"], group: "access", value: "localhost", default: "localhost" }),
+  K({ key: "LAN_CIDR", level: "advanced", group: "access", value: "auto", default: "auto" }),
+  K({ key: "PANEL_2FA_REQUIRED", type: "enum", options: ["yes", "privileged", "no"], level: "advanced", group: "access", value: "", default: "no" }),
+];
+
+test("risky: only a panel that is open to the network can be risky, judged on the values after the staged change", () => {
+  assert.deepEqual(risky(RISK, {}), [], "localhost is never risky");
+  assert.deepEqual(risky(RISK, { ACCESS_MODE: "lan" }).map((r) => r.key), ["PANEL_2FA_REQUIRED"], "an empty value reads as its default (no)");
+  assert.deepEqual(risky(RISK, { ACCESS_MODE: "lan", PANEL_2FA_REQUIRED: "yes" }), []);
+  assert.deepEqual(risky(RISK, { ACCESS_MODE: "nginx", PANEL_2FA_REQUIRED: "yes", LAN_CIDR: "10.0.0.0/8" }).map((r) => r.key), ["LAN_CIDR"]);
+  assert.deepEqual(risky(RISK, { ACCESS_MODE: "lan", PANEL_2FA_REQUIRED: "yes", LAN_CIDR: "192.168.1.0/24, 0.0.0.0/0" }).map((r) => r.key), ["LAN_CIDR"]);
+  assert.deepEqual(risky(RISK, { ACCESS_MODE: "lan", PANEL_2FA_REQUIRED: "yes", LAN_CIDR: "172.16.0.0/16" }), [], "a /16 is the widest that passes");
+  assert.deepEqual(risky(RISK, { ACCESS_MODE: "lan", PANEL_2FA_REQUIRED: "yes", LAN_CIDR: "auto" }), []);
+  assert.deepEqual(risky([], { ACCESS_MODE: "lan" }), [], "a key the schema lacks says nothing");
+});
+
+test("health counts the settings, the changed, the staged, what the staged change touches and the risky", () => {
+  const h = health(KEYS, { WATCH_INTERVAL_SEC: "30", SURICATA_SOURCE: "source" });
+  assert.equal(h.total, KEYS.length);
+  assert.equal(h.changed, 1, "SURICATA_SOURCE differs from its default now; the secret is not counted");
+  assert.equal(h.staged, 2);
+  assert.deepEqual(h.touches, ["Suricata", "the watchdog"]);
+  assert.deepEqual(h.risky, []);
+});
+
+test("the strip is drawn above Settings, follows the edits and leads a risky value to its key; keys carry the chips", async () => {
+  const { els } = screen();
+  els.health = node("div");
+  const keys = [...KEYS, K({ key: "PANEL_2FA_REQUIRED", type: "enum", options: ["yes", "privileged", "no"], level: "advanced", group: "access", value: "no", default: "no" })];
+  const stop = start(apiFor([], { "/api/settings": async () => ({ keys }) }), els, () => assert.fail());
+  await wait();
+  const flat = (n) => text(n).replace(/\s+/g, " ").trim();
+  let t = flat(els.health);
+  assert.match(t, new RegExp(`${keys.length} settings`));
+  assert.match(t, /0 staged/);
+  assert.match(t, /0 risky/);
+  assert.doesNotMatch(t, /restarts:/);
+  els.advanced.checked = true;
+  await els.advanced.listeners.change();
+  const access = find(els.cats, (n) => n.tag === "button").find((b) => text(b).includes("Access"));
+  access.listeners.click();
+  const mode = inputOf(els, "ACCESS_MODE");
+  mode.value = "lan";
+  mode.listeners.input();
+  t = flat(els.health);
+  assert.match(t, /1 staged/);
+  assert.match(t, /1 risky/);
+  assert.match(t, /The staged change restarts:/);
+  assert.match(t, /PANEL_2FA_REQUIRED The panel is reachable from the network and a second factor is not required\./);
+  assert.match(text(rowOf(els, "ACCESS_MODE")), /restart components/);
+  const link = find(els.health, (n) => n.tag === "button")[0];
+  els.cats && find(els.cats, (n) => n.tag === "button").at(-1).listeners.click(); // leave to About, then come back by the link
+  link.listeners.click();
+  assert.ok(rowOf(els, "PANEL_2FA_REQUIRED"), "the link shows the key");
+  stop();
+});
+
+test("the page and the Russian texts of the strip and the chips", () => {
+  const html = here("index.html");
+  const app = here("app.js");
+  assert.match(html, /id="settings-health" class="health-strip" role="status" aria-label="Settings health"/);
+  assert.ok(html.indexOf('id="settings-health"') < html.indexOf('class="settings-cols"'), "above the columns");
+  assert.match(app, /health: \$\("settings-health"\)/);
+  const ru = here("i18n/ru.json");
+  for (const k of ["instant", "restart components", "restart suricata", "restart panel", "rebuild", "settings", "differ from the default", "staged", "risky", "The staged change restarts:", "Settings health", "The panel is reachable from the network and a second factor is not required.", "LAN_CIDR allows a very wide range of addresses."]) assert.ok(ru.includes(`"${k}":`), k);
+  for (const id of Object.keys(IMPACT)) assert.ok(ru.includes(`"${IMPACT[id][0]}":`) && ru.includes(`"${IMPACT[id][1]}":`), id);
 });
