@@ -22,6 +22,7 @@ All commands run as root (`sudo dpistack ...`). `dpistack` without arguments ope
 | `dpistack logs <component> [-n N] [--follow]` | the component log, N up to 1000 |
 | `dpistack health [--json]` | one watchdog run |
 | `dpistack test bittorrent\|https\|all [--json]` | check tests |
+| `dpistack test capture [--json]` | does the sensor see traffic of other hosts, or only its own (last 15 minutes) |
 | `dpistack diag` | a report for troubleshooting: platform, versions, config without secrets, services, logs |
 | `dpistack version` | the bundle version |
 

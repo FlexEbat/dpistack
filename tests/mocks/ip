@@ -20,6 +20,11 @@ if [[ "$1" == "link" && "$2" == "show" && -n "${3:-}" ]]; then
 fi
 
 args=" $* "
+if [[ "$args" == " -o addr show " ]]; then
+	# MOCK_IP_OWN: the addresses of this machine, "inet 10.0.0.1/24" per line
+	[[ -n "${MOCK_IP_OWN:-}" ]] && while IFS= read -r a; do echo "2: enp2s0    $a scope global"; done <<<"$MOCK_IP_OWN"
+	exit 0
+fi
 if [[ "$args" == *" addr show scope global "* ]]; then
 	# MOCK_IP_ADDRS: "iface=address/prefix" pairs separated by spaces
 	n=2

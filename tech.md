@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v175** (2026-12-16)
-**Program version: v0.110.0**
+**Document version: v176** (2026-12-16)
+**Program version: v0.111.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
+- v0.111.0: task 88, first part (18.104). `dpistack test capture` says whether the sensor sees traffic of other hosts or only its own.
 - v0.110.0: task 93, eleventh and last part (18.109). Account has a tab "My activity": the own last 50 entries of the audit log, for every role (`GET /api/me/activity`).
 - v0.109.0: task 93, tenth part (18.109). Each category of the Settings list, and About and updates, has an icon before its name.
 - v0.108.0: task 93, ninth part (18.109). The details of a setting say which screens it is shown on, as links ("Shown on").
 - v0.107.0: task 93, eighth part (18.109). Every setting that is not a secret has a dot when it differs from its default and a "Reset to default" button that stages the default.
-- v0.106.0: task 93, seventh part (18.109). Account has a first tab, "Profile": the name, the role, the permissions and the state of the second factor of the signed in person, read only.
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v176: v0.111.0. Task 88 started, 18.104 with decision D446. `dev` holds v0.109.0 to v0.111.0, nothing is merged.
 - v175: v0.110.0. Task 93 is done, 18.109 with decision D445. v0.109.0 and v0.110.0 are on `dev`; nothing is merged, at the owner's word.
 - v174: v0.109.0. Task 93 tenth part, 18.109 with decision D444. v0.108.0 is released (tag `v0.108.0` on `ce14877`).
 - v173: v0.108.0 is released (PR 162, `ce14877`, tag `v0.108.0`). Both changelogs are cut to their five newest entries, as their rule says; the older ones are in the git history. No program change.
 - v172: v0.108.0. Task 93 ninth part, 18.109 with decision D443. `dev` holds v0.107.0 and v0.108.0, to be merged and released together.
-- v171: v0.107.0. Task 93 eighth part, 18.109 with decision D442. The owner asked for two more parts on `dev` before the next merge and release; nothing is merged yet.
 
 ---
 
@@ -1375,7 +1375,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 85 | A new design: Material Design 3 and liquid glass | **done** (v0.81.0) (18.101) | v0.81.0 | 18.101 |
 | 86 | Multi-user panel: the gaps of task 34 | **done** (18.102): candidates 1 (ending another account's session) and 5 (lock) done in v0.84.0, 7 (concurrent edits) in v0.85.0, 3 (assigning) in v0.86.0, 6 (preferences) in v0.87.0 | v0.87.0 | 18.102 |
 | 87 | GeoIP | **done** (v0.93.0) (18.103): the keys and sources in v0.88.0, the step, timer and watchdog in v0.89.0, the lookup and the Overview in v0.90.0, the databases card, Events and Traffic in v0.91.0, Update now, Countries in History and the day file `remotes` in v0.92.0, the files for ntopng and Suricata and `suricata_geoip` in v0.93.0 | v0.93.0 | 18.103 |
-| 88 | Capture of a whole network: capture modes | **planned** (18.104) | | 18.104 |
+| 88 | Capture of a whole network: capture modes | **in progress** (18.104): the visibility check of criterion 6, the command only (v0.111.0) | | 18.104 |
 | 89 | The top bar with five controls and a menu of languages | **done** (v0.82.0) (18.105) | v0.82.0 | 18.105 |
 | 90 | A menu of themes, like the menu of languages | **done** (v0.83.0) (18.106) | v0.83.0 | 18.106 |
 | 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | **done** (18.109): the sessions, tokens and sign ins are tabs of Account (v0.100.0) and so are the preferences (v0.101.0); Users and roles is a tab of Security (v0.102.0) Security has a standing HTTPS note (v0.103.0), Settings has About and updates (v0.104.0), a health strip and impact chips (v0.105.0), Account has a Profile tab (v0.106.0), Settings keys have a changed dot and Reset to default (v0.107.0), links to the screens (v0.108.0), category icons (v0.109.0) and the My activity tab (v0.110.0) | | 18.109 |
@@ -3486,6 +3486,8 @@ Not in this task: a high contrast theme, colours from the wallpaper (dynamic col
 6. `dpistack test capture` and a card on the Network screen count the distinct hosts seen in a window. When only the host's own addresses and broadcast are seen, it says so and names the modes above; the same check is a watchdog warning.
 7. Tests: the generated `ip`, `nft` and `tc` command lines for each mode and the refusal paths (a missing interface, a clash with the management interface, a missing key) with stubs, as the firewall tests do; and, where the environment gives a root shell with network namespaces, a run on `veth` pairs that checks the check itself.
 
+**Built in v0.111.0 (criterion 6, the command only).** `dpistack test capture [--json]` reads the events of the last 15 minutes of `eve.json` (at most 200000 lines) and passes when at least one unicast event has neither end at an address of this machine; it says how many such events and how many local hosts. It fails when only own, broadcast and multicast traffic is there, when there are no events, and when the addresses of the machine cannot be read. It is not part of `test all`. Tests are in `test_cmd.bats` on stubs; it was not run against live traffic. **Still to do:** the card on the Network screen, the watchdog warning, and criteria 1 to 5 and the rest of 7. Until the modes exist, the failure names a mirror port, a gateway or a bridge in words and no config key.
+
 **Decisions taken now.**
 
 | id | decision |
@@ -3493,6 +3495,7 @@ Not in this task: a high contrast theme, colours from the wallpaper (dynamic col
 | D306 | **ARP and NDP spoofing is not built.** It is an attack technique: it breaks the network for every host when the sensor is slow or stops, it defeats the guarantees of the switch, and it cannot be told apart from an attacker by anyone looking at the network. The modes above reach the same goal with the cooperation of the network |
 | D311 | **Flow collectors (NetFlow, IPFIX, sFlow) are not added.** nDPI and Suricata need packets, and the ready-made collector for ntopng (nProbe) is commercial |
 | D312 | **Tunnels are kernel devices, not a userspace decapsulator.** `iproute2` and the kernel are ready-made, and Suricata also decodes GRE, ERSPAN and VXLAN inside a capture |
+| D446 | **Proof of visibility is a flow between two other hosts, not a count of addresses.** Every connection of the sensor itself has a remote address, so counting hosts would pass on any machine with internet access. The command is kept out of `test all`, which runs at install, when there is no traffic to judge yet. Chosen by the developer |
 
 Not in tasks 84 to 88: a third interface language, an external identity provider, a flow collector.
 

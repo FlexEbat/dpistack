@@ -252,3 +252,65 @@ enable_p2p() {
 	[[ "$output" == *'HOME_NET: "any"'* ]]
 	[[ "$output" == *'EXTERNAL_NET: "any"'* ]]
 }
+
+# --- test capture: other hosts, or only this machine ------------------------
+
+# ev <src> <dst> [minutes ago] - one event, in the time format of Suricata
+ev() {
+	printf '{"timestamp":"%s","event_type":"flow","src_ip":"%s","dest_ip":"%s"}\n' \
+		"$(date -u -d "-${3:-1} minutes" +%Y-%m-%dT%H:%M:%S.000000+0000)" "$1" "$2" >>"$EVE"
+}
+
+own_addresses() {
+	export MOCK_IP_OWN=$'inet 192.168.10.5/24 brd 192.168.10.127\ninet6 fd00::5/64'
+}
+
+@test "capture: own connections, broadcast and multicast are not other hosts" {
+	own_addresses
+	ev 192.168.10.5 93.184.216.34
+	ev 93.184.216.34 192.168.10.5
+	ev 192.168.10.7 192.168.10.127
+	ev 192.168.10.7 224.0.0.251
+	ev 192.168.10.7 255.255.255.255
+	ev fd00:0000:0000:0000:0000:0000:0000:0005 2001:db8::1
+	ev fe80::7 ff02::fb
+	run "$CTL" test capture
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"capture: fail"*"(7 events): other hosts are not seen"* ]]
+}
+
+@test "capture: a flow between two other hosts passes and counts the local ones" {
+	own_addresses
+	ev 192.168.10.7 192.168.10.8
+	ev 192.168.10.7 93.184.216.34
+	ev 192.168.10.5 93.184.216.34
+	echo 'not json' >>"$EVE"
+	run "$CTL" test capture --json
+	[ "$status" -eq 0 ]
+	[ "$(jq -r '.[0].status' <<<"$output")" = "pass" ]
+	[[ "$output" == *"2 of 3 events"*"2 local hosts"* ]]
+	grep -q '"name":"capture"' "$LAST"
+}
+
+@test "capture: old events do not count, and the time zone is honoured" {
+	own_addresses
+	ev 192.168.10.7 192.168.10.8 60
+	printf '{"timestamp":"%s","src_ip":"192.168.10.7","dest_ip":"192.168.10.8"}\n' \
+		"$(TZ=UTC-5 date -d '-60 minutes' +%Y-%m-%dT%H:%M:%S.000000+0500)" >>"$EVE"
+	run "$CTL" test capture
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"no events with addresses"* ]]
+}
+
+@test "capture: unknown own addresses are a failure, not a pass" {
+	unset MOCK_IP_OWN
+	ev 192.168.10.7 192.168.10.8
+	run "$CTL" test capture
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"addresses of this machine could not be read"* ]]
+}
+
+@test "capture: it is not part of test all, which runs at install" {
+	run "$CTL" test all
+	[[ "$output" != *"capture:"* ]]
+}

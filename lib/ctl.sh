@@ -84,6 +84,7 @@ Usage: dpistack <command> [arguments]
   fw apply|remove|restore            DPISTACK chain (restore: at boot)
   panel-passwd                       panel password from stdin
   test bittorrent|https|all [--json] check tests (section 10)
+  test capture [--json]      are other hosts seen, or only this machine
   health [--json]                    one watchdog run
   users list|add|passwd|role|disable|enable|remove  users of the panel (passwords on stdin)
   users totp-set|totp-reset|totp-used  the second factor of a user (what the panel stores; totp-reset when the device is lost)
@@ -1939,7 +1940,7 @@ cmd_rules_update() {
 # ------------------------------------------------------------------ test
 
 cmd_test() {
-	[[ $# -ge 1 && $# -le 2 ]] || fail 2 "test: bittorrent|https|all [--json]"
+	[[ $# -ge 1 && $# -le 2 ]] || fail 2 "test: bittorrent|https|capture|all [--json]"
 	local which="$1" json=0
 	if [[ $# -eq 2 ]]; then
 		[[ "$2" == "--json" ]] || fail 2 "test: unknown argument: $2"
@@ -1947,7 +1948,7 @@ cmd_test() {
 	fi
 	local -a names
 	case "$which" in
-	bittorrent | https) names=("$which") ;;
+	bittorrent | https | capture) names=("$which") ;;
 	all) names=("${VERIFY_TESTS[@]}") ;;
 	*) fail 5 "unknown test: $which" ;;
 	esac
@@ -3343,6 +3344,7 @@ Look at it
   diagnose [<part>]               the parts that do not run: state, exit status, last log lines
   logs <id> [-n N] [--follow]     the log of a component
   test bittorrent|https|all       check that detection really sees traffic
+  test capture                    check that other hosts are seen, not only this one
   info [--json]                   where to open the panel, EveBox and ntopng
   runtime | version | security check | alerts list | rules stats
 

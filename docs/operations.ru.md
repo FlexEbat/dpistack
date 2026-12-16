@@ -22,6 +22,7 @@
 | `dpistack logs <компонент> [-n N] [--follow]` | журнал компонента, N до 1000 |
 | `dpistack health [--json]` | один прогон watchdog |
 | `dpistack test bittorrent\|https\|all [--json]` | проверочные тесты |
+| `dpistack test capture [--json]` | видит ли сенсор трафик других узлов или только свой (за последние 15 минут) |
 | `dpistack diag` | отчёт для разбора проблем: платформа, версии, конфигурация без секретов, службы, журналы |
 | `dpistack version` | версия набора |
 
