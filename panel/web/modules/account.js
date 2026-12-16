@@ -74,11 +74,38 @@ function io(els, onError) {
   return { say, run };
 }
 
+// profileRows is what the Profile tab shows about the signed in person, from
+// /api/me: the name, the role, what the role may do and the state of the
+// second factor. Nothing here can be edited by the person.
+export function profileRows(me) {
+  const perms = [...(me.perms || [])].sort();
+  const factor = me.two_factor ? "On" : me.two_factor_required ? "Required, not set up yet" : "Off";
+  return [
+    ["Name", me.name],
+    ["Role", me.role],
+    ["Permissions", perms.length ? perms.join(", ") : "No permissions"],
+    ["Two factor sign in", factor],
+  ];
+}
+
 export function start(api, els, onError, me) {
   let running = true;
   const { say, run } = io(els, onError);
 
   els.who.textContent = me.name + " (" + me.role + ")";
+  if (els.profile) {
+    const rows = profileRows(me).map(([label, value]) => {
+      const row = document.createElement("div");
+      row.className = "fact";
+      const dt = document.createElement("dt");
+      dt.textContent = label;
+      const dd = document.createElement("dd");
+      dd.textContent = value;
+      row.append(dt, dd);
+      return row;
+    });
+    els.profile.replaceChildren(...rows);
+  }
 
   els.passwordForm.onsubmit = async (event) => {
     event.preventDefault();

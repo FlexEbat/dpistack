@@ -461,6 +461,7 @@ const SCREENS = {
         error: $("account-error"),
         message: $("account-message"),
         who: $("account-who"),
+        profile: $("account-profile"),
         passwordForm: $("account-password"),
         current: $("account-current"),
         next: $("account-next"),

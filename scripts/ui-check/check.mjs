@@ -392,7 +392,7 @@ const chooseTheme = async (code) => {
     for (const name of ["sessions", "tokens", "history"]) {
       document.getElementById("account-tab-" + name).click();
       await new Promise((r) => setTimeout(r, 500));
-      out[name] = { shown: !document.getElementById("account-pane-" + name).hidden, others: ["signin", "sessions", "tokens", "history"].filter((n) => n !== name && !document.getElementById("account-pane-" + n).hidden).length, filled: done[name]() };
+      out[name] = { shown: !document.getElementById("account-pane-" + name).hidden, others: ["profile", "signin", "sessions", "tokens", "history"].filter((n) => n !== name && !document.getElementById("account-pane-" + n).hidden).length, filled: done[name]() };
     }
     document.getElementById("account-tab-signin").click();
     out.back = !document.getElementById("account-pane-signin").hidden && Boolean(document.getElementById("account-password"));
@@ -400,6 +400,10 @@ const chooseTheme = async (code) => {
   });
   for (const name of ["sessions", "tokens", "history"]) if (!tabs[name].shown || tabs[name].others !== 0 || !tabs[name].filled) problems.push(`account: the ${name} tab is ${JSON.stringify(tabs[name])}`);
   if (!tabs.back) problems.push("account: the Sign in tab did not come back");
+  // the first tab is the Profile of the signed in person: name, role, permissions, second factor
+  await page.evaluate(() => document.getElementById("account-tab-profile").click());
+  const profile = await page.evaluate(() => ({ shown: !document.getElementById("account-pane-profile").hidden, rows: [...document.querySelectorAll("#account-profile dt")].map((e) => e.textContent) }));
+  if (!profile.shown || profile.rows.join() !== "Name,Role,Permissions,Two factor sign in") problems.push(`account: the Profile tab is ${JSON.stringify(profile)}`);
   // the Preferences tab holds the six controls with their options, and its time range is the one of the top bar
   await page.evaluate(() => document.getElementById("account-tab-prefs").click());
   await new Promise((r) => setTimeout(r, 400));
