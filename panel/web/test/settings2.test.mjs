@@ -593,3 +593,114 @@ test("the page and the Russian texts of the strip and the chips", () => {
   for (const k of ["instant", "restart components", "restart suricata", "restart panel", "rebuild", "settings", "differ from the default", "staged", "risky", "The staged change restarts:", "Settings health", "The panel is reachable from the network and a second factor is not required.", "LAN_CIDR allows a very wide range of addresses."]) assert.ok(ru.includes(`"${k}":`), k);
   for (const id of Object.keys(IMPACT)) assert.ok(ru.includes(`"${IMPACT[id][0]}":`) && ru.includes(`"${IMPACT[id][1]}":`), id);
 });
+
+// ---- the changed dot and Reset to default ----
+
+import { differs } from "../modules/settings-model.js";
+
+test("differs: set to something other than the default; empty is not set; a secret never differs", () => {
+  const k = { default: "30", secret: false };
+  assert.equal(differs(k, "30"), false);
+  assert.equal(differs(k, ""), false);
+  assert.equal(differs(k, "60"), true);
+  assert.equal(differs({ default: "", secret: false }, "x"), true);
+  assert.equal(differs({ default: "", secret: true }, "x"), false);
+});
+
+test("each setting has a dot that shows when it differs from the default, and Reset to default stages the default", async () => {
+  const { els } = screen();
+  const keys = [
+    K({ key: "KEPT", type: "int", default: "30", value: "60", group: "capture" }),
+    K({ key: "PLAIN", type: "int", default: "30", value: "30", group: "capture" }),
+    K({ key: "SECRETIVE", secret: true, set: true, group: "capture" }),
+  ];
+  const log = [];
+  const stop = start(apiFor(log, { "/api/settings": async () => ({ keys }) }), els, () => assert.fail());
+  await wait();
+  const dotOf = (key) => find(rowOf(els, key), (n) => n.className === "dot")[0];
+  const resetOf = (key) => find(rowOf(els, key), (n) => n.tag === "button" && n.textContent === "Reset to default")[0];
+  assert.equal(dotOf("KEPT").hidden, false, "saved 60, default 30");
+  assert.equal(resetOf("KEPT").disabled, false);
+  assert.equal(dotOf("PLAIN").hidden, true);
+  assert.equal(resetOf("PLAIN").disabled, true, "nothing to reset");
+  assert.equal(dotOf("SECRETIVE"), undefined, "a secret has no default to compare with");
+  assert.equal(resetOf("SECRETIVE"), undefined);
+  assert.equal(dotOf("KEPT").title, "Differs from the default");
+  // reset stages the default and the dot goes out
+  resetOf("KEPT").listeners.click();
+  assert.equal(inputOf(els, "KEPT").value, "30");
+  assert.equal(dotOf("KEPT").hidden, true);
+  assert.equal(resetOf("KEPT").disabled, true);
+  assert.match(text(els.diff), /KEPT/, "the reset is a staged change like any other");
+  // typing a non-default value lights the dot of the other row
+  const plain = inputOf(els, "PLAIN");
+  plain.value = "45";
+  plain.listeners.input();
+  assert.equal(dotOf("PLAIN").hidden, false);
+  assert.equal(resetOf("PLAIN").disabled, false);
+  stop();
+});
+
+test("the Russian texts of the dot and the reset", () => {
+  const ru = here("i18n/ru.json");
+  for (const k of ["Differs from the default", "Reset to default"]) assert.ok(ru.includes(`"${k}":`), k);
+});
+
+// ---- Shown on ----
+
+import { shownOn, SHOWN_ON, VIEW_LABELS, GROUPS } from "../modules/settings-model.js";
+
+test("Shown on: every group lists screens that exist, with the label of their menu button", () => {
+  assert.deepEqual(Object.keys(SHOWN_ON).sort(), GROUPS.map((g) => g[0]).sort(), "a list for every group");
+  const html = here("index.html");
+  const menu = Object.fromEntries([...html.matchAll(/<button[^>]*data-view="(\w+)"[^>]*>([\s\S]*?)<\/button>/g)].map((m) => [m[1], m[2].replace(/<[^>]+>/g, "").trim()]));
+  for (const [group, views] of Object.entries(SHOWN_ON)) {
+    assert.ok(views.length > 0, group);
+    for (const v of views) assert.equal(VIEW_LABELS[v], menu[v], `${group}: the label of ${v} is the one of the menu`);
+  }
+  assert.deepEqual(shownOn({ group: "eve" }), [["events", "Events"], ["logs", "Logs"]]);
+  assert.deepEqual(shownOn({ group: "nothing" }), []);
+});
+
+test("the details of a setting link to the screens it shows on, and a click goes there", async () => {
+  const { els } = screen();
+  const went = [];
+  els.go = (v) => went.push(v);
+  const keys = [K({ key: "EVE_DIR", group: "eve", value: "x", default: "x" })];
+  const stop = start(apiFor([], { "/api/settings": async () => ({ keys }) }), els, () => assert.fail());
+  await wait();
+  find(els.cats, (n) => n.tag === "button").find((b) => text(b).includes("Events and storage")).listeners.click();
+  inputOf(els, "EVE_DIR").listeners.focus();
+  const dd = find(els.details, (n) => n.tag === "dd").at(-1);
+  const links = find(dd, (n) => n.tag === "button");
+  assert.deepEqual(links.map((b) => b.textContent), ["Events", "Logs"]);
+  links[1].listeners.click();
+  assert.deepEqual(went, ["logs"]);
+  assert.match(text(els.details), /Shown on/);
+  stop();
+  // a screen the role cannot open (its menu button is hidden) gets no link
+  const { els: e3 } = screen();
+  e3.go = () => assert.fail("no click on a hidden screen");
+  e3.canGo = (v) => v !== "logs";
+  const stop3 = start(apiFor([], { "/api/settings": async () => ({ keys }) }), e3, () => assert.fail());
+  await wait();
+  find(e3.cats, (n) => n.tag === "button").find((b) => text(b).includes("Events and storage")).listeners.click();
+  inputOf(e3, "EVE_DIR").listeners.focus();
+  assert.deepEqual(find(find(e3.details, (n) => n.tag === "dd").at(-1), (n) => n.tag === "button").map((b) => b.textContent), ["Events"]);
+  stop3();
+  // without a way to go, the row is not drawn
+  const { els: e2 } = screen();
+  const stop2 = start(apiFor([], { "/api/settings": async () => ({ keys }) }), e2, () => assert.fail());
+  await wait();
+  find(e2.cats, (n) => n.tag === "button").find((b) => text(b).includes("Events and storage")).listeners.click();
+  inputOf(e2, "EVE_DIR").listeners.focus();
+  assert.doesNotMatch(text(e2.details), /Shown on/);
+  stop2();
+});
+
+test("the page gives Settings a way to open a screen, and Russian has the label", () => {
+  const app = here("app.js");
+  assert.match(app, /go: \(view\) => document\.querySelector\(`#nav button\[data-view="\$\{view\}"\]`\)\.click\(\)/);
+  assert.match(app, /canGo: \(view\) => !document\.querySelector\(`#nav button\[data-view="\$\{view\}"\]`\)\?\.hidden/);
+  assert.ok(here("i18n/ru.json").includes('"Shown on":'));
+});

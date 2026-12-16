@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { levelOf, levelWord, checkSummary, scopeText, tokenBody, sessionRows, tokenRows, loginRows, resultWord, SCOPES, SIGN_OUT_ALL_QUESTION, TOKEN_SHOWN_ONCE, TOKEN_NAME_RE } from "../modules/security-model.js";
 import { start } from "../modules/security.js";
-import { startUsers } from "../modules/account.js";
+import { startUsers, profileRows } from "../modules/account.js";
 
 const here = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 
@@ -328,9 +328,10 @@ test("the sessions, tokens and sign ins are tabs of Account, and Security keeps 
     assert.ok(acc.includes(`id="${id}"`), `${id} is on Account`);
   }
   for (const id of ["sec-check-box", "sec-check-list", "sec-run"]) assert.ok(sec.includes(`id="${id}"`), id);
-  assert.deepEqual([...acc.matchAll(/data-tab="(\w+)"/g)].map((m) => m[1]), ["signin", "sessions", "tokens", "history", "prefs"]);
-  assert.deepEqual([...acc.matchAll(/data-pane="(\w+)"/g)].map((m) => m[1]), ["signin", "sessions", "tokens", "history", "prefs"]);
-  assert.match(acc, /id="account-pane-signin"[^>]*data-pane="signin">/, "the first pane is shown");
+  assert.deepEqual([...acc.matchAll(/data-tab="(\w+)"/g)].map((m) => m[1]), ["profile", "signin", "sessions", "tokens", "history", "prefs"]);
+  assert.deepEqual([...acc.matchAll(/data-pane="(\w+)"/g)].map((m) => m[1]), ["profile", "signin", "sessions", "tokens", "history", "prefs"]);
+  assert.match(acc, /id="account-pane-profile"[^>]*data-pane="profile">/, "the first pane is shown");
+  assert.match(acc, /id="account-pane-signin"[^>]*data-pane="signin" hidden>/, "the others wait");
   assert.match(acc, /id="account-pane-sessions"[^>]*hidden>/);
   assert.match(acc, /id="account-password"/, "the password form is in the Sign in pane");
   assert.match(acc, /id="acct-sec-error"[^>]*role="alert"/);
@@ -403,4 +404,25 @@ test("Users and roles is a tab of Security (shown only with users.manage), and A
   assert.match(app, /\$\("security-tab-users"\)\.hidden = !me\.perms\.includes\("users\.manage"\)/);
   assert.match(app, /startTabs\(\$\("security-tabs"\), \$\("view-security"\), "dpistack\.security\.tab"\)/);
   assert.match(app, /stopUsers\(\);\s+stopCheck\(\);\s+stopTabs\(\);/);
+});
+
+test("Profile: the name, the role, the rights and the second factor of the signed in person, read only", () => {
+  const rows = (me) => Object.fromEntries(profileRows(me));
+  assert.deepEqual(profileRows({ name: "an", role: "admin", perms: ["view", "users.manage"], two_factor: true }), [
+    ["Name", "an"],
+    ["Role", "admin"],
+    ["Permissions", "users.manage, view"],
+    ["Two factor sign in", "On"],
+  ]);
+  assert.equal(rows({ name: "bo", role: "viewer", perms: [], two_factor: false })["Permissions"], "No permissions");
+  assert.equal(rows({ name: "bo", role: "viewer", perms: ["view"], two_factor_required: true })["Two factor sign in"], "Required, not set up yet");
+  assert.equal(rows({ name: "bo", role: "viewer", perms: ["view"] })["Two factor sign in"], "Off");
+  assert.equal(rows({ name: "bo", role: "viewer" })["Permissions"], "No permissions", "a missing list is no rights");
+  const html = here("index.html");
+  const pane = html.slice(html.indexOf('id="account-pane-profile"'), html.indexOf('id="account-pane-signin"'));
+  assert.match(pane, /<dl id="account-profile"/);
+  assert.doesNotMatch(pane, /<input|<button|<form/, "nothing to edit");
+  assert.match(here("app.js"), /profile: \$\("account-profile"\)/);
+  const ru = here("i18n/ru.json");
+  for (const k of ["Profile", "Permissions", "No permissions", "On", "Off", "Required, not set up yet", "Your name and role are set by an administrator."]) assert.ok(ru.includes(`"${k}":`), k);
 });

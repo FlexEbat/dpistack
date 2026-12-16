@@ -664,13 +664,18 @@
     <p id="acct-sec-error" class="error" role="alert"></p>
     <p id="acct-sec-message" class="muted" aria-live="polite"></p>
     <div id="account-tabs" class="tabs" role="tablist" aria-label="Account sections">
-      <button type="button" role="tab" id="account-tab-signin" data-tab="signin" aria-selected="true" aria-controls="account-pane-signin">Sign in</button>
+      <button type="button" role="tab" id="account-tab-profile" data-tab="profile" aria-selected="true" aria-controls="account-pane-profile">Profile</button>
+      <button type="button" role="tab" id="account-tab-signin" data-tab="signin" aria-selected="false" aria-controls="account-pane-signin" tabindex="-1">Sign in</button>
       <button type="button" role="tab" id="account-tab-sessions" data-tab="sessions" aria-selected="false" aria-controls="account-pane-sessions" tabindex="-1">Sessions</button>
       <button type="button" role="tab" id="account-tab-tokens" data-tab="tokens" aria-selected="false" aria-controls="account-pane-tokens" tabindex="-1">Tokens</button>
       <button type="button" role="tab" id="account-tab-history" data-tab="history" aria-selected="false" aria-controls="account-pane-history" tabindex="-1">Sign in history</button>
       <button type="button" role="tab" id="account-tab-prefs" data-tab="prefs" aria-selected="false" aria-controls="account-pane-prefs" tabindex="-1">Preferences</button>
     </div>
-    <div id="account-pane-signin" class="pane" role="tabpanel" aria-labelledby="account-tab-signin" data-pane="signin">
+    <div id="account-pane-profile" class="pane" role="tabpanel" aria-labelledby="account-tab-profile" data-pane="profile">
+      <dl id="account-profile" class="facts"></dl>
+      <p class="muted">Your name and role are set by an administrator.</p>
+    </div>
+    <div id="account-pane-signin" class="pane" role="tabpanel" aria-labelledby="account-tab-signin" data-pane="signin" hidden>
     <form id="account-password" class="toolbar">
       <input id="account-current" type="password" autocomplete="current-password" placeholder="current password" aria-label="Current password" required>
       <input id="account-next" type="password" autocomplete="new-password" placeholder="new password (8 or more characters)" aria-label="New password" minlength="8" required>

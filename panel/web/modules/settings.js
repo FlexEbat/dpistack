@@ -33,6 +33,8 @@ import {
   IMPACT,
   impact,
   health,
+  differs,
+  shownOn,
 } from "./settings-model.js";
 import { facts, question, statusLine } from "./version.js";
 
@@ -83,6 +85,29 @@ export function start(api, els, onError) {
     els.message.className = cls || "muted";
   }
 
+  // stage records a value for a key as an edit and redraws what depends on it.
+  function stage(k, value) {
+    edits[k.key] = value;
+    const note = fields.get(k.key).note;
+    note.textContent = localProblem(k, value);
+    note.className = "field-note bad";
+    checkedSig = null;
+    refreshAll();
+  }
+
+  // marks draws the changed dot and the state of "Reset to default" of every row
+  // from the value the row has now, saved or staged.
+  function marks() {
+    const kmap = byKey();
+    for (const [key, f] of fields) {
+      const k = kmap.get(key);
+      if (!k || !f.dot) continue;
+      const off = differs(k, valueOf(key));
+      f.dot.hidden = !off;
+      f.reset.disabled = !off;
+    }
+  }
+
   function makeInput(k) {
     let input;
     if (k.type === "enum") {
@@ -104,14 +129,7 @@ export function start(api, els, onError) {
     }
     input.value = k.key in edits ? edits[k.key] : k.value;
     input.id = "set-" + k.key;
-    input.addEventListener("input", () => {
-      edits[k.key] = input.value;
-      const note = fields.get(k.key).note;
-      note.textContent = localProblem(k, input.value);
-      note.className = "field-note bad";
-      checkedSig = null;
-      refreshAll();
-    });
+    input.addEventListener("input", () => stage(k, input.value));
     input.addEventListener("focus", () => select(k.key));
     return input;
   }
@@ -172,6 +190,14 @@ export function start(api, els, onError) {
       b.title = pendingHelp(k.pending);
       label.append(" ", b);
     }
+    const dot = k.secret ? null : el("span", "dot");
+    if (dot) {
+      dot.setAttribute("role", "img");
+      dot.setAttribute("aria-label", "Differs from the default");
+      dot.title = "Differs from the default";
+      dot.hidden = true;
+      label.append(dot);
+    }
     label.append(chips(k));
     const body = el("div", "setting-body");
     let input;
@@ -189,7 +215,18 @@ export function start(api, els, onError) {
     body.append(dep);
     const note = el("p", "field-note");
     body.append(note);
-    fields.set(k.key, { input, note, row, dep });
+    let reset = null;
+    if (!k.secret) {
+      reset = el("button", "linklike", "Reset to default");
+      reset.type = "button";
+      reset.disabled = true;
+      reset.addEventListener("click", () => {
+        input.value = k.default;
+        stage(k, k.default);
+      });
+      body.append(reset);
+    }
+    fields.set(k.key, { input, note, row, dep, dot, reset });
     row.append(label, body);
     row.addEventListener("click", () => select(k.key));
     return row;
@@ -383,6 +420,18 @@ export function start(api, els, onError) {
     if (dep) add("Applies now", applies(k, valueOf) ? "yes" : "no");
     add("A change is", k.weight === "heavy" ? "heavy: it starts a reinstall or a rebuild" : "light: files are written again and components restart");
     add("It touches", (k.touches || []).length ? k.touches.join(", ") : "nothing");
+    // only the screens the role can open: the menu hides the others
+    const screens = shownOn(k).filter(([id]) => !els.canGo || els.canGo(id));
+    if (screens.length && els.go) {
+      const dd = el("dd");
+      for (const [id, label] of screens) {
+        const b = el("button", "linklike", label);
+        b.type = "button";
+        b.addEventListener("click", () => els.go(id));
+        dd.append(b);
+      }
+      dl.append(el("dt", "", "Shown on"), dd);
+    }
     els.details.replaceChildren(dl);
   }
 
@@ -451,6 +500,7 @@ export function start(api, els, onError) {
   }
 
   function refreshDirty() {
+    marks();
     const values = pending();
     const n = Object.keys(values).length;
     els.check.disabled = n === 0;
