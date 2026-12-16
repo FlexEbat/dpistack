@@ -34,6 +34,7 @@ import {
   impact,
   health,
   differs,
+  shownOn,
 } from "./settings-model.js";
 import { facts, question, statusLine } from "./version.js";
 
@@ -419,6 +420,18 @@ export function start(api, els, onError) {
     if (dep) add("Applies now", applies(k, valueOf) ? "yes" : "no");
     add("A change is", k.weight === "heavy" ? "heavy: it starts a reinstall or a rebuild" : "light: files are written again and components restart");
     add("It touches", (k.touches || []).length ? k.touches.join(", ") : "nothing");
+    // only the screens the role can open: the menu hides the others
+    const screens = shownOn(k).filter(([id]) => !els.canGo || els.canGo(id));
+    if (screens.length && els.go) {
+      const dd = el("dd");
+      for (const [id, label] of screens) {
+        const b = el("button", "linklike", label);
+        b.type = "button";
+        b.addEventListener("click", () => els.go(id));
+        dd.append(b);
+      }
+      dl.append(el("dt", "", "Shown on"), dd);
+    }
     els.details.replaceChildren(dl);
   }
 

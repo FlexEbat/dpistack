@@ -275,6 +275,13 @@ for (const [w, h] of WIDTHS) {
     chips: document.querySelectorAll("#settings-groups .setting .chips .badge").length,
   }));
   if (!/^\d+ settings \d+ differ from the default \d+ staged \d+ risky/.test(strip.text) || strip.chips < 1) problems.push(`settings: the health strip or the impact chips are wrong ${JSON.stringify(strip)}`);
+  // a focused setting shows its details with the screens it is shown on, and each setting has a dot and a reset button
+  const detail = await page.evaluate(() => {
+    const first = document.querySelector("#settings-groups .setting input, #settings-groups .setting select");
+    if (first) first.focus();
+    return { links: document.querySelectorAll("#settings-details dd button").length, resets: document.querySelectorAll("#settings-groups .setting-body button.linklike").length, dots: document.querySelectorAll("#settings-groups .setting-name .dot").length };
+  });
+  if (detail.links < 1 || detail.resets < 1 || detail.resets !== detail.dots) problems.push(`settings: the details links, dots and reset buttons are ${JSON.stringify(detail)}`);
   const cats = await page.evaluate(() => document.querySelectorAll("#settings-cats .cat-btn").length);
   const shown = new Set();
   for (let i = 0; i < cats; i++) {

@@ -645,3 +645,62 @@ test("the Russian texts of the dot and the reset", () => {
   const ru = here("i18n/ru.json");
   for (const k of ["Differs from the default", "Reset to default"]) assert.ok(ru.includes(`"${k}":`), k);
 });
+
+// ---- Shown on ----
+
+import { shownOn, SHOWN_ON, VIEW_LABELS, GROUPS } from "../modules/settings-model.js";
+
+test("Shown on: every group lists screens that exist, with the label of their menu button", () => {
+  assert.deepEqual(Object.keys(SHOWN_ON).sort(), GROUPS.map((g) => g[0]).sort(), "a list for every group");
+  const html = here("index.html");
+  const menu = Object.fromEntries([...html.matchAll(/<button[^>]*data-view="(\w+)"[^>]*>([\s\S]*?)<\/button>/g)].map((m) => [m[1], m[2].replace(/<[^>]+>/g, "").trim()]));
+  for (const [group, views] of Object.entries(SHOWN_ON)) {
+    assert.ok(views.length > 0, group);
+    for (const v of views) assert.equal(VIEW_LABELS[v], menu[v], `${group}: the label of ${v} is the one of the menu`);
+  }
+  assert.deepEqual(shownOn({ group: "eve" }), [["events", "Events"], ["logs", "Logs"]]);
+  assert.deepEqual(shownOn({ group: "nothing" }), []);
+});
+
+test("the details of a setting link to the screens it shows on, and a click goes there", async () => {
+  const { els } = screen();
+  const went = [];
+  els.go = (v) => went.push(v);
+  const keys = [K({ key: "EVE_DIR", group: "eve", value: "x", default: "x" })];
+  const stop = start(apiFor([], { "/api/settings": async () => ({ keys }) }), els, () => assert.fail());
+  await wait();
+  find(els.cats, (n) => n.tag === "button").find((b) => text(b).includes("Events and storage")).listeners.click();
+  inputOf(els, "EVE_DIR").listeners.focus();
+  const dd = find(els.details, (n) => n.tag === "dd").at(-1);
+  const links = find(dd, (n) => n.tag === "button");
+  assert.deepEqual(links.map((b) => b.textContent), ["Events", "Logs"]);
+  links[1].listeners.click();
+  assert.deepEqual(went, ["logs"]);
+  assert.match(text(els.details), /Shown on/);
+  stop();
+  // a screen the role cannot open (its menu button is hidden) gets no link
+  const { els: e3 } = screen();
+  e3.go = () => assert.fail("no click on a hidden screen");
+  e3.canGo = (v) => v !== "logs";
+  const stop3 = start(apiFor([], { "/api/settings": async () => ({ keys }) }), e3, () => assert.fail());
+  await wait();
+  find(e3.cats, (n) => n.tag === "button").find((b) => text(b).includes("Events and storage")).listeners.click();
+  inputOf(e3, "EVE_DIR").listeners.focus();
+  assert.deepEqual(find(find(e3.details, (n) => n.tag === "dd").at(-1), (n) => n.tag === "button").map((b) => b.textContent), ["Events"]);
+  stop3();
+  // without a way to go, the row is not drawn
+  const { els: e2 } = screen();
+  const stop2 = start(apiFor([], { "/api/settings": async () => ({ keys }) }), e2, () => assert.fail());
+  await wait();
+  find(e2.cats, (n) => n.tag === "button").find((b) => text(b).includes("Events and storage")).listeners.click();
+  inputOf(e2, "EVE_DIR").listeners.focus();
+  assert.doesNotMatch(text(e2.details), /Shown on/);
+  stop2();
+});
+
+test("the page gives Settings a way to open a screen, and Russian has the label", () => {
+  const app = here("app.js");
+  assert.match(app, /go: \(view\) => document\.querySelector\(`#nav button\[data-view="\$\{view\}"\]`\)\.click\(\)/);
+  assert.match(app, /canGo: \(view\) => !document\.querySelector\(`#nav button\[data-view="\$\{view\}"\]`\)\?\.hidden/);
+  assert.ok(here("i18n/ru.json").includes('"Shown on":'));
+});

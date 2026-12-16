@@ -288,6 +288,35 @@ export function diffRows(keys, edits) {
     .map((k) => ({ key: k.key, from: k.value, to: changed[k.key], weight: k.weight, touches: k.touches || [] }));
 }
 
+// The screens a group of settings shows its effect on, as links in the details
+// column. One list per group: the schema has no list per key.
+export const SHOWN_ON = {
+  capture: ["traffic", "network"],
+  components: ["components"],
+  eve: ["events", "logs"],
+  rules: ["rules", "exceptions"],
+  access: ["security", "account"],
+  metrics: ["metrics"],
+  watch: ["alerts"],
+  tests: ["tests"],
+};
+// The label of each screen is the one of its button in the menu.
+export const VIEW_LABELS = {
+  traffic: "Traffic",
+  network: "Network",
+  components: "Components",
+  events: "Events",
+  logs: "Logs",
+  rules: "Rules",
+  exceptions: "Exceptions",
+  security: "Security",
+  account: "Account",
+  metrics: "Metrics",
+  alerts: "Alerts",
+  tests: "Tests",
+};
+export const shownOn = (k) => (SHOWN_ON[k.group] || []).map((id) => [id, VIEW_LABELS[id]]);
+
 // differs says whether a value is set to something other than the default: an
 // empty value is "not set" and reads as the default.
 export const differs = (k, value) => !k.secret && value !== "" && value !== k.default;

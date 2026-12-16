@@ -167,6 +167,8 @@ const SCREENS = {
         profileSave: $("settings-profile-save"),
         profileSaveAll: $("settings-profile-save-all"),
         health: $("settings-health"),
+        go: (view) => document.querySelector(`#nav button[data-view="${view}"]`).click(),
+        canGo: (view) => !document.querySelector(`#nav button[data-view="${view}"]`)?.hidden,
         openBuildInfo: () => $("version-badge").click(),
       },
       showLogin,
