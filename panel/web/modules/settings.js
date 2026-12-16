@@ -30,8 +30,22 @@ import {
   PROFILE_NAME_RE,
   ABOUT_ID,
   ABOUT_TITLE,
+  IMPACT,
+  impact,
+  health,
 } from "./settings-model.js";
 import { facts, question, statusLine } from "./version.js";
+
+// chips draws the impact chips of a key or of a row of the staged change.
+function chips(k) {
+  const box = el("span", "chips");
+  for (const id of impact(k)) {
+    const b = el("span", id === "rebuild" ? "badge warn" : "badge", IMPACT[id][0]);
+    b.title = IMPACT[id][1];
+    box.append(b);
+  }
+  return box;
+}
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -158,11 +172,7 @@ export function start(api, els, onError) {
       b.title = pendingHelp(k.pending);
       label.append(" ", b);
     }
-    if (k.weight === "heavy") {
-      const b = el("span", "badge warn", "reinstall");
-      b.title = "This change starts an install or rebuild of the component";
-      label.append(" ", b);
-    }
+    label.append(chips(k));
     const body = el("div", "setting-body");
     let input;
     if (k.secret) {
@@ -229,6 +239,44 @@ export function start(api, els, onError) {
     }
   }
 
+  // goTo shows a key: its category, the advanced level if it needs it, and its details.
+  function goTo(k) {
+    category = k.group;
+    query = "";
+    if (els.search) els.search.value = "";
+    if (k.level !== "basic") showAdvanced = true;
+    if (els.advanced) els.advanced.checked = showAdvanced;
+    select(k.key);
+    render();
+  }
+
+  // The strip above the columns: what is set, what is staged, what the staged
+  // change restarts, and the risky values, each with a way to the key.
+  function renderHealth() {
+    if (!els.health) return;
+    const h = health(keys, edits);
+    const stat = (n, label, cls) => {
+      const box = el("span", "stat" + (cls ? " " + cls : ""));
+      box.append(el("strong", "", String(n)), " ", el("span", "", label));
+      return box;
+    };
+    const parts = [stat(h.total, "settings"), stat(h.changed, "differ from the default"), stat(h.staged, "staged"), stat(h.risky.length, "risky", h.risky.length ? "warn" : "")];
+    if (h.touches.length) {
+      const t = el("span", "stat");
+      t.append(el("span", "", "The staged change restarts:"), " ", h.touches.join(", "));
+      parts.push(t);
+    }
+    const kmap = byKey();
+    for (const r of h.risky) {
+      const b = el("button", "linklike");
+      b.type = "button";
+      b.append(el("strong", "", r.key), " ", el("span", "", r.text));
+      b.addEventListener("click", () => kmap.get(r.key) && goTo(kmap.get(r.key)));
+      parts.push(b);
+    }
+    els.health.replaceChildren(...parts);
+  }
+
   function renderMain() {
     if (category === ABOUT_ID && !query.trim()) return renderAbout();
     fields.clear();
@@ -245,13 +293,7 @@ export function start(api, els, onError) {
       for (const k of news) {
         const b = el("button", "", k.key + " (" + pendingLabel(k.pending).toLowerCase() + ")");
         b.type = "button";
-        b.addEventListener("click", () => {
-          category = k.group;
-          if (k.level !== "basic") showAdvanced = true;
-          if (els.advanced) els.advanced.checked = showAdvanced;
-          select(k.key);
-          render();
-        });
+        b.addEventListener("click", () => goTo(k));
         list.append(b);
       }
       box.append(list);
@@ -356,7 +398,7 @@ export function start(api, els, onError) {
       for (const r of rows) {
         const tr = el("tr");
         const w = el("td");
-        if (r.weight === "heavy") w.append(el("span", "badge warn", "reinstall"));
+        w.append(chips(r));
         tr.append(el("td", "", r.key), el("td", "", shown(r.from)), el("td", "", shown(r.to)), w);
         t.append(tr);
       }
@@ -385,6 +427,7 @@ export function start(api, els, onError) {
   }
 
   function refreshAll() {
+    renderHealth();
     renderCats();
     renderDeps();
     renderDiff();
@@ -393,6 +436,7 @@ export function start(api, els, onError) {
   }
 
   function render() {
+    renderHealth();
     renderCats();
     renderMain();
     renderDeps();

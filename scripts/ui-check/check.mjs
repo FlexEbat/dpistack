@@ -269,6 +269,12 @@ for (const [w, h] of WIDTHS) {
     const a = document.getElementById("settings-advanced");
     if (a && !a.checked) a.click();
   });
+  // the strip above the columns counts the settings, and every key row carries impact chips
+  const strip = await page.evaluate(() => ({
+    text: document.getElementById("settings-health").textContent.replace(/\s+/g, " ").trim(),
+    chips: document.querySelectorAll("#settings-groups .setting .chips .badge").length,
+  }));
+  if (!/^\d+ settings \d+ differ from the default \d+ staged \d+ risky/.test(strip.text) || strip.chips < 1) problems.push(`settings: the health strip or the impact chips are wrong ${JSON.stringify(strip)}`);
   const cats = await page.evaluate(() => document.querySelectorAll("#settings-cats .cat-btn").length);
   const shown = new Set();
   for (let i = 0; i < cats; i++) {

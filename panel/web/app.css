@@ -226,6 +226,12 @@ nav .bar { display: flex; align-items: center; justify-content: space-between; p
 .badge.warn { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 42%, transparent); background: color-mix(in srgb, var(--amber) 10%, transparent); }
 .badge.crit, .badge.bad { color: var(--red); border-color: color-mix(in srgb, var(--red) 46%, transparent); background: color-mix(in srgb, var(--red) 10%, transparent); }
 .badge.na, .badge.inactive { color: var(--muted); }
+.setting-name .chips { margin-left: var(--s2); }
+.chips { display: inline-flex; flex-wrap: wrap; gap: var(--s1); vertical-align: middle; }
+.health-strip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); margin: 0 0 var(--s3); padding: var(--s2) var(--s3); border: 1px solid var(--edge); border-radius: var(--r-md); }
+.health-strip .stat strong { font-weight: 600; }
+.health-strip .stat.warn { color: var(--amber); }
+.health-strip .linklike { background: none; border: 0; padding: 0; color: var(--amber); text-decoration: underline; cursor: pointer; font: inherit; text-align: left; }
 
 /* lists */
 .inventory { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
