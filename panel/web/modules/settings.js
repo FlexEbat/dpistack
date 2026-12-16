@@ -257,13 +257,13 @@ export function start(api, els, onError) {
     const h = health(keys, edits);
     const stat = (n, label, cls) => {
       const box = el("span", "stat" + (cls ? " " + cls : ""));
-      box.append(el("strong", "", String(n)), " ", el("span", "", label));
+      box.append(el("strong", "", String(n)), " ", el("span", "", label), " "); // the trailing space keeps the counters apart for a reader of the text
       return box;
     };
     const parts = [stat(h.total, "settings"), stat(h.changed, "differ from the default"), stat(h.staged, "staged"), stat(h.risky.length, "risky", h.risky.length ? "warn" : "")];
     if (h.touches.length) {
       const t = el("span", "stat");
-      t.append(el("span", "", "The staged change restarts:"), " ", h.touches.join(", "));
+      t.append(el("span", "", "The staged change restarts:"), " ", h.touches.join(", "), " ");
       parts.push(t);
     }
     const kmap = byKey();
