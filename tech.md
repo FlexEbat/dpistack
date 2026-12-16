@@ -1,11 +1,12 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v170** (2026-12-16)
-**Program version: v0.106.0**
+**Document version: v171** (2026-12-16)
+**Program version: v0.107.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
+- v0.107.0: task 93, eighth part (18.109). Every setting that is not a secret has a dot when it differs from its default and a "Reset to default" button that stages the default.
 - v0.106.0: task 93, seventh part (18.109). Account has a first tab, "Profile": the name, the role, the permissions and the state of the second factor of the signed in person, read only.
 - v0.105.0: task 93, sixth part (18.109). Settings has a health strip above its columns (settings, differ from the default, staged, risky, what the staged change restarts) and impact chips (instant, restart components, restart suricata, restart panel, rebuild) on every key and on the staged change.
 - v0.104.0: task 93, fifth part (18.109). Settings has a last category, "About and updates": the build facts, whether a newer release exists, and a button that opens the Build info window of the top bar ("Update…" when one exists). The window and the version chip stay.
@@ -52,6 +53,7 @@ Program changelog. Only the last five entries are kept; older ones are deleted (
 - v0.65.0: 18.82. `PANEL_2FA_REQUIRED=privileged` asks for a second factor only the accounts that may change the system; `-require-2fa` takes yes, privileged or no (bare means yes).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v171: v0.107.0. Task 93 eighth part, 18.109 with decision D442. The owner asked for two more parts on `dev` before the next merge and release; nothing is merged yet.
 - v170: v0.106.0. Task 93 seventh part, 18.109 with decision D441 (D433 revised). v0.105.0 was merged (PR 161, `ff668cc`) and released; one bats shard failed once on `main` and passed on a re-run of the failed jobs, no code changed.
 - v169: v0.105.0. Task 93 sixth part, 18.109 with decisions D438 and D439. Pre-releases: the release workflow publishes only a tag on `main` that equals `DPISTACK_VERSION`, so a pre-release is not possible without a change to it; none was needed (D440).
 - v168: v0.104.0. Task 93 fifth part, 18.109 with decision D437. v0.103.0 was merged into `main` (PR 160, `f4c6a88`) on the owner's word; `dev` goes on at v0.104.0.
@@ -1478,7 +1480,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 88 | Capture of a whole network: capture modes | **planned** (18.104) | | 18.104 |
 | 89 | The top bar with five controls and a menu of languages | **done** (v0.82.0) (18.105) | v0.82.0 | 18.105 |
 | 90 | A menu of themes, like the menu of languages | **done** (v0.83.0) (18.106) | v0.83.0 | 18.106 |
-| 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | **in progress** (18.109): the sessions, tokens and sign ins are tabs of Account (v0.100.0) and so are the preferences (v0.101.0); Users and roles is a tab of Security (v0.102.0) Security has a standing HTTPS note (v0.103.0), Settings has About and updates (v0.104.0), a health strip and impact chips (v0.105.0), Account has a Profile tab (v0.106.0) | | 18.109 |
+| 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | **in progress** (18.109): the sessions, tokens and sign ins are tabs of Account (v0.100.0) and so are the preferences (v0.101.0); Users and roles is a tab of Security (v0.102.0) Security has a standing HTTPS note (v0.103.0), Settings has About and updates (v0.104.0), a health strip and impact chips (v0.105.0), Account has a Profile tab (v0.106.0), Settings keys have a changed dot and Reset to default (v0.107.0) | | 18.109 |
 | 92 | Panel v2, the shell: the menu groups, the top bar, the pivot menu, the tooltip dictionary, the guided tour | **in progress** (18.108): the menu groups are done (v0.94.0), the tooltips and the help menu (v0.95.0), the search box (v0.96.0) and the first pivot menu (v0.97.0), the guided tour with the account preferences `tips` and `tour` (v0.98.0) and the one time range (v0.99.0) are done on `dev`; `main` stays at v0.94.0 for now | | 18.108 |
 | 91 | Panel v2: a SIEM layout, tooltips, a tour, AI access, the migration of ntopng and EveBox | **planned** (18.107): wireframes and decisions D370 to D410; the work is proposed as tasks 92 to 108 | | 18.107 |
 
@@ -4697,7 +4699,7 @@ Rules, each with a test:
 | D427 | **Only screens that have a period are covered.** Overview, Events and Metrics. History is counted in days, and Alerts, Traffic and Network have no period today; they take the range when their rework (Alerts v2 is task 96, Traffic v2 task 102, Network v2 task 103) gives them one, with `SUPPORTED` as the only place to change |
 
 
-### 18.109 Task 93: Account, Security and Settings (in progress, parts one to seven: v0.100.0 to v0.106.0)
+### 18.109 Task 93: Account, Security and Settings (in progress, parts one to eight: v0.100.0 to v0.107.0)
 
 **The gap.** Point 10 of 18.107 says Account is about the signed in person only: their sign in, sessions, tokens and preferences. Until now the sessions, the API tokens and the sign in history sat on Security, next to the check of the panel, and Account held the user list.
 
@@ -4726,6 +4728,8 @@ Rules, each with a test:
 
 7. **The Profile tab (v0.106.0).** The first tab of Account, `#account-profile`: `profileRows(me)` of `account.js` gives four rows from `/api/me` (Name, Role, Permissions as a sorted list, Two factor sign in: On, Off or "Required, not set up yet") and the pane says that an administrator sets the name and the role. There is nothing to edit and no new route. Tests in `security.test.mjs`; `ui-check` opens the tab and reads its four labels.
 
+8. **The changed dot and Reset to default (v0.107.0).** On every key that is not a secret: a dot in the name when the value now (saved or staged) is set to something other than the default (`differs` in `settings-model.js`; an empty value is "not set" and reads as the default), and a "Reset to default" button that is off when there is nothing to reset and otherwise stages the default as an ordinary edit (so it shows in the staged table, is checked and applied like any other change). `stage` is the one place that records an edit, for typing and for the reset. Tests in `settings2.test.mjs`.
+
 **Not in this part (still task 93).** The My activity tab; the HTTPS notice moves nowhere (a pop-up of the page; Security gets a standing note of its own, D435 and D436); the "Used by" links and the changed dot of Settings.
 
 **Decisions.**
@@ -4746,3 +4750,4 @@ Rules, each with a test:
 | D439 | **Chips are drawn from data the schema has, with five words.** `instant` is a light key that touches nothing, `restart suricata` and `restart panel` name those two components, `restart components` is every other touched component (the Details column says which), `rebuild` is a heavy key. The design's `reload` is not used: the apply of a light change restarts the touched components (18.44), it does not reload them, so the word would be wrong. The "Used by" links, the changed dot and the category icons wait: they need a table in the schema that does not exist yet. Chosen by the developer |
 | D440 | **No pre-release was issued.** The owner said to issue pre-releases if necessary. The release workflow publishes a tag only if it is on `main` and equals `DPISTACK_VERSION` (12.3, point 5), so a tag such as `v0.105.0-rc.1` would be refused, and a pre-release would first need a change to the workflow and to the update check (a pre-release must never be offered as an update). Nothing needs it now: `dev` is checked by the CI before each merge. If one is wanted for a risky change, it is a task of its own |
 | D441 | **Profile is a read only summary, and it is the first tab.** D433 left it out because there is no profile to edit. It is added anyway as what the design shows first: who you are and what you may do, from `/api/me`, with no new route. The last sign in and the failed attempts of the design mock stay in the Sign in history tab, which already has them, so the data is not read twice. Permissions are shown by their ids, sorted, because the roles are custom and no plain label table exists. "My activity" still waits as in D433 (it needs a Go route that returns only the caller's own audit records, and the Go toolchain of this repository, 1.26, could not be installed in the session that wrote this). Chosen by the developer |
+| D442 | **Reset stages the default, it does not delete the line.** For a key whose default is empty the staged value is empty ("not set"); for any other key it is the default text, written to `dpistack.conf` like any value. Writing the default keeps a reset visible in the staged table and the history, and a later change of the default in a new version does not move a setting that was reset on purpose. A secret has no dot and no reset: it has no default to compare with and its value is never shown. Chosen by the developer |

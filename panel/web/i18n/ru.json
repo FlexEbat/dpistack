@@ -67,6 +67,8 @@
   "Off": "Выключен",
   "Required, not set up yet": "Обязателен, ещё не настроен",
   "Your name and role are set by an administrator.": "Имя и роль задаёт администратор.",
+  "Differs from the default": "Отличается от значения по умолчанию",
+  "Reset to default": "Сбросить к значению по умолчанию",
   "Account sections": "Разделы учётной записи",
   "Security sections": "Разделы безопасности",
   "Users and roles": "Пользователи и роли",

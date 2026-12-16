@@ -227,6 +227,9 @@ nav .bar { display: flex; align-items: center; justify-content: space-between; p
 .badge.crit, .badge.bad { color: var(--red); border-color: color-mix(in srgb, var(--red) 46%, transparent); background: color-mix(in srgb, var(--red) 10%, transparent); }
 .badge.na, .badge.inactive { color: var(--muted); }
 .setting-name .chips { margin-left: var(--s2); }
+.setting-name .dot { display: inline-block; width: 8px; height: 8px; margin-left: var(--s2); border-radius: var(--r-full); background: var(--accent); vertical-align: middle; }
+.setting-body .linklike { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; font-size: var(--t-sm); }
+.setting-body .linklike:disabled { color: var(--muted); text-decoration: none; cursor: default; }
 .chips { display: inline-flex; flex-wrap: wrap; gap: var(--s1); vertical-align: middle; }
 .health-strip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); margin: 0 0 var(--s3); padding: var(--s2) var(--s3); border: 1px solid var(--edge); border-radius: var(--r-md); }
 .health-strip .stat strong { font-weight: 600; }

@@ -288,6 +288,10 @@ export function diffRows(keys, edits) {
     .map((k) => ({ key: k.key, from: k.value, to: changed[k.key], weight: k.weight, touches: k.touches || [] }));
 }
 
+// differs says whether a value is set to something other than the default: an
+// empty value is "not set" and reads as the default.
+export const differs = (k, value) => !k.secret && value !== "" && value !== k.default;
+
 // What a change does, as chips on a key and on the staged change. A light
 // change that touches nothing takes effect at once; one that touches Suricata
 // or the panel says so; any other touched component restarts; a heavy one is a

@@ -593,3 +593,55 @@ test("the page and the Russian texts of the strip and the chips", () => {
   for (const k of ["instant", "restart components", "restart suricata", "restart panel", "rebuild", "settings", "differ from the default", "staged", "risky", "The staged change restarts:", "Settings health", "The panel is reachable from the network and a second factor is not required.", "LAN_CIDR allows a very wide range of addresses."]) assert.ok(ru.includes(`"${k}":`), k);
   for (const id of Object.keys(IMPACT)) assert.ok(ru.includes(`"${IMPACT[id][0]}":`) && ru.includes(`"${IMPACT[id][1]}":`), id);
 });
+
+// ---- the changed dot and Reset to default ----
+
+import { differs } from "../modules/settings-model.js";
+
+test("differs: set to something other than the default; empty is not set; a secret never differs", () => {
+  const k = { default: "30", secret: false };
+  assert.equal(differs(k, "30"), false);
+  assert.equal(differs(k, ""), false);
+  assert.equal(differs(k, "60"), true);
+  assert.equal(differs({ default: "", secret: false }, "x"), true);
+  assert.equal(differs({ default: "", secret: true }, "x"), false);
+});
+
+test("each setting has a dot that shows when it differs from the default, and Reset to default stages the default", async () => {
+  const { els } = screen();
+  const keys = [
+    K({ key: "KEPT", type: "int", default: "30", value: "60", group: "capture" }),
+    K({ key: "PLAIN", type: "int", default: "30", value: "30", group: "capture" }),
+    K({ key: "SECRETIVE", secret: true, set: true, group: "capture" }),
+  ];
+  const log = [];
+  const stop = start(apiFor(log, { "/api/settings": async () => ({ keys }) }), els, () => assert.fail());
+  await wait();
+  const dotOf = (key) => find(rowOf(els, key), (n) => n.className === "dot")[0];
+  const resetOf = (key) => find(rowOf(els, key), (n) => n.tag === "button" && n.textContent === "Reset to default")[0];
+  assert.equal(dotOf("KEPT").hidden, false, "saved 60, default 30");
+  assert.equal(resetOf("KEPT").disabled, false);
+  assert.equal(dotOf("PLAIN").hidden, true);
+  assert.equal(resetOf("PLAIN").disabled, true, "nothing to reset");
+  assert.equal(dotOf("SECRETIVE"), undefined, "a secret has no default to compare with");
+  assert.equal(resetOf("SECRETIVE"), undefined);
+  assert.equal(dotOf("KEPT").title, "Differs from the default");
+  // reset stages the default and the dot goes out
+  resetOf("KEPT").listeners.click();
+  assert.equal(inputOf(els, "KEPT").value, "30");
+  assert.equal(dotOf("KEPT").hidden, true);
+  assert.equal(resetOf("KEPT").disabled, true);
+  assert.match(text(els.diff), /KEPT/, "the reset is a staged change like any other");
+  // typing a non-default value lights the dot of the other row
+  const plain = inputOf(els, "PLAIN");
+  plain.value = "45";
+  plain.listeners.input();
+  assert.equal(dotOf("PLAIN").hidden, false);
+  assert.equal(resetOf("PLAIN").disabled, false);
+  stop();
+});
+
+test("the Russian texts of the dot and the reset", () => {
+  const ru = here("i18n/ru.json");
+  for (const k of ["Differs from the default", "Reset to default"]) assert.ok(ru.includes(`"${k}":`), k);
+});
