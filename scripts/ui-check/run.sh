@@ -69,6 +69,9 @@ jq -c --argjson d "$shift_by" '.timestamp |= ((sub("\\.[0-9]+\\+0000$"; "Z") | f
 cp "$here/audit.sample.jsonl" "$work/audit.jsonl"
 cp "$here/suricata.sample.yaml" "$here/local.sample.rules" "$here/dpistack.sample.conf" "$here/alerts-list.sample.json" "$here/alerts-history.sample.json" "$here/logs.sample.txt" "$here/backups.sample.json" "$here/ips-status.sample.json" "$here/report.sample.json" "$here/devices.sample.json" "$here/ntopng.sample.conf" "$here/rules-stats.sample.json" "$here/rules-history.sample.json" "$here/rules-facets.sample.json" "$here/rules-find.sample.json" "$here/security-check.sample.json" "$work/"
 chmod +x "$work/ctl"
+cat >"$work/health.json" <<JSON
+{"ts":"$(date -u +%FT%TZ)","overall":"ok","checks":[{"id":"suricata.capture","status":"ok","value":"","detail":"traffic between other hosts is seen: 12 of 20 events in the last 15 minutes, 3 local hosts other than this machine","since":"$(date -u +%FT%TZ)"}]}
+JSON
 
 "$work/panel" -addr "127.0.0.1:$port" -auth-file "$work/panel.auth" -users-file "$work/none.json" \
 	-audit-file "$work/audit.jsonl" -eve-file "$work/eve.json" -health-file "$work/health.json" -ctl "$work/ctl" -sudo=false \

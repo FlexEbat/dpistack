@@ -1103,6 +1103,8 @@ for _lib in "$SCRIPT_DIR/../lib" "$SCRIPT_DIR/../lib/dpistack/installer/lib"; do
 		source "$_lib/migrate.sh"
 		# shellcheck source=lib/history.sh
 		source "$_lib/history.sh"
+		# shellcheck source=lib/step_verify.sh
+		source "$_lib/step_verify.sh"
 		break
 	fi
 done
@@ -1261,6 +1263,16 @@ check_eve_fresh() {
 	else
 		record suricata.eve_fresh ok "$age" ""
 	fi
+}
+
+check_capture() {
+	if [[ "${CONF[EVE_FILE]}" != yes || "${COMP_STATE[suricata]:-}" != active ]]; then
+		record suricata.capture na "" "EVE_FILE=no or Suricata is not active"
+		return
+	fi
+	# Run the check directly: the test command would overwrite tests-last.json.
+	verify_test_capture "$(now)"
+	record suricata.capture "$VERIFY_CAPTURE_STATE" "" "$VERIFY_DETAIL"
 }
 
 check_drop_rate() {
@@ -2011,9 +2023,9 @@ history_devices() {
 
 # history_prune <dir> - removes the days older than HISTORY_DAYS.
 history_prune() {
-	local dir="$1" keep="${CONF[HISTORY_DAYS]:-90}" f oldest
+	local dir="$1" keep_days="${CONF[HISTORY_DAYS]:-90}" f oldest
 	oldest=$(date -u -d "@$(now)" +%Y-%m-%d 2>/dev/null) || return 0
-	oldest=$(date -u -d "$oldest - $keep days" +%Y-%m-%d 2>/dev/null) || return 0
+	oldest=$(date -u -d "$oldest - $keep_days days" +%Y-%m-%d 2>/dev/null) || return 0
 	for f in "$dir"/*.json; do
 		[[ -e "$f" ]] || continue
 		[[ "$(basename "$f" .json)" < "$oldest" ]] && rm -f "$f"
@@ -2173,6 +2185,7 @@ main() {
 		[[ "$id" == "suricata" ]] || check_port "$id"
 	done
 	check_eve_fresh
+	check_capture
 	check_drop_rate
 	check_disk_free
 	check_redis_stream
@@ -2815,7 +2828,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.111.0"
+DPISTACK_VERSION="0.112.0"
 
 : "${DRY_RUN:=0}"
 
@@ -18216,7 +18229,9 @@ VERIFY_CAPTURE_LINES=200000
 # a remote end. Not in VERIFY_TESTS: it needs some minutes of real traffic,
 # which a fresh install does not have.
 verify_test_capture() {
-	local eve own res total foreign lan
+	local eve own res total foreign lan now="${1:-$(date +%s)}"
+	# The watchdog distinguishes an inconclusive window from own traffic.
+	VERIFY_CAPTURE_STATE=na
 	eve=$(path_suricata_eve_json)
 	if [[ ! -f "$eve" ]]; then
 		verify_set fail "$eve not found: Suricata writes no events, check that it is running and EVE_FILE is on"
@@ -18230,7 +18245,7 @@ verify_test_capture() {
 		return 0
 	fi
 	res=$(tail -n "$VERIFY_CAPTURE_LINES" "$eve" | jq -Rrn --arg own "$own" \
-		--argjson since "$(($(date +%s) - VERIFY_CAPTURE_MINUTES * 60))" '
+		--argjson since "$((now - VERIFY_CAPTURE_MINUTES * 60))" --argjson now "$now" '
 		# Suricata may write an IPv6 address in full, ip writes it short
 		def norm: ascii_downcase | split("/")[0] | split("%")[0]
 			| if test(":") then
@@ -18252,8 +18267,10 @@ verify_test_capture() {
 		def private: test("^(10\\.|192\\.168\\.|169\\.254\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|f[cd]|fe[89ab])");
 		($own | split("\n") | map(split(" ")[1] // empty | norm) | map({(.): true}) | add // {}) as $mine
 		| reduce (inputs | fromjson?
+				| objects
 				| select((.src_ip | type) == "string" and (.dest_ip | type) == "string")
-				| select((.timestamp // "" | try epoch catch 0) >= $since)
+				| (.timestamp // "" | try epoch catch 0) as $ts
+				| select($ts >= $since and $ts <= $now)
 				| [(.src_ip | norm), (.dest_ip | norm)]) as [$a, $b]
 			({total: 0, foreign: 0, lan: {}};
 				.total += 1
@@ -18268,8 +18285,11 @@ verify_test_capture() {
 	elif ((total == 0)); then
 		verify_set fail "no events with addresses in the last $VERIFY_CAPTURE_MINUTES minutes: check that Suricata is running and that traffic reaches the capture interface"
 	elif ((foreign == 0)); then
+		VERIFY_CAPTURE_STATE=warn
 		verify_set fail "only the traffic of this machine, broadcast and multicast in the last $VERIFY_CAPTURE_MINUTES minutes ($total events): other hosts are not seen. Mirror a switch port (SPAN) to the capture interface, or place this machine where the traffic passes through it (a gateway or a bridge)"
 	else
+		# shellcheck disable=SC2034 # read by dpistack-watch
+		VERIFY_CAPTURE_STATE=ok
 		verify_set pass "traffic between other hosts is seen: $foreign of $total events in the last $VERIFY_CAPTURE_MINUTES minutes, $lan local hosts other than this machine"
 	fi
 }

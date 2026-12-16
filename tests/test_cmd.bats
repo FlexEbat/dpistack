@@ -292,9 +292,11 @@ own_addresses() {
 	grep -q '"name":"capture"' "$LAST"
 }
 
-@test "capture: old events do not count, and the time zone is honoured" {
+@test "capture: old and future events do not count, and the time zone is honoured" {
 	own_addresses
 	ev 192.168.10.7 192.168.10.8 60
+	printf '{"timestamp":"%s","src_ip":"192.168.10.7","dest_ip":"192.168.10.8"}\n' \
+		"$(date -u -d '+1 hour' +%Y-%m-%dT%H:%M:%S.000000+0000)" >>"$EVE"
 	printf '{"timestamp":"%s","src_ip":"192.168.10.7","dest_ip":"192.168.10.8"}\n' \
 		"$(TZ=UTC-5 date -d '-60 minutes' +%Y-%m-%dT%H:%M:%S.000000+0500)" >>"$EVE"
 	run "$CTL" test capture
@@ -308,6 +310,33 @@ own_addresses() {
 	run "$CTL" test capture
 	[ "$status" -eq 1 ]
 	[[ "$output" == *"addresses of this machine could not be read"* ]]
+}
+
+@test "capture: a real veth address changes the verdict for the same EVE window" {
+	# All links disappear when the private namespace exits. Keep the other
+	# mocks and replace only ip, so the command parses real kernel addresses.
+	local real_ip
+	real_ip=$(PATH=/usr/sbin:/usr/bin:/sbin:/bin command -v ip) || skip "iproute2 is unavailable"
+	unshare --net true 2>/dev/null || skip "network namespaces are unavailable"
+	ln -s "$real_ip" "$FAKE_BIN/ip"
+	ev 192.168.10.7 192.168.10.8
+	ev 192.168.10.7 192.168.10.127
+	run unshare --net bash -eu -s -- "$CTL" <<'NET'
+ip link add sensor type veth peer name peer || exit 77
+ip addr add 192.168.10.5/25 broadcast + dev sensor
+ip addr add 192.168.10.8/25 dev peer
+ip link set sensor up
+ip link set peer up
+rc=0
+"$1" test capture --json || rc=$?
+[[ $rc == 1 ]]
+ip addr del 192.168.10.8/25 dev peer
+"$1" test capture --json
+NET
+	[ "$status" -ne 77 ] || skip "kernel veth support is unavailable"
+	[ "$status" -eq 0 ]
+	[[ "${lines[0]}" == *"(2 events): other hosts are not seen"* ]]
+	[[ "${lines[1]}" == *"1 of 2 events"*"2 local hosts"* ]]
 }
 
 @test "capture: it is not part of test all, which runs at install" {

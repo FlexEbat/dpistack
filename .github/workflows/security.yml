@@ -41,7 +41,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install shellcheck
-        run: sudo apt-get update && sudo apt-get install -y shellcheck
+        run: bash scripts/ci-install.sh shellcheck
       - name: scripts/security.sh
         run: bash scripts/security.sh
       - name: shellcheck, all severities incl. style

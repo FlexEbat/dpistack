@@ -554,6 +554,8 @@ tr.sev-1 .sev-text { --tone: var(--sev-1); } tr.sev-2 .sev-text { --tone: var(--
    must not scroll) */
 @media (max-width: 640px) {
   #overview > header { position: static; }
+  #glance-warnings .row { display: grid; grid-template-columns: auto minmax(0, 1fr); row-gap: var(--s2); }
+  #glance-warnings .link { grid-column: 2; justify-self: start; }
   .chip { min-height: 30px; padding: 2px var(--s3); }
 }
 #audit-list { overflow-x: auto; }

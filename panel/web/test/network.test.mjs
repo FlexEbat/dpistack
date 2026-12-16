@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { topology, others, levelOf } from "../modules/network-model.js";
-import { start } from "../modules/network.js";
+import { render, start } from "../modules/network.js";
 
 const here = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 
@@ -76,8 +76,30 @@ test("the other parts are the installed ones outside the chain, with no link cla
 
 function areas() {
   const node = () => ({ textContent: "", hidden: false, replaceChildren() {} });
-  return { error: node(), topology: node(), others: node(), ifaces: node() };
+  return { error: node(), topology: node(), visibility: node(), others: node(), ifaces: node() };
 }
+
+test("visibility shows the watchdog verdict and sample time, then clears a missing result", () => {
+  const node = () => ({
+    children: [], append(...items) { this.children.push(...items); },
+    replaceChildren(...items) { this.children = items; },
+  });
+  globalThis.document = { createElement: node };
+  const a = areas();
+  a.visibility = node();
+  for (const [status, detail] of [["ok", "3 local hosts"], ["warn", "only this machine"], ["na", "no events"]]) {
+    const health = { ts: "2026-12-16T12:00:00Z", checks: [...full.status.health.checks, { id: "suricata.capture", status, detail }] };
+    render({ status: { health } }, a);
+    assert.equal(a.visibility.hidden, false);
+    const [badge, reason, time] = a.visibility.children[1].children;
+    assert.equal(badge.textContent, status);
+    assert.equal(reason.textContent, detail);
+    assert.match(time.textContent, /2026/);
+  }
+  render({ status: null }, a);
+  assert.equal(a.visibility.hidden, true);
+  assert.deepEqual(a.visibility.children, []);
+});
 
 test("a failing source does not sign out and the others still draw", async () => {
   globalThis.document = { createElement: () => ({ className: "", dataset: {}, style: {}, append() {}, setAttribute() {}, textContent: "" }) };

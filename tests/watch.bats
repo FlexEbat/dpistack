@@ -65,6 +65,7 @@ echo "/dev/fake 10000 $((10000 - avail)) $avail 50% $dir"
 FAKE
 	printf '#!/usr/bin/env bash\nexit 0\n' >"$FAKE_BIN/logger"
 	chmod +x "$FAKE_BIN"/*
+	ln -s "$REPO_DIR/tests/mocks/ip" "$FAKE_BIN/ip"
 	PATH="$FAKE_BIN:$PATH"
 	export PATH
 }
@@ -140,6 +141,29 @@ stats_line() {
 	run "$WATCH"
 	[ "$(field suricata.eve_fresh status)" = "na" ]
 	[ "$(field suricata.drop_rate status)" = "na" ]
+}
+
+@test "capture warns only on own traffic and recovers without replacing manual test results" {
+	export MOCK_IP_OWN="inet 192.168.10.5/24"
+	echo 'EVE_TYPES=flow' >"$CONF_FILE"
+	run "$WATCH"
+	[ "$status" -eq 0 ]
+	[ "$(field suricata.capture status)" = na ]
+	ts="$(date -u -d "@$NOW" +%Y-%m-%dT%H:%M:%S+0000)"
+	echo "{\"timestamp\":\"$ts\",\"src_ip\":\"192.168.10.5\",\"dest_ip\":\"192.168.10.8\"}" >>"$EVE"
+	run "$WATCH"
+	[ "$status" -eq 0 ]
+	[ "$(field suricata.capture status)" = warn ]
+	[[ "$(field suricata.capture detail)" == *"other hosts are not seen"* ]]
+	echo "{\"timestamp\":\"$ts\",\"src_ip\":\"192.168.10.7\",\"dest_ip\":\"192.168.10.8\"}" >>"$EVE"
+	run "$WATCH"
+	[ "$status" -eq 0 ]
+	[ "$(field suricata.capture status)" = ok ]
+	[[ "$(field suricata.capture detail)" == *"2 local hosts"* ]]
+	[ ! -e "$DPISTACK_ROOT/var/lib/dpistack/tests-last.json" ]
+	echo 'EVE_FILE=no' >"$CONF_FILE"
+	run "$WATCH"
+	[ "$(field suricata.capture status)" = na ]
 }
 
 @test "criterion 1: drop rate edges, WARN 1 and CRIT 5" {

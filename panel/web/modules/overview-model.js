@@ -113,6 +113,11 @@ export const WARNING_KINDS = {
   "watch.rules.age": { tone: "warn", link: { href: "#rules", label: "Update rules" } },
   "watch.geoip.age": { tone: "warn", link: { href: "#components", label: "Check the databases" } },
   "watch.suricata.eve_fresh": { tone: "warn", link: { href: "#logs", label: "Logs" } },
+  "watch.suricata.capture": {
+    tone: "warn",
+    summary: "The sensor saw no traffic between other hosts in the last 15 minutes.",
+    link: { href: "#network", label: "Capture visibility" },
+  },
   "watch.redis.eve_stream": { tone: "warn", link: { href: "#components", label: "Why?" } },
   "watch.migrate.pending": { tone: "warn", link: null },
   "watch.watch.status": { tone: "warn", link: { href: "#components", label: "Components" } },
@@ -132,7 +137,9 @@ function watchWarnings(health) {
     if (!c.detail || (c.status !== "warn" && c.status !== "crit")) continue;
     const kind = "watch." + c.id;
     if (!(kind in WARNING_KINDS)) continue; // a check the screen does not repeat
-    out.push(item(kind, c.detail.charAt(0).toUpperCase() + c.detail.slice(1) + ".", c.status === "crit" ? "crit" : "warn"));
+    // Keep the longer explanation and setup instructions on the linked screen.
+    const text = WARNING_KINDS[kind].summary || `${c.detail.charAt(0).toUpperCase()}${c.detail.slice(1)}.`;
+    out.push(item(kind, text, c.status === "crit" ? "crit" : "warn"));
   }
   return out;
 }

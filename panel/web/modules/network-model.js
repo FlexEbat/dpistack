@@ -30,10 +30,10 @@ function find(status, id) {
   return ((status && status.components) || []).find((c) => c.id === id);
 }
 
-// freshness reads the watchdog check that says whether eve.json is written.
-function freshness(status) {
+// A missing watchdog result is different from a check that reported "na".
+export function watchdogCheck(status, id) {
   const checks = (status && status.health && status.health.checks) || [];
-  const c = checks.find((x) => x.id === "suricata.eve_fresh");
+  const c = checks.find((x) => x.id === id);
   if (!c) return null;
   const level = c.status === "ok" || c.status === "warn" || c.status === "crit" ? c.status : "na";
   return { level, detail: c.detail || "" };
@@ -64,7 +64,7 @@ export function topology({ status, system, mode }) {
     const lines = [STATE_TEXT[suricata.state] || suricata.state];
     if (mode && (mode.mode === "ids" || mode.mode === "ips")) lines.push(mode.mode === "ips" ? "IPS, can drop traffic" : "IDS, watching only");
     stages.push({ id: "suricata", title: "Suricata", level: levelOf(suricata), lines });
-    const fresh = freshness(status);
+    const fresh = watchdogCheck(status, "suricata.eve_fresh");
     if (fresh) stages.push({ id: "eve", title: "eve.json", level: fresh.level, lines: fresh.detail ? [fresh.detail] : [] });
   }
 

@@ -20,6 +20,8 @@ setup() {
 [[ "$1" == "-T" ]] || exit 0
 yaml="$3"
 dir=$(sed -n 's/^default-rule-path: *//p' "$yaml")
+# The shipped YAML names the host path; staged checks already use a scratch directory.
+if [[ "$dir" == /var/lib/suricata/rules ]]; then dir="${DPISTACK_ROOT:?}$dir"; fi
 if grep -q INVALID "$yaml" "$dir/suricata.rules" 2>/dev/null; then
 	echo "ERROR: invalid configuration"
 	exit 1

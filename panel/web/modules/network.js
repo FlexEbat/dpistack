@@ -3,7 +3,8 @@
 // interface stays on Components, where it is confirmed and applied. Every
 // source is extra; one that fails is left out and only a 401 signs the user out.
 
-import { topology, others, historyByName, rateText } from "./network-model.js";
+import { topology, others, historyByName, rateText, watchdogCheck } from "./network-model.js";
+import { dateLocale } from "./i18n.js";
 import { sparkline } from "./charts.js";
 import { ifaceRows } from "./system.js";
 
@@ -41,6 +42,19 @@ function renderTopology(stages, area) {
     }
   });
   area.replaceChildren(flow);
+}
+
+function renderVisibility(status, area) {
+  const check = watchdogCheck(status, "suricata.capture");
+  area.hidden = !check;
+  if (!check) return area.replaceChildren();
+  const card = el("div", "card");
+  card.append(badge(check.level), el("p", "", check.detail));
+  const time = new Date(status.health.ts);
+  if (status.health.ts && Number.isFinite(time.getTime())) {
+    card.append(el("small", "muted", `Last checked: ${time.toLocaleString(dateLocale())}`));
+  }
+  area.replaceChildren(el("h2", "", "Capture visibility"), card);
 }
 
 function renderOthers(parts, area) {
@@ -109,6 +123,7 @@ function renderIfaces(system, area, history) {
 
 export function render({ status, system, mode, history = {} }, areas) {
   renderTopology(topology({ status, system, mode }), areas.topology);
+  renderVisibility(status, areas.visibility);
   renderOthers(others(status), areas.others);
   renderIfaces(system, areas.ifaces, history);
 }

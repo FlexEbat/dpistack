@@ -18,6 +18,7 @@ setup() {
 #!/usr/bin/env bash
 [[ "$1" == "-T" ]] || exit 0
 rp=$(sed -n 's/^default-rule-path: *//p' "$3")
+if [[ "$rp" == /var/lib/suricata/rules ]]; then rp="${DPISTACK_ROOT:?}$rp"; fi
 if grep -qs FAILNOW "$rp"/*.rules; then
 	echo "ERROR: invalid rule"
 	exit 1

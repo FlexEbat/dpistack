@@ -209,6 +209,10 @@ for (const [w, h] of WIDTHS) {
     // Network: the panel samples the interface counters (every second here), so
     // after a few seconds at least one interface has a drawn line, not "collecting"
     if (v === "network") {
+      await page.waitForFunction(() => {
+        const card = document.querySelector("#network-visibility");
+        return card?.offsetWidth > 0 && card.querySelector(".badge.ok") && card.innerText.includes("3 local hosts") && card.innerText.includes("Last checked:");
+      }, { timeout: 5000 }).catch(() => problems.push(`network at ${w}px: missing capture verdict, count or timestamp`));
       await page.waitForFunction(() => document.querySelectorAll("#view-network svg.spark path.spark-line").length > 0, { timeout: 20000 }, 0).catch(() => problems.push(`network at ${w}px: no sparkline was drawn for any interface`));
       const sp = await page.evaluate(() => [...document.querySelectorAll("#view-network svg.spark")].map((s) => ({ w: s.getBoundingClientRect().width, label: s.getAttribute("aria-label") })));
       if (sp.some((x) => x.w < 40 || !/^Received .* sent .* now$/.test(x.label))) problems.push(`network at ${w}px: a sparkline is too narrow or has no label: ${JSON.stringify(sp.slice(0, 2))}`);

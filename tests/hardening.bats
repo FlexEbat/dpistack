@@ -196,18 +196,18 @@ teardown() {
 @test "NTOPNG_VERSION and EVEBOX_VERSION pin the package that gets installed" {
 	mkdir -p "$DPISTACK_ROOT/etc"
 	printf 'ID=ubuntu\nID_LIKE=debian\nVERSION_ID="24.04"\n' >"$DPISTACK_ROOT/etc/os-release"
-	# The mocks include ntopng and evebox binaries, which would make the
-	# steps skip the install; leave those two out.
-	mocks="$(mktemp -d)"
+	# Hide both the mocks and any real installation. Falling through to
+	# the host PATH would skip package installation on a running sensor.
+	local tools="$BATS_TEST_TMPDIR/tools" mocks="$BATS_TEST_TMPDIR/mocks" calls="$BATS_TEST_TMPDIR/calls"
+	mkdir "$tools" "$mocks"
+	ln -s /usr/bin/* "$tools/"
 	cp "$REPO_DIR"/tests/mocks/* "$mocks/"
-	rm -f "$mocks/ntopng" "$mocks/evebox"
-	calls="$(mktemp)"
-	PATH="$mocks:$PATH" MOCK_CALLS_LOG="$calls" MOCK_IP_EXISTING_IFACES=enp2s0 \
+	rm -f "$mocks/ntopng" "$mocks/evebox" "$tools/ntopng" "$tools/evebox"
+	PATH="$mocks:$tools" MOCK_CALLS_LOG="$calls" MOCK_IP_EXISTING_IFACES=enp2s0 \
 		bash "$REPO_DIR/install.sh" install -y --set SURICATA_SOURCE=oisf --set NDPI_ENABLE=no \
 		--set TEST_ON_INSTALL=no --set NTOPNG_VERSION=6.0 --set EVEBOX_VERSION=0.19.1 >/dev/null 2>&1 || true
 	grep -q "apt-get install -y ntopng=6.0" "$calls"
 	grep -q "apt-get install -y evebox=0.19.1" "$calls"
-	rm -rf "$mocks" "$calls"
 }
 
 @test "security.sh fails when git cannot list the files, instead of scanning nothing" {

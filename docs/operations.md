@@ -22,7 +22,7 @@ All commands run as root (`sudo dpistack ...`). `dpistack` without arguments ope
 | `dpistack logs <component> [-n N] [--follow]` | the component log, N up to 1000 |
 | `dpistack health [--json]` | one watchdog run |
 | `dpistack test bittorrent\|https\|all [--json]` | check tests |
-| `dpistack test capture [--json]` | does the sensor see traffic of other hosts, or only its own (last 15 minutes) |
+| `dpistack test capture [--json]` | Check whether the sensor sees traffic between other hosts over the last 15 minutes. **Network → Capture visibility** shows the watchdog's latest result and check time. A warning means only this host's traffic, broadcast or multicast was seen. No usable events means the result is unknown. |
 | `dpistack diag` | a report for troubleshooting: platform, versions, config without secrets, services, logs |
 | `dpistack version` | the bundle version |
 

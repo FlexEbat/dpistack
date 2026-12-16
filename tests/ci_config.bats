@@ -247,7 +247,30 @@ fake_tool() {
 	run bash "$REPO_DIR/scripts/dev-tools.sh" --nonsense
 	[ "$status" -eq 2 ]
 	grep -q 'ubuntu-24.04' "$WF/ci.yml"
-	grep -q 'apt-get install -y bats shellcheck shfmt' "$WF/ci.yml"
+	grep -q 'scripts/ci-install.sh bats shellcheck shfmt' "$WF/ci.yml"
+}
+
+@test "workflow tools use only Ubuntu sources and a failed refresh stops installation" {
+	mkdir -p "$BATS_TEST_TMPDIR/bin"
+	cat >"$BATS_TEST_TMPDIR/bin/sudo" <<'STUB'
+#!/usr/bin/env bash
+echo "$*"
+exit "${APT_RC:-0}"
+STUB
+	chmod +x "$BATS_TEST_TMPDIR/bin/sudo"
+	export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
+	run bash "$REPO_DIR/scripts/ci-install.sh" bats jq
+	[ "$status" -eq 0 ]
+	[ "${#lines[@]}" -eq 2 ]
+	for call in "${lines[@]}"; do
+		[[ "$call" == "apt-get "*"-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources "* ]]
+		[[ "$call" == *"-o Dir::Etc::sourceparts=- "* ]]
+	done
+	[[ "${lines[0]}" == *" update "* ]]
+	[[ "${lines[1]}" == *" install -y bats jq" ]]
+	APT_RC=100 run bash "$REPO_DIR/scripts/ci-install.sh" bats jq
+	[ "$status" -eq 100 ]
+	[ "${#lines[@]}" -eq 1 ]
 }
 
 @test "the ui check is in the CI, not in the gate, and its scripts are in order" {

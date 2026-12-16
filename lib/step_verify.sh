@@ -22,7 +22,9 @@ VERIFY_CAPTURE_LINES=200000
 # a remote end. Not in VERIFY_TESTS: it needs some minutes of real traffic,
 # which a fresh install does not have.
 verify_test_capture() {
-	local eve own res total foreign lan
+	local eve own res total foreign lan now="${1:-$(date +%s)}"
+	# The watchdog distinguishes an inconclusive window from own traffic.
+	VERIFY_CAPTURE_STATE=na
 	eve=$(path_suricata_eve_json)
 	if [[ ! -f "$eve" ]]; then
 		verify_set fail "$eve not found: Suricata writes no events, check that it is running and EVE_FILE is on"
@@ -36,7 +38,7 @@ verify_test_capture() {
 		return 0
 	fi
 	res=$(tail -n "$VERIFY_CAPTURE_LINES" "$eve" | jq -Rrn --arg own "$own" \
-		--argjson since "$(($(date +%s) - VERIFY_CAPTURE_MINUTES * 60))" '
+		--argjson since "$((now - VERIFY_CAPTURE_MINUTES * 60))" --argjson now "$now" '
 		# Suricata may write an IPv6 address in full, ip writes it short
 		def norm: ascii_downcase | split("/")[0] | split("%")[0]
 			| if test(":") then
@@ -58,8 +60,10 @@ verify_test_capture() {
 		def private: test("^(10\\.|192\\.168\\.|169\\.254\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|f[cd]|fe[89ab])");
 		($own | split("\n") | map(split(" ")[1] // empty | norm) | map({(.): true}) | add // {}) as $mine
 		| reduce (inputs | fromjson?
+				| objects
 				| select((.src_ip | type) == "string" and (.dest_ip | type) == "string")
-				| select((.timestamp // "" | try epoch catch 0) >= $since)
+				| (.timestamp // "" | try epoch catch 0) as $ts
+				| select($ts >= $since and $ts <= $now)
 				| [(.src_ip | norm), (.dest_ip | norm)]) as [$a, $b]
 			({total: 0, foreign: 0, lan: {}};
 				.total += 1
@@ -74,8 +78,11 @@ verify_test_capture() {
 	elif ((total == 0)); then
 		verify_set fail "no events with addresses in the last $VERIFY_CAPTURE_MINUTES minutes: check that Suricata is running and that traffic reaches the capture interface"
 	elif ((foreign == 0)); then
+		VERIFY_CAPTURE_STATE=warn
 		verify_set fail "only the traffic of this machine, broadcast and multicast in the last $VERIFY_CAPTURE_MINUTES minutes ($total events): other hosts are not seen. Mirror a switch port (SPAN) to the capture interface, or place this machine where the traffic passes through it (a gateway or a bridge)"
 	else
+		# shellcheck disable=SC2034 # read by dpistack-watch
+		VERIFY_CAPTURE_STATE=ok
 		verify_set pass "traffic between other hosts is seen: $foreign of $total events in the last $VERIFY_CAPTURE_MINUTES minutes, $lan local hosts other than this machine"
 	fi
 }

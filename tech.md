@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v176** (2026-12-16)
-**Program version: v0.111.0**
+**Document version: v177** (2026-12-16)
+**Program version: v0.112.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
+- v0.112.0: task 88, second part (18.104). The watchdog checks capture visibility and Network shows the result.
 - v0.111.0: task 88, first part (18.104). `dpistack test capture` says whether the sensor sees traffic of other hosts or only its own.
 - v0.110.0: task 93, eleventh and last part (18.109). Account has a tab "My activity": the own last 50 entries of the audit log, for every role (`GET /api/me/activity`).
 - v0.109.0: task 93, tenth part (18.109). Each category of the Settings list, and About and updates, has an icon before its name.
 - v0.108.0: task 93, ninth part (18.109). The details of a setting say which screens it is shown on, as links ("Shown on").
-- v0.107.0: task 93, eighth part (18.109). Every setting that is not a secret has a dot when it differs from its default and a "Reset to default" button that stages the default.
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v177: v0.112.0. Added `suricata.capture` and the Network card (18.104, D447). Workflow package installs use only the Ubuntu runner archive to avoid failures in unrelated vendor feeds.
 - v176: v0.111.0. Task 88 started, 18.104 with decision D446. `dev` holds v0.109.0 to v0.111.0, nothing is merged.
 - v175: v0.110.0. Task 93 is done, 18.109 with decision D445. v0.109.0 and v0.110.0 are on `dev`; nothing is merged, at the owner's word.
 - v174: v0.109.0. Task 93 tenth part, 18.109 with decision D444. v0.108.0 is released (tag `v0.108.0` on `ce14877`).
 - v173: v0.108.0 is released (PR 162, `ce14877`, tag `v0.108.0`). Both changelogs are cut to their five newest entries, as their rule says; the older ones are in the git history. No program change.
-- v172: v0.108.0. Task 93 ninth part, 18.109 with decision D443. `dev` holds v0.107.0 and v0.108.0, to be merged and released together.
 
 ---
 
@@ -501,7 +501,7 @@ Exit codes: `0` success, `1` error, `2` misuse, `3` the check failed or the acti
 
 `status` is only `ok`, `warn`, `crit`, `na`. `overall` takes the worst status, `na` does not count. `since` changes only when the status changes.
 
-The ids of the checks: `<id>.process` and `<id>.port` for `suricata` (there is no port, only the process), `evebox`, `ntopng`, `redis`, `panel`, and, when installed, `victoriametrics` or `prometheus`, `node_exporter` and `grafana`; `suricata.eve_fresh`, `suricata.drop_rate`, `disk.free`, `redis.eve_stream`, `migrate.pending`, `rules.age`, `watch.status`.
+The ids of the checks: `<id>.process` and `<id>.port` for `suricata` (there is no port, only the process), `evebox`, `ntopng`, `redis`, `panel`, and, when installed, `victoriametrics` or `prometheus`, `node_exporter` and `grafana`; `suricata.eve_fresh`, `suricata.capture`, `suricata.drop_rate`, `disk.free`, `redis.eve_stream`, `migrate.pending`, `rules.age`, `watch.status`.
 
 `/var/lib/dpistack/events.jsonl`: a line per status change of a check, the `panel` channel:
 
@@ -928,6 +928,7 @@ Root, Bash 4.4+, a distribution and an architecture from the supported ones, `sy
 | `<id>.process` | the state through the runtime | `active` / no / `failed` or `inactive` |
 | `<id>.port` | `ss -ltn` on the port from the config | listening / no / missing for more than two runs in a row |
 | `suricata.eve_fresh` | the age of the last event in `eve.json` | younger than `WATCH_EVE_STALE_SEC` / no / older |
+| `suricata.capture` | visibility over the last 15 minutes (18.104) | traffic between other hosts / only own, broadcast or multicast traffic / never |
 | `suricata.drop_rate` | by the last two `stats` | below `WARN` / from `WARN` / from `CRIT` |
 | `disk.free` | the minimum of free space over the partitions of the Suricata logs, of the EveBox data (with `sqlite`) and of the metrics backend; `detail` names the worst path | above `WARN` / below `WARN` / below `CRIT` |
 | `rules.age` | the age of `suricata.rules` | younger than `WARN_DAYS` / from `WARN_DAYS` / from `CRIT_DAYS` |
@@ -1093,6 +1094,8 @@ The tests are derived from the acceptance criteria of a task, not from the finis
 ---
 
 ## 12. Checks and the gate
+
+On Ubuntu 24.04, `scripts/ci-install.sh` uses only `ubuntu.sources` for both the index refresh and tool installation. A failure to refresh that archive stops the job; the failure reporter needs a gate run and skips setup failures. The bundle records executables as 755 and other files as 644 so the checkout umask cannot change the gate result.
 
 `scripts/gate.sh`:
 
@@ -1375,7 +1378,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 85 | A new design: Material Design 3 and liquid glass | **done** (v0.81.0) (18.101) | v0.81.0 | 18.101 |
 | 86 | Multi-user panel: the gaps of task 34 | **done** (18.102): candidates 1 (ending another account's session) and 5 (lock) done in v0.84.0, 7 (concurrent edits) in v0.85.0, 3 (assigning) in v0.86.0, 6 (preferences) in v0.87.0 | v0.87.0 | 18.102 |
 | 87 | GeoIP | **done** (v0.93.0) (18.103): the keys and sources in v0.88.0, the step, timer and watchdog in v0.89.0, the lookup and the Overview in v0.90.0, the databases card, Events and Traffic in v0.91.0, Update now, Countries in History and the day file `remotes` in v0.92.0, the files for ntopng and Suricata and `suricata_geoip` in v0.93.0 | v0.93.0 | 18.103 |
-| 88 | Capture of a whole network: capture modes | **in progress** (18.104): the visibility check of criterion 6, the command only (v0.111.0) | | 18.104 |
+| 88 | Capture of a whole network: capture modes | **in progress** (18.104): visibility command, watchdog and Network card (v0.112.0) | | 18.104 |
 | 89 | The top bar with five controls and a menu of languages | **done** (v0.82.0) (18.105) | v0.82.0 | 18.105 |
 | 90 | A menu of themes, like the menu of languages | **done** (v0.83.0) (18.106) | v0.83.0 | 18.106 |
 | 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | **done** (18.109): the sessions, tokens and sign ins are tabs of Account (v0.100.0) and so are the preferences (v0.101.0); Users and roles is a tab of Security (v0.102.0) Security has a standing HTTPS note (v0.103.0), Settings has About and updates (v0.104.0), a health strip and impact chips (v0.105.0), Account has a Profile tab (v0.106.0), Settings keys have a changed dot and Reset to default (v0.107.0), links to the screens (v0.108.0), category icons (v0.109.0) and the My activity tab (v0.110.0) | | 18.109 |
@@ -3472,7 +3475,7 @@ Not in this task: a high contrast theme, colours from the wallpaper (dynamic col
 
 **Built in v0.88.0.** The schema has `GEOIP` (`on`, `off`), `GEOIP_COUNTRY_SOURCE`, `GEOIP_CITY_SOURCE` and `GEOIP_ASN_SOURCE` (`dbip`, `open`, `maxmind`, `custom`, `off`; `open` is not offered for the city database), `GEOIP_CUSTOM_URLS` (`kind=https://...` pairs), `GEOIP_DIR` (`auto` or an absolute path) and the secret `GEOIP_MAXMIND_KEY`, in the group `components`; all of them are hidden while `GEOIP=off`. The sources: `dbip` is DB-IP Lite (`dbip-<kind>-lite-<yyyy-mm>.mmdb.gz`, the month before when this month's file is not out yet; CC BY 4.0, attribution); `open` is IPtoASN through the `latest` release of `sapics/ip-location-db` (`iptoasn-country.mmdb`, `iptoasn-asn.mmdb`, public domain, renewed daily, no attribution, GitHub release assets, which an installer already reaches); `maxmind` is the `geoip_download` permalink of GeoLite2 with the key; `custom` is an address of the user's own. `lib/geoip.sh` has `geoip status [--json]` and `geoip update`. An update checks the configuration before it downloads anything (a source that has no such database, a custom source without an address, every source off, a MaxMind source without a key: exit 5), takes a lock, downloads each kind that is on, unpacks it by what the file is and not by its name (a plain `.mmdb`, a gzip of one, or a `.tar.gz` with an `.mmdb` in it), checks that the gzip is whole and that the file ends with the MaxMind DB marker, puts the files in `db-<epoch>/`, moves the `current` symlink with a rename, removes the older set and writes `geoip.json` (the source of each kind, time, sizes, last attempt, last error). Any failure removes the work directory, keeps `current`, records the error and exits 1. The URL, with a licence key inside it, goes to curl on its standard input (`-K -`), so it is not in the argument list; no message and no file written holds the key. `status` says, for each kind, its source and size or that it is off or not downloaded, the age, the sources changed since the last update, the last error and the notices the sources in use ask for (DB-IP, MaxMind). `update` is written in the audit log, `status` is not. Tests: `tests/geoip.bats` (14 cases with a stub curl that serves fixture files: the default, the month before, the open set, mixed sources, a database of one's own in the three forms, refusals before a download, MaxMind archives with the key kept out of every argument and file, a failed update, damaged files, changed sources).
 
-### 18.104 Task 88: capture of a whole network, capture modes (planned)
+### 18.104 Task 88: capture of a whole network, capture modes (in progress)
 
 **The gap.** A sensor sees the packets that reach its interface and no others. On a switched network that is the sensor's own traffic, plus broadcast, unless the network sends it a copy. The out-of-scope line said "capturing the traffic of a whole network without a suitable topology". Taken literally, the only way that needs no help from the network is ARP or NDP spoofing, which turns the sensor into a man in the middle and disturbs every host; it is not built (D306). What can be built is a set of ways to get the traffic to the sensor from topologies where a mirror port is not available, and a check that tells the owner which case they are in.
 
@@ -3486,7 +3489,13 @@ Not in this task: a high contrast theme, colours from the wallpaper (dynamic col
 6. `dpistack test capture` and a card on the Network screen count the distinct hosts seen in a window. When only the host's own addresses and broadcast are seen, it says so and names the modes above; the same check is a watchdog warning.
 7. Tests: the generated `ip`, `nft` and `tc` command lines for each mode and the refusal paths (a missing interface, a clash with the management interface, a missing key) with stubs, as the firewall tests do; and, where the environment gives a root shell with network namespaces, a run on `veth` pairs that checks the check itself.
 
-**Built in v0.111.0 (criterion 6, the command only).** `dpistack test capture [--json]` reads the events of the last 15 minutes of `eve.json` (at most 200000 lines) and passes when at least one unicast event has neither end at an address of this machine; it says how many such events and how many local hosts. It fails when only own, broadcast and multicast traffic is there, when there are no events, and when the addresses of the machine cannot be read. It is not part of `test all`. Tests are in `test_cmd.bats` on stubs; it was not run against live traffic. **Still to do:** the card on the Network screen, the watchdog warning, and criteria 1 to 5 and the rest of 7. Until the modes exist, the failure names a mirror port, a gateway or a bridge in words and no config key.
+**Built in v0.111.0 (criterion 6, the command only).** `dpistack test capture [--json]` reads the events of the last 15 minutes of `eve.json` (at most 200000 lines) and passes when at least one unicast event has neither end at an address of this machine; it says how many such events and how many local hosts. It fails when only own, broadcast and multicast traffic is there, when there are no events, and when the addresses of the machine cannot be read. It is not part of `test all`. Tests are in `test_cmd.bats` on stubs.
+
+**Built in v0.112.0 (criterion 6).** The watchdog reports `suricata.capture` and the Network screen shows it under Capture visibility (D447). Tests: `watch.bats` covers warning and recovery, `network.test.mjs` covers all three states and loss of data, and `ui-check` checks the count and time at three widths. **Still to do:** criteria 1 to 5 and the rest of 7. Until the modes exist, the failure names a mirror port, a gateway or a bridge in words and no config key.
+
+**Criterion 7, visibility integration test.** On hosts with network namespaces and veth support, `test_cmd.bats` runs the command twice against the same EVE fixture in a private network namespace. The first run sees the peer's address on this machine. Removing that address makes the same unicast event count as traffic between two other hosts. The /25 broadcast event never counts. The namespace and its links disappear when the test exits.
+
+**Overview.** A `suricata.capture` warning appears under Needs attention with a short summary and a Capture visibility link to Network. The full explanation stays on Network. An inconclusive window (`na`) and recovery (`ok`) both clear the warning.
 
 **Decisions taken now.**
 
@@ -3496,6 +3505,7 @@ Not in this task: a high contrast theme, colours from the wallpaper (dynamic col
 | D311 | **Flow collectors (NetFlow, IPFIX, sFlow) are not added.** nDPI and Suricata need packets, and the ready-made collector for ntopng (nProbe) is commercial |
 | D312 | **Tunnels are kernel devices, not a userspace decapsulator.** `iproute2` and the kernel are ready-made, and Suricata also decodes GRE, ERSPAN and VXLAN inside a capture |
 | D446 | **Proof of visibility is a flow between two other hosts, not a count of addresses.** Every connection of the sensor itself has a remote address, so counting hosts would pass on any machine with internet access. The command is kept out of `test all`, which runs at install, when there is no traffic to judge yet. Chosen by the developer |
+| D447 | **Network reads the watchdog result.** The watchdog runs the same check without writing manual test history. An inactive sensor, disabled EVE file, missing data or unreadable addresses give `na`, not a warning about the topology. Network shows the verdict, detail and sample time (`health.ts`, not the last state change) from `/api/status`. It omits the card until the check is present. Opening the page never starts an extra scan. |
 
 Not in tasks 84 to 88: a third interface language, an external identity provider, a flow collector.
 
