@@ -207,7 +207,9 @@ func TestNoRouteIsWithoutAPermission(t *testing.T) {
 		// A person changes their own second factor, with the password.
 		"totpSetup": true, "totpEnable": true, "totpRecovery": true, "totpDisable": true,
 		// A person keeps their own theme and language, a viewer too.
-		"mePrefsGet": true, "mePrefsPut": true}
+		"mePrefsGet": true, "mePrefsPut": true,
+		// A person reads their own audit lines; no parameter names another.
+		"meActivity": true}
 	for _, m := range re.FindAllStringSubmatch(string(src), -1) {
 		if !allowed[m[1]] {
 			t.Errorf("route handler %s uses authed without a permission", m[1])

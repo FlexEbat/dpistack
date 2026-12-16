@@ -401,7 +401,7 @@ const chooseTheme = async (code) => {
     for (const name of ["sessions", "tokens", "history"]) {
       document.getElementById("account-tab-" + name).click();
       await new Promise((r) => setTimeout(r, 500));
-      out[name] = { shown: !document.getElementById("account-pane-" + name).hidden, others: ["profile", "signin", "sessions", "tokens", "history"].filter((n) => n !== name && !document.getElementById("account-pane-" + n).hidden).length, filled: done[name]() };
+      out[name] = { shown: !document.getElementById("account-pane-" + name).hidden, others: ["profile", "signin", "sessions", "tokens", "history", "activity"].filter((n) => n !== name && !document.getElementById("account-pane-" + n).hidden).length, filled: done[name]() };
     }
     document.getElementById("account-tab-signin").click();
     out.back = !document.getElementById("account-pane-signin").hidden && Boolean(document.getElementById("account-password"));
@@ -409,6 +409,11 @@ const chooseTheme = async (code) => {
   });
   for (const name of ["sessions", "tokens", "history"]) if (!tabs[name].shown || tabs[name].others !== 0 || !tabs[name].filled) problems.push(`account: the ${name} tab is ${JSON.stringify(tabs[name])}`);
   if (!tabs.back) problems.push("account: the Sign in tab did not come back");
+  // My activity lists the own entries of the audit log; the sign in of this run is one of them
+  await page.evaluate(() => document.getElementById("account-tab-activity").click());
+  await new Promise((r) => setTimeout(r, 500));
+  const activity = await page.evaluate(() => ({ shown: !document.getElementById("account-pane-activity").hidden, rows: document.querySelectorAll("#account-activity tr").length }));
+  if (!activity.shown || activity.rows < 2) problems.push(`account: the My activity tab is ${JSON.stringify(activity)}`);
   // the first tab is the Profile of the signed in person: name, role, permissions, second factor
   await page.evaluate(() => document.getElementById("account-tab-profile").click());
   const profile = await page.evaluate(() => ({ shown: !document.getElementById("account-pane-profile").hidden, rows: [...document.querySelectorAll("#account-profile dt")].map((e) => e.textContent) }));

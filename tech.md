@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v174** (2026-12-16)
-**Program version: v0.109.0**
+**Document version: v175** (2026-12-16)
+**Program version: v0.110.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
+- v0.110.0: task 93, eleventh and last part (18.109). Account has a tab "My activity": the own last 50 entries of the audit log, for every role (`GET /api/me/activity`).
 - v0.109.0: task 93, tenth part (18.109). Each category of the Settings list, and About and updates, has an icon before its name.
 - v0.108.0: task 93, ninth part (18.109). The details of a setting say which screens it is shown on, as links ("Shown on").
 - v0.107.0: task 93, eighth part (18.109). Every setting that is not a secret has a dot when it differs from its default and a "Reset to default" button that stages the default.
 - v0.106.0: task 93, seventh part (18.109). Account has a first tab, "Profile": the name, the role, the permissions and the state of the second factor of the signed in person, read only.
-- v0.105.0: task 93, sixth part (18.109). Settings has a health strip above its columns (settings, differ from the default, staged, risky, what the staged change restarts) and impact chips (instant, restart components, restart suricata, restart panel, rebuild) on every key and on the staged change.
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v175: v0.110.0. Task 93 is done, 18.109 with decision D445. v0.109.0 and v0.110.0 are on `dev`; nothing is merged, at the owner's word.
 - v174: v0.109.0. Task 93 tenth part, 18.109 with decision D444. v0.108.0 is released (tag `v0.108.0` on `ce14877`).
 - v173: v0.108.0 is released (PR 162, `ce14877`, tag `v0.108.0`). Both changelogs are cut to their five newest entries, as their rule says; the older ones are in the git history. No program change.
 - v172: v0.108.0. Task 93 ninth part, 18.109 with decision D443. `dev` holds v0.107.0 and v0.108.0, to be merged and released together.
 - v171: v0.107.0. Task 93 eighth part, 18.109 with decision D442. The owner asked for two more parts on `dev` before the next merge and release; nothing is merged yet.
-- v170: v0.106.0. Task 93 seventh part, 18.109 with decision D441 (D433 revised). v0.105.0 was merged (PR 161, `ff668cc`) and released; one bats shard failed once on `main` and passed on a re-run of the failed jobs, no code changed.
 
 ---
 
@@ -1378,7 +1378,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 88 | Capture of a whole network: capture modes | **planned** (18.104) | | 18.104 |
 | 89 | The top bar with five controls and a menu of languages | **done** (v0.82.0) (18.105) | v0.82.0 | 18.105 |
 | 90 | A menu of themes, like the menu of languages | **done** (v0.83.0) (18.106) | v0.83.0 | 18.106 |
-| 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | **in progress** (18.109): the sessions, tokens and sign ins are tabs of Account (v0.100.0) and so are the preferences (v0.101.0); Users and roles is a tab of Security (v0.102.0) Security has a standing HTTPS note (v0.103.0), Settings has About and updates (v0.104.0), a health strip and impact chips (v0.105.0), Account has a Profile tab (v0.106.0), Settings keys have a changed dot and Reset to default (v0.107.0) links to the screens (v0.108.0) and category icons (v0.109.0) | | 18.109 |
+| 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | **done** (18.109): the sessions, tokens and sign ins are tabs of Account (v0.100.0) and so are the preferences (v0.101.0); Users and roles is a tab of Security (v0.102.0) Security has a standing HTTPS note (v0.103.0), Settings has About and updates (v0.104.0), a health strip and impact chips (v0.105.0), Account has a Profile tab (v0.106.0), Settings keys have a changed dot and Reset to default (v0.107.0), links to the screens (v0.108.0), category icons (v0.109.0) and the My activity tab (v0.110.0) | | 18.109 |
 | 92 | Panel v2, the shell: the menu groups, the top bar, the pivot menu, the tooltip dictionary, the guided tour | **in progress** (18.108): the menu groups are done (v0.94.0), the tooltips and the help menu (v0.95.0), the search box (v0.96.0) and the first pivot menu (v0.97.0), the guided tour with the account preferences `tips` and `tour` (v0.98.0) and the one time range (v0.99.0) are done on `dev`; `main` stays at v0.94.0 for now | | 18.108 |
 | 91 | Panel v2: a SIEM layout, tooltips, a tour, AI access, the migration of ntopng and EveBox | **planned** (18.107): wireframes and decisions D370 to D410; the work is proposed as tasks 92 to 108 | | 18.107 |
 
@@ -4597,7 +4597,7 @@ Rules, each with a test:
 | D427 | **Only screens that have a period are covered.** Overview, Events and Metrics. History is counted in days, and Alerts, Traffic and Network have no period today; they take the range when their rework (Alerts v2 is task 96, Traffic v2 task 102, Network v2 task 103) gives them one, with `SUPPORTED` as the only place to change |
 
 
-### 18.109 Task 93: Account, Security and Settings (in progress, parts one to ten: v0.100.0 to v0.109.0)
+### 18.109 Task 93: Account, Security and Settings (done, parts one to eleven: v0.100.0 to v0.110.0)
 
 **The gap.** Point 10 of 18.107 says Account is about the signed in person only: their sign in, sessions, tokens and preferences. Until now the sessions, the API tokens and the sign in history sat on Security, next to the check of the panel, and Account held the user list.
 
@@ -4632,7 +4632,9 @@ Rules, each with a test:
 
 10. **Category icons (v0.109.0).** `modules/settings-icons.js` holds one stroke drawing per category (`PATHS`) and `icon(id)` builds it with `createElementNS`; `catName` in `settings.js` puts it before the name in every button of the list, About and updates included. The drawings are hidden from readers (`aria-hidden`), carry no text, and use only the colour of the text. Tests: one drawing for each category and none spare, path commands only, the icon first in every button; `ui-check` counts them.
 
-**Not in this part (still task 93).** The My activity tab; the HTTPS notice moves nowhere (a pop-up of the page; Security gets a standing note of its own, D435 and D436). Everything else of the design of Settings and Account is done; when the My activity route exists, task 93 is closed.
+11. **My activity (v0.110.0).** The last tab of Account, `#account-activity`. `GET /api/me/activity` returns the newest 50 audit entries of the signed in account and whether the log is on; it takes no parameter and needs no permission, so a viewer has it too. `modules/activity.js` draws When, Action, From and Result, words the action as the Audit screen does, and reads the list again each time the tab is clicked. Tests: `activity_test.go` (own lines only, a parameter is ignored, 401 signed out, 50 at most, nothing from before the account), `activity.test.mjs` and a step of `ui-check`.
+
+The HTTPS notice moves nowhere (a pop-up of the page); Security has a standing note of its own (D435, D436).
 
 **Decisions.**
 
@@ -4655,3 +4657,4 @@ Rules, each with a test:
 | D442 | **Reset stages the default, it does not delete the line.** For a key whose default is empty the staged value is empty ("not set"); for any other key it is the default text, written to `dpistack.conf` like any value. Writing the default keeps a reset visible in the staged table and the history, and a later change of the default in a new version does not move a setting that was reset on purpose. A secret has no dot and no reset: it has no default to compare with and its value is never shown. Chosen by the developer |
 | D443 | **"Shown on", not "Used by", and one list per group.** The design says "Used by" links, which suggests a list per key; the schema has none and a list written by hand for about 130 keys would go stale at the next key. A list per group (eight lists) is true for every key of the group and is checked by a test against the menu. The words are "Shown on" because the screens are where the setting is seen, not what reads it (that is "It touches"). A screen the role may not open gets no link: the menu hides its button, and a click on a hidden button still fires, so `canGo` of `app.js` asks the menu (`hidden`) before a link is drawn. Chosen by the developer |
 | D444 | **Icons are built in code, not written as markup.** The panel puts no HTML from strings into the page (tests forbid `innerHTML` in the modules that show data, and the menu rule is the same everywhere), so the drawings are lists of path commands and `icon()` makes the elements with `createElementNS`, as `charts.js` does. They are a plain list, so a new category needs one entry, and a test fails if a category has none or a drawing has none to go with. Chosen by the developer |
+| D445 | **A route of its own for My activity, not a wider `GET /api/audit`.** `audit.view` stays the only way to read other people's lines. The route also leaves out two kinds of line that carry the name without being the person: verbs run by hand (`cli ...`, named after the system user, who may not be the panel account of that name) and lines older than the account (a removed account that had the name). Failed sign ins with the name stay, as in Sign in history. Chosen by the developer |

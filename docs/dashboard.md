@@ -49,7 +49,7 @@ When the dashboard is opened over plain HTTP (the address starts with `http://`)
 | Tests | check tests (BitTorrent, HTTPS) |
 | Alerts | watchdog messages and delivery channels; the Alert Center lists the alerts with a state (new, acknowledged, snoozed, resolved) and an assignee: take an alert, give it up or take it over, and filter by mine or unassigned (`dpistack alerts assign`, `unassign`, `list --assignee`) |
 | Security | tabs: the security check of the panel and the host (access mode, default ports, rule files, secret files, accounts that do not sign in, TLS and the second factor) and, for a user who may manage users, Users and roles; a note recommends HTTPS while the page is open over plain HTTP |
-| Account | tabs: Profile (name, role, permissions and second factor, read only), Sign in (password and second factor), Sessions, Tokens, Sign in history and Preferences |
+| Account | tabs: Profile (name, role, permissions and second factor, read only), Sign in (password and second factor), Sessions, Tokens, Sign in history, Preferences and My activity (your own last 50 entries of the audit log, for every role) |
 
 ## The Settings screen
 

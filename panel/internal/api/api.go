@@ -193,6 +193,7 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/login/totp/enable", s.loginTOTPEnable)
 	mux.HandleFunc("POST /api/logout", s.authed(s.logout))
 	mux.HandleFunc("GET /api/me", s.authed(s.me))
+	mux.HandleFunc("GET /api/me/activity", s.authed(s.meActivity))
 	mux.HandleFunc("POST /api/me/password", s.authed(s.mePassword))
 	mux.HandleFunc("GET /api/me/prefs", s.authed(s.mePrefsGet))
 	mux.HandleFunc("GET /api/geoip", s.need(auth.PermView, s.geoipGet))

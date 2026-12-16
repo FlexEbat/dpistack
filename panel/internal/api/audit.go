@@ -192,3 +192,44 @@ func (s *server) auditExport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "format is csv or json")
 	}
 }
+
+// activityMax is how many of one's own entries the Account screen shows.
+const activityMax = 50
+
+// meActivity handles GET /api/me/activity: the newest audit entries of the
+// signed in account. It takes no parameter, so it needs no permission: nobody
+// else can be asked about. Two kinds of line carry the same name without being
+// this person, and are left out: verbs run by hand (their name is the one of
+// the system user, not of a panel account), and lines older than the account
+// (an earlier account that had the name).
+func (s *server) meActivity(w http.ResponseWriter, r *http.Request) {
+	me := who(r)
+	out := []audit.Entry{}
+	enabled := s.cfg.Audit != nil && s.cfg.Audit.Path != ""
+	if enabled && me.Name != "" {
+		u, _, err := s.users.Find(me.Name)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not read the account")
+			return
+		}
+		since, ok := parseTime(u.Created)
+		if !ok {
+			since = time.Time{}
+		}
+		list, err := s.cfg.Audit.Read(audit.Filter{User: me.Name, Since: since, Limit: audit.MaxRead})
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not read the audit log")
+			return
+		}
+		for _, e := range list {
+			if strings.HasPrefix(e.Action, "cli ") {
+				continue
+			}
+			out = append(out, e)
+			if len(out) == activityMax {
+				break
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"entries": out, "enabled": enabled})
+}

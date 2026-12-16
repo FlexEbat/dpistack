@@ -670,6 +670,7 @@
       <button type="button" role="tab" id="account-tab-tokens" data-tab="tokens" aria-selected="false" aria-controls="account-pane-tokens" tabindex="-1">Tokens</button>
       <button type="button" role="tab" id="account-tab-history" data-tab="history" aria-selected="false" aria-controls="account-pane-history" tabindex="-1">Sign in history</button>
       <button type="button" role="tab" id="account-tab-prefs" data-tab="prefs" aria-selected="false" aria-controls="account-pane-prefs" tabindex="-1">Preferences</button>
+      <button type="button" role="tab" id="account-tab-activity" data-tab="activity" aria-selected="false" aria-controls="account-pane-activity" tabindex="-1">My activity</button>
     </div>
     <div id="account-pane-profile" class="pane" role="tabpanel" aria-labelledby="account-tab-profile" data-pane="profile">
       <dl id="account-profile" class="facts"></dl>
@@ -756,6 +757,11 @@
         <label class="switch"><input id="pref-tips" type="checkbox"> Help tooltips</label>
       </div>
       <div class="toolbar"><button id="pref-tour" type="button">Replay the tour</button></div>
+    </div>
+    <div id="account-pane-activity" class="pane" role="tabpanel" aria-labelledby="account-tab-activity" data-pane="activity" hidden>
+      <h2>My activity</h2>
+      <p class="muted">The last 50 entries of the audit log made by your account.</p>
+      <div id="account-activity"><div class="skeleton" aria-hidden="true"></div></div>
     </div>
   </div>
 </main>
