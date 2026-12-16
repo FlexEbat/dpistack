@@ -86,7 +86,6 @@ SCHEMA_PATTERN[METRICS_TOKEN]='^[A-Za-z0-9._~-]+$'
 unset _url _cidr _word
 
 declare -A SCHEMA_NOT_YET_SUPPORTED=(
-	["CAPTURE_TOPOLOGY=bridge"]=1
 	["CAPTURE_TOPOLOGY=tunnel"]=1
 )
 

@@ -53,6 +53,7 @@ path_suricata_mode_dropin() { echo "${DPISTACK_ROOT}/etc/systemd/system/suricata
 path_fw_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-fw.service"; }
 path_mode_pending() { echo "$(path_state_dir)/mode.pending"; }
 path_gateway() { echo "$(path_state_dir)/gateway.state"; }
+path_bridge() { echo "$(path_state_dir)/bridge.state"; }
 path_nodeexp_bin() { echo "${DPISTACK_ROOT}/usr/local/bin/node_exporter"; }
 path_nodeexp_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-node-exporter.service"; }
 path_grafana_home() { echo "${DPISTACK_ROOT}/opt/dpistack/grafana"; }

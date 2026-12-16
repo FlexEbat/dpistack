@@ -535,7 +535,7 @@ cmd_install() {
 		run_apply
 		selinux_relabel_installed
 	fi
-	gateway_reconcile
+	capture_reconcile
 	verify_final_report
 	report_dead_parts
 	panel_report_metrics
@@ -547,8 +547,11 @@ cmd_install() {
 	return 0
 }
 
-gateway_reconcile() {
+capture_reconcile() {
 	[[ "$DRY_RUN" != 1 ]] || return 0
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == local && -f "$(path_bridge)" ]]; then
+		bridge_remove || die 1 "could not remove the capture bridge"
+	fi
 	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == gateway || -f "$(path_gateway)" ]]; then
 		gateway_locked gateway_apply || die 1 "could not apply capture topology, check forwarding and the rollback timer"
 	fi
@@ -572,7 +575,7 @@ cmd_reconfigure() {
 	config_diff_and_steps "$(path_conf)"
 
 	if [[ "$CONFIG_CHANGE_WEIGHT" == "none" ]]; then
-		gateway_reconcile
+		capture_reconcile
 		echo "no changes"
 		return 0
 	fi
@@ -628,7 +631,7 @@ cmd_reconfigure() {
 	done
 	selinux_relabel_installed
 
-	gateway_reconcile
+	capture_reconcile
 	panel_report_metrics
 	echo "config applied"
 	return 0
@@ -754,6 +757,7 @@ cmd_uninstall() {
 			fi
 		fi
 		ips_fw_remove
+		bridge_remove || die 1 "could not remove the capture bridge"
 	fi
 	run systemctl disable dpistack-fw.service 2>/dev/null || true
 	# Suricata started by the IPS drop-in sits on the queue (-q 0). With the
@@ -2845,7 +2849,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.113.0"
+DPISTACK_VERSION="0.114.0"
 
 : "${DRY_RUN:=0}"
 
@@ -3349,6 +3353,15 @@ config_validate() {
 	done
 
 	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == gateway ]] && ! gateway_check; then
+		errors=$((errors + 1))
+	fi
+
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == bridge ]]; then
+		if ! bridge_check; then
+			errors=$((errors + 1))
+		fi
+	elif [[ -f "$(path_bridge)" ]] && [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" != local || "$(state_read_value applied.SURICATA_MODE)" == ips || "${CONF[SURICATA_MODE]:-ids}" == ips ]]; then
+		echo "Use mode ids and return to local capture before switching from the bridge"
 		errors=$((errors + 1))
 	fi
 
@@ -5343,6 +5356,13 @@ mode_cancel_timer() {
 
 # mode_check_ips_possible - everything IPS needs, or the refusal (code 3).
 mode_check_ips_possible() {
+	if [[ -f "$(path_bridge)" ]]; then
+		if [[ "$(conf_get IPS_METHOD nfq)" != nfq ]] || ! command -v nft >/dev/null; then
+			fail 3 "Bridge IPS requires IPS_METHOD=nfq and nft"
+		fi
+		suricata --build-info 2>/dev/null | grep -Ei 'NFQueue support:[[:space:]]+yes' >/dev/null ||
+			fail 3 "Bridge IPS requires Suricata with NFQUEUE support"
+	fi
 	[[ "$(conf_get SURICATA_RUNTIME native)" == "native" ]] ||
 		fail 3 "mode ips: only for SURICATA_RUNTIME=native"
 	if [[ "$(conf_get IPS_METHOD nfq)" == "nfq" ]]; then
@@ -5360,11 +5380,13 @@ mode_drop_rules_present() {
 }
 
 mode_go_ids() {
-	mode_cancel_timer
+	# The transient rollback service must not stop itself before cleanup.
+	[[ "${1:-}" == rollback ]] || mode_cancel_timer
+	local -x DPISTACK_BRIDGE_SWITCH=1
 	rm -f "$(path_mode_pending)"
 	# The rules go first: with no NFQUEUE jump, nothing waits for Suricata
 	# while it restarts in ids mode.
-	ips_fw_remove
+	ips_fw_remove || fail 1 "could not remove the IPS queue"
 	if [[ "$(conf_get SURICATA_MODE ids)" != "ids" ]]; then
 		conf_apply_value SURICATA_MODE ids
 	fi
@@ -5441,6 +5463,7 @@ cmd_mode() {
 	# Suricata restarts in ips first; only then do the rules start sending
 	# it traffic. --queue-bypass is there for the time it is down.
 	mode_cancel_timer
+	local -x DPISTACK_BRIDGE_SWITCH=1
 	conf_apply_value SURICATA_MODE ips
 	if [[ "$(conf_get IPS_METHOD nfq)" == "nfq" ]]; then
 		if ! ips_fw_apply "$(conf_get IPS_NFQ_CHAINS INPUT,OUTPUT,FORWARD)"; then
@@ -5490,7 +5513,7 @@ cmd_mode_rollback() {
 		return 0
 	fi
 	[[ -n "$(mode_pending_deadline)" ]] || return 0
-	mode_go_ids
+	mode_go_ids rollback
 	echo "ips mode not confirmed, back to ids"
 }
 
@@ -5502,6 +5525,21 @@ cmd_fw() {
 		;;
 	remove) ips_fw_remove ;;
 	restore)
+		if [[ -f "$(path_bridge)" && "$(conf_get CAPTURE_TOPOLOGY local)" == bridge ]]; then
+			bridge_create "$(conf_get IFACES '')" || fail 1 "could not restore the capture bridge"
+			# The boot unit runs before Suricata. A synchronous restart here
+			# would wait for this very unit. IDS uses the same bridge YAML.
+			if [[ -n "$(mode_pending_deadline)" ]]; then
+				bridge_queue_remove || fail 1 "could not remove the bridge queue"
+				sed 's/^SURICATA_MODE=ips$/SURICATA_MODE=ids/' "$(path_conf)" | atomic_write "$(path_conf)" ||
+					fail 1 "could not save bridge IDS at boot"
+				rm -f "$(path_suricata_mode_dropin)" || fail 1 "could not remove the IPS drop-in"
+				systemctl daemon-reload || fail 1 "could not reload the Suricata unit"
+				state_write_value applied.SURICATA_MODE ids
+				rm -f "$(path_mode_pending)" || fail 1 "could not clear the pending mode"
+				return 0
+			fi
+		fi
 		# Boot: an unconfirmed switch did not survive the reboot, the rest
 		# is put back as the config says.
 		if [[ -n "$(mode_pending_deadline)" ]]; then
@@ -5528,7 +5566,11 @@ cmd_iface() {
 	case "$sub" in
 	list)
 		[[ $# -eq 0 ]] || fail 2 "iface list: no arguments"
-		printf '%s\n' "${current[@]}"
+		if [[ "$(conf_get CAPTURE_TOPOLOGY local)" == bridge ]]; then
+			echo "$CAPTURE_BRIDGE"
+		else
+			printf '%s\n' "${current[@]}"
+		fi
 		;;
 	add)
 		[[ $# -eq 1 ]] || fail 2 "iface add: an interface name is needed"
@@ -5744,7 +5786,7 @@ cmd_test() {
 	# shellcheck disable=SC2034 # read by lib/step_verify.sh
 	VERIFY_BT_LIVE=$(conf_get TEST_BT_LIVE no)
 	# shellcheck disable=SC2034 # read by lib/step_verify.sh
-	VERIFY_IFACES=$(conf_get IFACES enp2s0)
+	VERIFY_IFACES=$(cmd_iface list | paste -sd, -)
 	verify_run "$json" "${names[@]}" || exit 1
 }
 
@@ -8471,6 +8513,10 @@ ips_nfq_chains() {
 # ips_fw_apply <chains> - create and fill DPISTACK, put the jumps in.
 # Repeatable: the chain is rebuilt, a jump is added only if missing.
 ips_fw_apply() {
+	if [[ -f "$(path_bridge)" ]]; then
+		bridge_queue_apply
+		return
+	fi
 	local chains="$1" tool chain
 	if [[ "$(ips_backend)" == "nft" ]]; then
 		ips_nft_ruleset "$chains" | nft -f - || return 1
@@ -8493,6 +8539,10 @@ ips_fw_apply() {
 
 # ips_fw_present - DPISTACK exists in iptables.
 ips_fw_present() {
+	if [[ -f "$(path_bridge)" ]]; then
+		bridge_queue_present
+		return
+	fi
 	local tool
 	ips_nft_present && return 0
 	for tool in $(ips_tools); do
@@ -8504,6 +8554,10 @@ ips_fw_present() {
 # ips_fw_remove - take out every jump to DPISTACK (whatever the current
 # IPS_NFQ_CHAINS says) and then the chain itself. Nothing else is touched.
 ips_fw_remove() {
+	if [[ -f "$(path_bridge)" ]]; then
+		bridge_queue_remove
+		return
+	fi
 	local tool chain
 	ips_nft_remove
 	for tool in $(ips_tools); do
@@ -8603,6 +8657,7 @@ ips_checks() {
 	if [[ "$method" == nfq ]]; then
 		local backend
 		backend=$(ips_backend)
+		[[ -f "$(path_bridge)" ]] && backend=nft
 		if [[ "$mode" != ips ]]; then
 			add firewall na "the queue rules are put in when the mode goes to IPS"
 		elif [[ -z "$backend" ]]; then
@@ -9048,6 +9103,151 @@ gateway_restore() {
 		return 1
 	fi
 }
+
+# A transparent bridge has no management address. IFACES stays the two
+# physical ports so the saved configuration can recreate it after a reboot.
+CAPTURE_BRIDGE=dpistack-br0
+
+bridge_owned() {
+	jq -e --arg br "$CAPTURE_BRIDGE" --arg pair "$2" '
+		any(.[]; .ifname == $br and .linkinfo.info_kind == "bridge"
+			and .ifalias == ("dpistack:" + $pair))' <<<"$1" >/dev/null
+}
+
+bridge_check_ports() {
+	local pair="$1" links="$2" left right port routes peer management existing=0
+	IFS=, read -r left right <<<"$pair"
+	if ! gateway_pair_valid "$left" "$right" || [[ "$pair" != "$left,$right" || "$left" == "$CAPTURE_BRIDGE" || "$right" == "$CAPTURE_BRIDGE" ]]; then
+		echo "Bridge capture needs two distinct Ethernet ports in IFACES"
+		return 1
+	fi
+	if [[ -f "$(path_bridge)" && "$(cut -d' ' -f1 "$(path_bridge)")" != "$pair" ]]; then
+		echo "Return to local capture before changing bridge ports"
+		return 1
+	fi
+	if jq -e --arg br "$CAPTURE_BRIDGE" 'any(.[]; .ifname == $br)' <<<"$links" >/dev/null; then
+		if [[ ! -f "$(path_bridge)" ]] || ! bridge_owned "$links" "$pair"; then
+			echo "$CAPTURE_BRIDGE is already in use"
+			return 1
+		fi
+		existing=1
+	fi
+	routes=$(gateway_uplink) || return 1
+	peer="${SSH_CONNECTION:-}"
+	peer="${peer%% *}"
+	management=""
+	if [[ -n "$peer" ]]; then
+		[[ "$peer" =~ ^[0-9a-fA-F:.]+$ ]] || return 1
+		management=$(ip route get "$peer" | awk '{for(i=1;i<NF;i++) if($i=="dev") print $(i+1)}') || return 1
+		[[ -n "$management" ]] || return 1
+	fi
+	for port in "$left" "$right"; do
+		if [[ "$port" == "$management" || "$management" == "$CAPTURE_BRIDGE" ]] || grep -Fxq -e "$port" -e "$CAPTURE_BRIDGE" <<<"$routes"; then
+			echo "$port carries management or default-route traffic and cannot join the bridge"
+			return 1
+		fi
+		if ! jq -e --arg p "$port" --arg br "$CAPTURE_BRIDGE" --argjson active "$existing" '
+			any(.[]; .ifname == $p and .link_type == "ether" and .linkinfo.info_kind != "bridge"
+				and (if $active == 1 then .master == $br else .master == null end)
+				and all(.addr_info[]?; .family == "inet6" and .scope == "link"))' <<<"$links" >/dev/null; then
+			echo "$port must be an existing dedicated Ethernet port without an address or another master"
+			return 1
+		fi
+	done
+}
+
+bridge_check() {
+	local links
+	if [[ "${CONF[SURICATA_ENABLE]:-yes}" != yes || "${CONF[SURICATA_RUNTIME]:-native}" != native || -f "$(path_gateway)" ]]; then
+		echo "Bridge capture requires native Suricata and gateway forwarding switched off"
+		return 1
+	fi
+	if [[ "${CONF[SURICATA_MODE]:-ids}" == ips ]]; then
+		if [[ "${CONF[IPS_METHOD]:-nfq}" != nfq ]] || ! command -v nft >/dev/null; then
+			echo "Bridge IPS requires IPS_METHOD=nfq and nft"
+			return 1
+		fi
+		if [[ ! -f "$(path_bridge)" || ("${DPISTACK_BRIDGE_SWITCH:-0}" != 1 && "$(state_read_value applied.SURICATA_MODE)" != ips) ]]; then
+			echo "Set up the bridge in IDS first, then use mode ips with confirmation"
+			return 1
+		fi
+	elif [[ "$(state_read_value applied.SURICATA_MODE)" == ips && "${DPISTACK_BRIDGE_SWITCH:-0}" != 1 ]]; then
+		echo "Use mode ids before changing the capture topology"
+		return 1
+	fi
+	links=$(ip -j -d addr show) || return 1
+	bridge_check_ports "${CONF[IFACES]:-}" "$links"
+}
+
+bridge_remove() {
+	local pair down links port
+	[[ -f "$(path_bridge)" ]] || return 0
+	read -r pair down <"$(path_bridge)" || return 1
+	links=$(ip -j -d addr show) || return 1
+	if bridge_owned "$links" "$pair"; then
+		# Do not detach a third port that another administrator added.
+		jq -e --arg br "$CAPTURE_BRIDGE" --arg pair "$pair" '
+			all(.[] | select(.master == $br); .ifname as $p | ($pair | split(",") | index($p)) != null)' <<<"$links" >/dev/null || return 1
+		local -a restore_ports
+		IFS=, read -ra restore_ports <<<"$down"
+		for port in "${restore_ports[@]}"; do
+			if jq -e --arg p "$port" --arg br "$CAPTURE_BRIDGE" 'any(.[]; .ifname == $p and .master == $br)' <<<"$links" >/dev/null; then
+				ip link set dev "$port" down || return 1
+			fi
+		done
+		ip link delete dev "$CAPTURE_BRIDGE" type bridge || return 1
+	fi
+	rm -f "$(path_bridge)"
+}
+
+bridge_create() {
+	local pair="$1" links down port
+	local -a ports
+	links=$(ip -j -d addr show) || return 1
+	bridge_check_ports "$pair" "$links" || return 1
+	bridge_owned "$links" "$pair" && return 0
+	IFS=, read -ra ports <<<"$pair"
+	down=$(jq -r --arg pair "$pair" '[.[] | .ifname as $p | select(($pair | split(",") | index($p)) != null and (.flags | index("UP")) == null) | $p] | join(",")' <<<"$links") || return 1
+	ip link add name "$CAPTURE_BRIDGE" type bridge || return 1
+	if ! ip link set dev "$CAPTURE_BRIDGE" alias "dpistack:$pair" ||
+		! printf '%s %s\n' "$pair" "$down" | atomic_write "$(path_bridge)" 0600; then
+		ip link delete dev "$CAPTURE_BRIDGE" type bridge
+		return 1
+	fi
+	for port in "${ports[@]}"; do
+		if ! ip link set dev "$port" master "$CAPTURE_BRIDGE" || ! ip link set dev "$port" up; then
+			bridge_remove
+			return 1
+		fi
+	done
+	if ! ip link set dev "$CAPTURE_BRIDGE" up; then
+		bridge_remove
+		return 1
+	fi
+}
+
+# The bridge family sees forwarded frames independently of br_netfilter.
+# Only IP frames on our bridge go to Suricata. ARP remains on the bridge.
+bridge_queue_present() {
+	nft list chain bridge dpistack dpistack_forward 2>/dev/null |
+		grep -F 'comment "dpistack bridge capture"' >/dev/null
+}
+
+bridge_queue_apply() {
+	bridge_queue_present && return 0
+	nft -f - <<RULES
+create table bridge dpistack
+add chain bridge dpistack dpistack_forward { type filter hook forward priority -10; policy accept; }
+add rule bridge dpistack dpistack_forward meta ibrname "$CAPTURE_BRIDGE" ether type { ip, ip6 } queue num $IPS_QUEUE_NUM bypass comment "dpistack bridge capture"
+RULES
+}
+
+bridge_queue_remove() {
+	if bridge_queue_present; then
+		nft delete table bridge dpistack || return 1
+	fi
+	return 0
+}
 DPISTACK_BUNDLE_END
 put lib/key_hints.sh 644 <<'DPISTACK_BUNDLE_END'
 #!/usr/bin/env bash
@@ -9073,7 +9273,7 @@ declare -gA KEY_HINT=(
 	[PIN_VERSIONS]='Pin the installed versions so a system update does not change them.'
 	[SURICATA_MODE]='ids only watches, ips can block. Switching is best done on the Components screen.'
 	[IFACES]='Interfaces Suricata captures from, comma separated.'
-	[CAPTURE_TOPOLOGY]='Local captures on IFACES. Gateway forwards IPv4 and IPv6 from one LAN interface to a separate default uplink. Use native IDS and confirm in Components within 120 seconds.'
+	[CAPTURE_TOPOLOGY]='Local captures on IFACES. Gateway forwards IPv4 and IPv6 from one LAN interface to a separate default uplink. Confirm the gateway in Components within 120 seconds. Bridge joins two dedicated ports in IFACES as dpistack-br0. Start with native IDS. Bridge IPS requires nft and NFQUEUE.'
 	[BPF_FILTER]='BPF filter: which traffic to skip or to analyze. Examples: not port 22, host 10.0.0.5, net 192.168.0.0/16 and not port 53. Empty: all the traffic.'
 	[CAPTURE_THREADS]='Capture threads per interface: auto (one per receive queue) or a number. Raise it when the drop rate is high and CPUs are idle.'
 	[CAPTURE_TPACKET]='AF_PACKET ring version: auto (Suricata decides), v2 or v3. v3 is faster on busy links; IPS over AF_PACKET needs v2.'
@@ -11777,6 +11977,7 @@ path_suricata_mode_dropin() { echo "${DPISTACK_ROOT}/etc/systemd/system/suricata
 path_fw_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-fw.service"; }
 path_mode_pending() { echo "$(path_state_dir)/mode.pending"; }
 path_gateway() { echo "$(path_state_dir)/gateway.state"; }
+path_bridge() { echo "$(path_state_dir)/bridge.state"; }
 path_nodeexp_bin() { echo "${DPISTACK_ROOT}/usr/local/bin/node_exporter"; }
 path_nodeexp_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-node-exporter.service"; }
 path_grafana_home() { echo "${DPISTACK_ROOT}/opt/dpistack/grafana"; }
@@ -13511,7 +13712,6 @@ SCHEMA_PATTERN[METRICS_TOKEN]='^[A-Za-z0-9._~-]+$'
 unset _url _cidr _word
 
 declare -A SCHEMA_NOT_YET_SUPPORTED=(
-	["CAPTURE_TOPOLOGY=bridge"]=1
 	["CAPTURE_TOPOLOGY=tunnel"]=1
 )
 
@@ -17670,6 +17870,7 @@ suricata_home_net_value() {
 
 suricata_render_af_packet_block() {
 	local ifaces="${CONF[IFACES]:-}"
+	[[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == bridge ]] && ifaces="$CAPTURE_BRIDGE"
 	local bpf="${CONF[BPF_FILTER]:-}"
 	local iface cluster_id=99 idx=0
 	local -a all=()
@@ -18160,6 +18361,19 @@ DROPIN
 }
 
 suricata_render_fw_unit() {
+	# At early boot the bridge must wait for both device names to exist.
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == bridge ]]; then
+		local port device
+		echo "[Unit]"
+		echo "Before=suricata.service"
+		local -a ports
+		IFS=, read -ra ports <<<"${CONF[IFACES]}"
+		for port in "${ports[@]}"; do
+			device=$(systemd-escape --path --suffix=device "/sys/subsystem/net/devices/$port") || return 1
+			echo "Wants=$device"
+			echo "After=$device"
+		done
+	fi
 	render_template "$SCRIPT_DIR/templates/dpistack-fw.service.tpl" "CTL=$(path_ctl_bin)"
 }
 
@@ -18229,6 +18443,9 @@ suricata_mode_files_apply() {
 }
 
 step_suricata_check() {
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == bridge ]]; then
+		[[ -f "$(path_bridge)" ]] && bridge_owned "$(ip -j -d addr show)" "${CONF[IFACES]}" || return 1
+	fi
 	if docker_wanted suricata; then
 		[[ -f "$(path_suricata_yaml)" ]] || return 1
 		[[ -f "$(path_suricata_threshold)" ]] || return 1
@@ -18363,6 +18580,17 @@ suricata_ensure_threshold() {
 }
 
 step_suricata_apply() {
+	local new_bridge=0
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == bridge && ! -f "$(path_bridge)" ]]; then
+		new_bridge=1
+	fi
+	if ! suricata_apply_config; then
+		if ((new_bridge)); then bridge_remove || return 1; fi
+		return 1
+	fi
+}
+
+suricata_apply_config() {
 	if docker_wanted suricata; then
 		runtime_release_native "$SURICATA_UNIT" || return 1
 		suricata_log_access || return 1
@@ -18412,7 +18640,10 @@ step_suricata_apply() {
 			return 1
 		}
 	fi
-	write_rendered_file "$yaml_path" "$rendered_yaml"
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == bridge && "${DRY_RUN:-0}" != 1 ]]; then
+		bridge_create "${CONF[IFACES]}" || return 1
+	fi
+	write_rendered_file "$yaml_path" "$rendered_yaml" || return 1
 	write_rendered_file "$logrotate_path" "$(suricata_render_logrotate)"
 
 	if [[ "${CONF[SURICATA_SOURCE]}" == "source" ]]; then
@@ -18840,6 +19071,7 @@ step_verify_apply() {
 	VERIFY_HTTPS_URL="${CONF[TEST_HTTPS_URL]:-https://example.com}"
 	VERIFY_BT_LIVE="${CONF[TEST_BT_LIVE]:-no}"
 	VERIFY_IFACES="${CONF[IFACES]:-}"
+	[[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == bridge ]] && VERIFY_IFACES="$CAPTURE_BRIDGE"
 	# The live BitTorrent test replays a pcap with tcpreplay: when the owner asked
 	# for it, the installer brings the tool instead of failing the test for it.
 	if [[ "$VERIFY_BT_LIVE" == "yes" ]] && ! command -v tcpreplay >/dev/null 2>&1; then

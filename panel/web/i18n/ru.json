@@ -383,7 +383,7 @@
   "Interface": "Интерфейс",
   "Interface name": "Имя интерфейса",
   "Interfaces": "Интерфейсы",
-  "Local captures on IFACES. Gateway forwards IPv4 and IPv6 from one LAN interface to a separate default uplink. Use native IDS and confirm in Components within 120 seconds.": "В режиме local датчик слушает IFACES. В режиме gateway шлюз пересылает IPv4 и IPv6 из одного интерфейса ЛВС через отдельный интерфейс маршрута по умолчанию. Нужна IDS на хосте. Подтвердите в разделе «Компоненты» за 120 секунд.",
+  "Local captures on IFACES. Gateway forwards IPv4 and IPv6 from one LAN interface to a separate default uplink. Confirm the gateway in Components within 120 seconds. Bridge joins two dedicated ports in IFACES as dpistack-br0. Start with native IDS. Bridge IPS requires nft and NFQUEUE.": "В режиме local датчик слушает IFACES. В режиме gateway шлюз пересылает IPv4 и IPv6 из одного интерфейса ЛВС через отдельный интерфейс маршрута по умолчанию. Подтвердите шлюз в разделе «Компоненты» за 120 секунд. Режим bridge объединяет два выделенных порта из IFACES в мост dpistack-br0. Начните с IDS на хосте. Для IPS на мосту нужны nft и NFQUEUE.",
   "Interfaces Suricata captures from, comma separated.": "Интерфейсы, с которых Suricata снимает трафик, через запятую.",
   "Invalid": "Недопустимо",
   "It touches": "Затрагивает",

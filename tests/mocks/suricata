@@ -13,6 +13,7 @@ fi
 # MOCK_SURICATA_REDIS=no turns it off.
 if [[ "${1:-}" == "--build-info" ]]; then
 	echo "Suricata Configuration:"
+	echo "  NFQueue support:                         ${MOCK_SURICATA_NFQ:-yes}"
 	echo "  AF_PACKET support:                       yes"
 	echo "  hiredis support:                         ${MOCK_SURICATA_REDIS:-yes}"
 	echo "  hiredis async with libevent:             no"

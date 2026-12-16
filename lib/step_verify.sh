@@ -370,6 +370,7 @@ step_verify_apply() {
 	VERIFY_HTTPS_URL="${CONF[TEST_HTTPS_URL]:-https://example.com}"
 	VERIFY_BT_LIVE="${CONF[TEST_BT_LIVE]:-no}"
 	VERIFY_IFACES="${CONF[IFACES]:-}"
+	[[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == bridge ]] && VERIFY_IFACES="$CAPTURE_BRIDGE"
 	# The live BitTorrent test replays a pcap with tcpreplay: when the owner asked
 	# for it, the installer brings the tool instead of failing the test for it.
 	if [[ "$VERIFY_BT_LIVE" == "yes" ]] && ! command -v tcpreplay >/dev/null 2>&1; then

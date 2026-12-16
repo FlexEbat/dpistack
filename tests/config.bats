@@ -30,11 +30,9 @@ run_install() {
 @test "capture topology: local works, reserved modes and unknown values fail before setup" {
 	run_install --set CAPTURE_TOPOLOGY=local
 	[ "$status" -eq 0 ]
-	for mode in bridge tunnel; do
-		run_install --set CAPTURE_TOPOLOGY="$mode"
-		[ "$status" -eq 2 ]
-		[[ "$output" == *"CAPTURE_TOPOLOGY=$mode: not supported yet"* ]]
-	done
+	run_install --set CAPTURE_TOPOLOGY=tunnel
+	[ "$status" -eq 2 ]
+	[[ "$output" == *"CAPTURE_TOPOLOGY=tunnel: not supported yet"* ]]
 	run_install --set CAPTURE_TOPOLOGY=unknown
 	[ "$status" -eq 2 ]
 	[[ "$output" == *"allowed: local,gateway,bridge,tunnel"* ]]

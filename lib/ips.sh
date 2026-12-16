@@ -75,6 +75,10 @@ ips_nfq_chains() {
 # ips_fw_apply <chains> - create and fill DPISTACK, put the jumps in.
 # Repeatable: the chain is rebuilt, a jump is added only if missing.
 ips_fw_apply() {
+	if [[ -f "$(path_bridge)" ]]; then
+		bridge_queue_apply
+		return
+	fi
 	local chains="$1" tool chain
 	if [[ "$(ips_backend)" == "nft" ]]; then
 		ips_nft_ruleset "$chains" | nft -f - || return 1
@@ -97,6 +101,10 @@ ips_fw_apply() {
 
 # ips_fw_present - DPISTACK exists in iptables.
 ips_fw_present() {
+	if [[ -f "$(path_bridge)" ]]; then
+		bridge_queue_present
+		return
+	fi
 	local tool
 	ips_nft_present && return 0
 	for tool in $(ips_tools); do
@@ -108,6 +116,10 @@ ips_fw_present() {
 # ips_fw_remove - take out every jump to DPISTACK (whatever the current
 # IPS_NFQ_CHAINS says) and then the chain itself. Nothing else is touched.
 ips_fw_remove() {
+	if [[ -f "$(path_bridge)" ]]; then
+		bridge_queue_remove
+		return
+	fi
 	local tool chain
 	ips_nft_remove
 	for tool in $(ips_tools); do
@@ -207,6 +219,7 @@ ips_checks() {
 	if [[ "$method" == nfq ]]; then
 		local backend
 		backend=$(ips_backend)
+		[[ -f "$(path_bridge)" ]] && backend=nft
 		if [[ "$mode" != ips ]]; then
 			add firewall na "the queue rules are put in when the mode goes to IPS"
 		elif [[ -z "$backend" ]]; then
@@ -651,4 +664,149 @@ gateway_restore() {
 		gateway_reset
 		return 1
 	fi
+}
+
+# A transparent bridge has no management address. IFACES stays the two
+# physical ports so the saved configuration can recreate it after a reboot.
+CAPTURE_BRIDGE=dpistack-br0
+
+bridge_owned() {
+	jq -e --arg br "$CAPTURE_BRIDGE" --arg pair "$2" '
+		any(.[]; .ifname == $br and .linkinfo.info_kind == "bridge"
+			and .ifalias == ("dpistack:" + $pair))' <<<"$1" >/dev/null
+}
+
+bridge_check_ports() {
+	local pair="$1" links="$2" left right port routes peer management existing=0
+	IFS=, read -r left right <<<"$pair"
+	if ! gateway_pair_valid "$left" "$right" || [[ "$pair" != "$left,$right" || "$left" == "$CAPTURE_BRIDGE" || "$right" == "$CAPTURE_BRIDGE" ]]; then
+		echo "Bridge capture needs two distinct Ethernet ports in IFACES"
+		return 1
+	fi
+	if [[ -f "$(path_bridge)" && "$(cut -d' ' -f1 "$(path_bridge)")" != "$pair" ]]; then
+		echo "Return to local capture before changing bridge ports"
+		return 1
+	fi
+	if jq -e --arg br "$CAPTURE_BRIDGE" 'any(.[]; .ifname == $br)' <<<"$links" >/dev/null; then
+		if [[ ! -f "$(path_bridge)" ]] || ! bridge_owned "$links" "$pair"; then
+			echo "$CAPTURE_BRIDGE is already in use"
+			return 1
+		fi
+		existing=1
+	fi
+	routes=$(gateway_uplink) || return 1
+	peer="${SSH_CONNECTION:-}"
+	peer="${peer%% *}"
+	management=""
+	if [[ -n "$peer" ]]; then
+		[[ "$peer" =~ ^[0-9a-fA-F:.]+$ ]] || return 1
+		management=$(ip route get "$peer" | awk '{for(i=1;i<NF;i++) if($i=="dev") print $(i+1)}') || return 1
+		[[ -n "$management" ]] || return 1
+	fi
+	for port in "$left" "$right"; do
+		if [[ "$port" == "$management" || "$management" == "$CAPTURE_BRIDGE" ]] || grep -Fxq -e "$port" -e "$CAPTURE_BRIDGE" <<<"$routes"; then
+			echo "$port carries management or default-route traffic and cannot join the bridge"
+			return 1
+		fi
+		if ! jq -e --arg p "$port" --arg br "$CAPTURE_BRIDGE" --argjson active "$existing" '
+			any(.[]; .ifname == $p and .link_type == "ether" and .linkinfo.info_kind != "bridge"
+				and (if $active == 1 then .master == $br else .master == null end)
+				and all(.addr_info[]?; .family == "inet6" and .scope == "link"))' <<<"$links" >/dev/null; then
+			echo "$port must be an existing dedicated Ethernet port without an address or another master"
+			return 1
+		fi
+	done
+}
+
+bridge_check() {
+	local links
+	if [[ "${CONF[SURICATA_ENABLE]:-yes}" != yes || "${CONF[SURICATA_RUNTIME]:-native}" != native || -f "$(path_gateway)" ]]; then
+		echo "Bridge capture requires native Suricata and gateway forwarding switched off"
+		return 1
+	fi
+	if [[ "${CONF[SURICATA_MODE]:-ids}" == ips ]]; then
+		if [[ "${CONF[IPS_METHOD]:-nfq}" != nfq ]] || ! command -v nft >/dev/null; then
+			echo "Bridge IPS requires IPS_METHOD=nfq and nft"
+			return 1
+		fi
+		if [[ ! -f "$(path_bridge)" || ("${DPISTACK_BRIDGE_SWITCH:-0}" != 1 && "$(state_read_value applied.SURICATA_MODE)" != ips) ]]; then
+			echo "Set up the bridge in IDS first, then use mode ips with confirmation"
+			return 1
+		fi
+	elif [[ "$(state_read_value applied.SURICATA_MODE)" == ips && "${DPISTACK_BRIDGE_SWITCH:-0}" != 1 ]]; then
+		echo "Use mode ids before changing the capture topology"
+		return 1
+	fi
+	links=$(ip -j -d addr show) || return 1
+	bridge_check_ports "${CONF[IFACES]:-}" "$links"
+}
+
+bridge_remove() {
+	local pair down links port
+	[[ -f "$(path_bridge)" ]] || return 0
+	read -r pair down <"$(path_bridge)" || return 1
+	links=$(ip -j -d addr show) || return 1
+	if bridge_owned "$links" "$pair"; then
+		# Do not detach a third port that another administrator added.
+		jq -e --arg br "$CAPTURE_BRIDGE" --arg pair "$pair" '
+			all(.[] | select(.master == $br); .ifname as $p | ($pair | split(",") | index($p)) != null)' <<<"$links" >/dev/null || return 1
+		local -a restore_ports
+		IFS=, read -ra restore_ports <<<"$down"
+		for port in "${restore_ports[@]}"; do
+			if jq -e --arg p "$port" --arg br "$CAPTURE_BRIDGE" 'any(.[]; .ifname == $p and .master == $br)' <<<"$links" >/dev/null; then
+				ip link set dev "$port" down || return 1
+			fi
+		done
+		ip link delete dev "$CAPTURE_BRIDGE" type bridge || return 1
+	fi
+	rm -f "$(path_bridge)"
+}
+
+bridge_create() {
+	local pair="$1" links down port
+	local -a ports
+	links=$(ip -j -d addr show) || return 1
+	bridge_check_ports "$pair" "$links" || return 1
+	bridge_owned "$links" "$pair" && return 0
+	IFS=, read -ra ports <<<"$pair"
+	down=$(jq -r --arg pair "$pair" '[.[] | .ifname as $p | select(($pair | split(",") | index($p)) != null and (.flags | index("UP")) == null) | $p] | join(",")' <<<"$links") || return 1
+	ip link add name "$CAPTURE_BRIDGE" type bridge || return 1
+	if ! ip link set dev "$CAPTURE_BRIDGE" alias "dpistack:$pair" ||
+		! printf '%s %s\n' "$pair" "$down" | atomic_write "$(path_bridge)" 0600; then
+		ip link delete dev "$CAPTURE_BRIDGE" type bridge
+		return 1
+	fi
+	for port in "${ports[@]}"; do
+		if ! ip link set dev "$port" master "$CAPTURE_BRIDGE" || ! ip link set dev "$port" up; then
+			bridge_remove
+			return 1
+		fi
+	done
+	if ! ip link set dev "$CAPTURE_BRIDGE" up; then
+		bridge_remove
+		return 1
+	fi
+}
+
+# The bridge family sees forwarded frames independently of br_netfilter.
+# Only IP frames on our bridge go to Suricata. ARP remains on the bridge.
+bridge_queue_present() {
+	nft list chain bridge dpistack dpistack_forward 2>/dev/null |
+		grep -F 'comment "dpistack bridge capture"' >/dev/null
+}
+
+bridge_queue_apply() {
+	bridge_queue_present && return 0
+	nft -f - <<RULES
+create table bridge dpistack
+add chain bridge dpistack dpistack_forward { type filter hook forward priority -10; policy accept; }
+add rule bridge dpistack dpistack_forward meta ibrname "$CAPTURE_BRIDGE" ether type { ip, ip6 } queue num $IPS_QUEUE_NUM bypass comment "dpistack bridge capture"
+RULES
+}
+
+bridge_queue_remove() {
+	if bridge_queue_present; then
+		nft delete table bridge dpistack || return 1
+	fi
+	return 0
 }

@@ -12,6 +12,15 @@ Use a native IDS sensor with one LAN interface and a separate uplink. IPv4 and I
 2. Verify management access and connectivity from a LAN client that uses the sensor as its router. In Components, press **Confirm gateway** or run `sudo dpistack mode-confirm` within 120 seconds. Check the countdown with `sudo dpistack mode status`.
 3. Check Capture visibility on Network after client traffic reaches the sensor. If you skip confirmation or reboot before confirming, forwarding reverts. The selected capture interface stays in place. To stop forwarding later, apply `CAPTURE_TOPOLOGY=local` before changing interfaces or switching to IPS.
 
+## Bridge capture
+
+Use two dedicated Ethernet ports and a separate management connection. Leave both ports without assigned addresses, routes or another master. Keep them unmanaged by the host network manager. Connect the two sides of an inline path. Connecting both ports to the same switched network can create a loop.
+
+1. With native Suricata in IDS mode, set `IFACES` to the two port names and `CAPTURE_TOPOLOGY` to `bridge` together under Settings → Traffic capture. For example, run `sudo dpistack settings set --apply IFACES=lan0,lan1 CAPTURE_TOPOLOGY=bridge`.
+2. Check Network for `dpistack-br0` and verify traffic between clients on opposite sides. The saved port names let the boot service rebuild the bridge.
+3. For IPS, use a Suricata build with NFQUEUE support and install nftables. Choose NFQUEUE, then enable IPS in Components. Check connectivity and confirm before the timer expires. The bridge queue handles forwarded IPv4 and IPv6 traffic on this bridge and leaves host traffic alone. If Suricata stops, traffic continues through the bridge.
+4. To change the pair, return to IDS and apply `CAPTURE_TOPOLOGY=local` first. Removing the bridge breaks the inline path. Arrange an alternate connection before removal.
+
 ## Getting help
 
 - `dpistack help` the commands grouped by task, with the exit codes; `dpistack help --all` the flat reference with every option; `dpistack help settings` which of `settings set`, `reconfigure` and `config write` to use; `dpistack help ids` the component and config names.

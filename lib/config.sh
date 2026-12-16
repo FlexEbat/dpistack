@@ -97,6 +97,15 @@ config_validate() {
 		errors=$((errors + 1))
 	fi
 
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == bridge ]]; then
+		if ! bridge_check; then
+			errors=$((errors + 1))
+		fi
+	elif [[ -f "$(path_bridge)" ]] && [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" != local || "$(state_read_value applied.SURICATA_MODE)" == ips || "${CONF[SURICATA_MODE]:-ids}" == ips ]]; then
+		echo "Use mode ids and return to local capture before switching from the bridge"
+		errors=$((errors + 1))
+	fi
+
 	# An address that cannot exist breaks Suricata or the firewall rule at run time.
 	for key in HOME_NET LAN_CIDR BIND_ADDR; do
 		if ! msg=$(schema_address_problem "$key" "${CONF[$key]:-}"); then

@@ -500,7 +500,7 @@ cmd_install() {
 		run_apply
 		selinux_relabel_installed
 	fi
-	gateway_reconcile
+	capture_reconcile
 	verify_final_report
 	report_dead_parts
 	panel_report_metrics
@@ -512,8 +512,11 @@ cmd_install() {
 	return 0
 }
 
-gateway_reconcile() {
+capture_reconcile() {
 	[[ "$DRY_RUN" != 1 ]] || return 0
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == local && -f "$(path_bridge)" ]]; then
+		bridge_remove || die 1 "could not remove the capture bridge"
+	fi
 	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == gateway || -f "$(path_gateway)" ]]; then
 		gateway_locked gateway_apply || die 1 "could not apply capture topology, check forwarding and the rollback timer"
 	fi
@@ -537,7 +540,7 @@ cmd_reconfigure() {
 	config_diff_and_steps "$(path_conf)"
 
 	if [[ "$CONFIG_CHANGE_WEIGHT" == "none" ]]; then
-		gateway_reconcile
+		capture_reconcile
 		echo "no changes"
 		return 0
 	fi
@@ -593,7 +596,7 @@ cmd_reconfigure() {
 	done
 	selinux_relabel_installed
 
-	gateway_reconcile
+	capture_reconcile
 	panel_report_metrics
 	echo "config applied"
 	return 0
@@ -719,6 +722,7 @@ cmd_uninstall() {
 			fi
 		fi
 		ips_fw_remove
+		bridge_remove || die 1 "could not remove the capture bridge"
 	fi
 	run systemctl disable dpistack-fw.service 2>/dev/null || true
 	# Suricata started by the IPS drop-in sits on the queue (-q 0). With the

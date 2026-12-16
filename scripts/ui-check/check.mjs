@@ -305,7 +305,7 @@ for (const [w, h] of WIDTHS) {
       if (r.key === "CAPTURE_TOPOLOGY" && r.input) {
         const enabled = await page.$eval("#set-CAPTURE_TOPOLOGY", (s) =>
           [...s.options].filter((o) => !o.disabled).map((o) => o.value));
-        if (enabled.join(",") !== "local,gateway") problems.push("settings: expected local and gateway capture");
+        if (enabled.join(",") !== "local,gateway,bridge") problems.push("settings: expected local, gateway and bridge capture");
       }
       if (!r.input) problems.push(`settings: ${r.key} has no input`);
       if (!r.hint) problems.push(`settings: ${r.key} has no description`);

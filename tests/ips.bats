@@ -468,3 +468,107 @@ STUB
 	grep -q '^CAPTURE_TOPOLOGY=local$' "$CONF_FILE"
 	! grep -q DPISTACK_GW "$STATE4" "$STATE6"
 }
+
+bridge_fixture() {
+	unset SSH_CONNECTION
+	export MOCK_IP_EXISTING_IFACES=enp2s0,left,right
+	export MOCK_BRIDGE_LINKS="$DPISTACK_ROOT/links"
+	export MOCK_NFT_STATE="$DPISTACK_ROOT/queue"
+	echo '[{"ifname":"left","link_type":"ether","flags":["UP"]},{"ifname":"right","link_type":"ether","flags":[]}]' >"$MOCK_BRIDGE_LINKS"
+}
+
+@test "bridge: dedicated ports, capture on the bridge, NFQUEUE rollback and local cleanup" {
+	bridge_fixture
+	installed --set IFACES=left,right
+	"$CTL" settings set --apply CAPTURE_TOPOLOGY=bridge
+	grep -q 'interface: dpistack-br0' "$YAML"
+	grep -q 'ip link set dev right master dpistack-br0' "$MOCK_CALLS_LOG"
+	grep -q 'After=sys-subsystem-net-devices-left.device' "$FWUNIT"
+	[ "$("$CTL" iface list)" = dpistack-br0 ]
+	"$CTL" fw restore
+	[ "$(grep -c 'ip link add name dpistack-br0' "$MOCK_CALLS_LOG")" -eq 1 ]
+	MOCK_SURICATA_NFQ=no run "$CTL" mode ips
+	[ "$status" -eq 3 ]
+	"$CTL" mode ips
+	grep -q 'meta ibrname "dpistack-br0" ether type { ip, ip6 } queue num 0 bypass' "$MOCK_NFT_STATE.bridge"
+	[ -f "$PENDING" ]
+	"$CTL" mode-rollback
+	[ ! -e "$MOCK_NFT_STATE.bridge" ]
+	[ "$("$CTL" iface list)" = dpistack-br0 ]
+	"$CTL" settings set --apply CAPTURE_TOPOLOGY=local
+	grep -q 'ip link set dev right down' "$MOCK_CALLS_LOG"
+	grep -q 'ip link delete dev dpistack-br0 type bridge' "$MOCK_CALLS_LOG"
+	grep -q 'interface: left' "$YAML"
+	! grep -q 'ip link set dev left down' "$MOCK_CALLS_LOG"
+}
+
+@test "bridge: reject missing, duplicate, management, numbered and occupied ports before mutation" {
+	bridge_fixture
+	installed
+	for pair in left left,left left,absent enp2s0,right left,right,lo; do
+		run "$CTL" settings check CAPTURE_TOPOLOGY=bridge IFACES="$pair"
+		[ "$status" -eq 3 ]
+	done
+	SSH_CONNECTION="192.0.2.1 22 192.0.2.2 22" MOCK_IP_MGMT_IFACE=right run "$CTL" settings check CAPTURE_TOPOLOGY=bridge IFACES=left,right
+	[ "$status" -eq 3 ]
+	for change in '.[0].master="bond0"' '.[0].addr_info=[{family:"inet"}]' '.+[{ifname:"dpistack-br0"}]'; do
+		cp "$MOCK_BRIDGE_LINKS" "$MOCK_BRIDGE_LINKS.base"
+		jq "$change" "$MOCK_BRIDGE_LINKS.base" >"$MOCK_BRIDGE_LINKS"
+		run "$CTL" settings check CAPTURE_TOPOLOGY=bridge IFACES=left,right
+		[ "$status" -eq 3 ]
+		mv "$MOCK_BRIDGE_LINKS.base" "$MOCK_BRIDGE_LINKS"
+	done
+	! grep -q 'ip link add' "$MOCK_CALLS_LOG"
+}
+
+@test "bridge: a failed second attachment removes only the newly created bridge" {
+	bridge_fixture
+	installed --set IFACES=left,right
+	MOCK_BRIDGE_FAIL="link set dev right master dpistack-br0" run "$CTL" settings set --apply CAPTURE_TOPOLOGY=bridge
+	[ "$status" -ne 0 ]
+	grep -q 'ip link delete dev dpistack-br0 type bridge' "$MOCK_CALLS_LOG"
+	grep -q '^CAPTURE_TOPOLOGY=local$' "$CONF_FILE"
+	grep -q 'interface: left' "$YAML"
+	jq -e 'length == 2 and all(.[]; .master == null)' "$MOCK_BRIDGE_LINKS"
+}
+
+@test "bridge: boot rebuilds the two ports and rolls an unconfirmed IPS switch back without restarting Suricata" {
+	bridge_fixture
+	installed --set IFACES=left,right --set CAPTURE_TOPOLOGY=bridge
+	"$CTL" mode ips
+	[ -f "$DROPIN" ]
+	bridge_fixture
+	: >"$MOCK_CALLS_LOG"
+	"$CTL" fw restore
+	grep -q '^SURICATA_MODE=ids$' "$CONF_FILE"
+	grep -q 'ip link add name dpistack-br0 type bridge' "$MOCK_CALLS_LOG"
+	[ ! -e "$PENDING" ]
+	[ ! -e "$DROPIN" ]
+	[ ! -e "$MOCK_NFT_STATE.bridge" ]
+	! grep -q 'systemctl restart suricata' "$MOCK_CALLS_LOG"
+}
+
+@test "bridge: kernel veth ports join, repeat and detach in a private namespace" {
+	unshare --net true 2>/dev/null || skip "network namespaces are unavailable"
+	run unshare --net bash -eu -s -- "$REPO_DIR" <<'NET'
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+unset SSH_CONNECTION
+cd "$1"
+source lib/paths.sh
+source lib/common.sh
+source lib/ips.sh
+ip link add left type veth peer name client || exit 77
+ip link add right type veth peer name server
+ip link set client up
+ip link set server up
+ip link add checkbr type bridge || exit 77
+bridge_create left,right
+bridge_create left,right
+ip -j link show master dpistack-br0 | jq -e 'map(.ifname) | sort == ["left","right"]'
+bridge_remove
+ip link show checkbr
+ip -j link show left | jq -e '.[0].master == null and (.[0].flags | index("UP")) == null'
+NET
+	[ "$status" -ne 77 ] || skip "kernel veth or bridge support is unavailable"
+	[ "$status" -eq 0 ]
+}

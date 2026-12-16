@@ -1573,6 +1573,13 @@ mode_cancel_timer() {
 
 # mode_check_ips_possible - everything IPS needs, or the refusal (code 3).
 mode_check_ips_possible() {
+	if [[ -f "$(path_bridge)" ]]; then
+		if [[ "$(conf_get IPS_METHOD nfq)" != nfq ]] || ! command -v nft >/dev/null; then
+			fail 3 "Bridge IPS requires IPS_METHOD=nfq and nft"
+		fi
+		suricata --build-info 2>/dev/null | grep -Ei 'NFQueue support:[[:space:]]+yes' >/dev/null ||
+			fail 3 "Bridge IPS requires Suricata with NFQUEUE support"
+	fi
 	[[ "$(conf_get SURICATA_RUNTIME native)" == "native" ]] ||
 		fail 3 "mode ips: only for SURICATA_RUNTIME=native"
 	if [[ "$(conf_get IPS_METHOD nfq)" == "nfq" ]]; then
@@ -1590,11 +1597,13 @@ mode_drop_rules_present() {
 }
 
 mode_go_ids() {
-	mode_cancel_timer
+	# The transient rollback service must not stop itself before cleanup.
+	[[ "${1:-}" == rollback ]] || mode_cancel_timer
+	local -x DPISTACK_BRIDGE_SWITCH=1
 	rm -f "$(path_mode_pending)"
 	# The rules go first: with no NFQUEUE jump, nothing waits for Suricata
 	# while it restarts in ids mode.
-	ips_fw_remove
+	ips_fw_remove || fail 1 "could not remove the IPS queue"
 	if [[ "$(conf_get SURICATA_MODE ids)" != "ids" ]]; then
 		conf_apply_value SURICATA_MODE ids
 	fi
@@ -1671,6 +1680,7 @@ cmd_mode() {
 	# Suricata restarts in ips first; only then do the rules start sending
 	# it traffic. --queue-bypass is there for the time it is down.
 	mode_cancel_timer
+	local -x DPISTACK_BRIDGE_SWITCH=1
 	conf_apply_value SURICATA_MODE ips
 	if [[ "$(conf_get IPS_METHOD nfq)" == "nfq" ]]; then
 		if ! ips_fw_apply "$(conf_get IPS_NFQ_CHAINS INPUT,OUTPUT,FORWARD)"; then
@@ -1720,7 +1730,7 @@ cmd_mode_rollback() {
 		return 0
 	fi
 	[[ -n "$(mode_pending_deadline)" ]] || return 0
-	mode_go_ids
+	mode_go_ids rollback
 	echo "ips mode not confirmed, back to ids"
 }
 
@@ -1732,6 +1742,21 @@ cmd_fw() {
 		;;
 	remove) ips_fw_remove ;;
 	restore)
+		if [[ -f "$(path_bridge)" && "$(conf_get CAPTURE_TOPOLOGY local)" == bridge ]]; then
+			bridge_create "$(conf_get IFACES '')" || fail 1 "could not restore the capture bridge"
+			# The boot unit runs before Suricata. A synchronous restart here
+			# would wait for this very unit. IDS uses the same bridge YAML.
+			if [[ -n "$(mode_pending_deadline)" ]]; then
+				bridge_queue_remove || fail 1 "could not remove the bridge queue"
+				sed 's/^SURICATA_MODE=ips$/SURICATA_MODE=ids/' "$(path_conf)" | atomic_write "$(path_conf)" ||
+					fail 1 "could not save bridge IDS at boot"
+				rm -f "$(path_suricata_mode_dropin)" || fail 1 "could not remove the IPS drop-in"
+				systemctl daemon-reload || fail 1 "could not reload the Suricata unit"
+				state_write_value applied.SURICATA_MODE ids
+				rm -f "$(path_mode_pending)" || fail 1 "could not clear the pending mode"
+				return 0
+			fi
+		fi
 		# Boot: an unconfirmed switch did not survive the reboot, the rest
 		# is put back as the config says.
 		if [[ -n "$(mode_pending_deadline)" ]]; then
@@ -1758,7 +1783,11 @@ cmd_iface() {
 	case "$sub" in
 	list)
 		[[ $# -eq 0 ]] || fail 2 "iface list: no arguments"
-		printf '%s\n' "${current[@]}"
+		if [[ "$(conf_get CAPTURE_TOPOLOGY local)" == bridge ]]; then
+			echo "$CAPTURE_BRIDGE"
+		else
+			printf '%s\n' "${current[@]}"
+		fi
 		;;
 	add)
 		[[ $# -eq 1 ]] || fail 2 "iface add: an interface name is needed"
@@ -1974,7 +2003,7 @@ cmd_test() {
 	# shellcheck disable=SC2034 # read by lib/step_verify.sh
 	VERIFY_BT_LIVE=$(conf_get TEST_BT_LIVE no)
 	# shellcheck disable=SC2034 # read by lib/step_verify.sh
-	VERIFY_IFACES=$(conf_get IFACES enp2s0)
+	VERIFY_IFACES=$(cmd_iface list | paste -sd, -)
 	verify_run "$json" "${names[@]}" || exit 1
 }
 

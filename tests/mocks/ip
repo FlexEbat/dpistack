@@ -10,6 +10,29 @@ if [[ -n "${MOCK_CALLS_LOG:-}" ]]; then
 	printf '%s %s\n' "$(basename "$0")" "$*" >>"$MOCK_CALLS_LOG"
 fi
 
+if [[ -n "${MOCK_BRIDGE_LINKS:-}" ]]; then
+	if [[ "$*" == "${MOCK_BRIDGE_FAIL:-}" ]]; then exit 1; fi
+	# shellcheck disable=SC2016 # jq variables
+	case "$*" in
+	"-j -d addr show")
+		cat "$MOCK_BRIDGE_LINKS"
+		exit 0
+		;;
+	"link add name dpistack-br0 type bridge")
+		filter='. + [{ifname:"dpistack-br0",linkinfo:{info_kind:"bridge"}}]'
+		;;
+	"link set dev dpistack-br0 alias "*) filter='(.[]|select(.ifname==$p)).ifalias=$v' ;;
+	"link set dev "*" master dpistack-br0") filter='(.[]|select(.ifname==$p)).master=$v' ;;
+	"link delete dev dpistack-br0 type bridge") filter='map(select(.ifname!="dpistack-br0") | if .master=="dpistack-br0" then del(.master) else . end)' ;;
+	*) filter="" ;;
+	esac
+	if [[ -n "$filter" ]]; then
+		jq --arg p "$4" --arg v "$6" "$filter" "$MOCK_BRIDGE_LINKS" >"$MOCK_BRIDGE_LINKS.next" &&
+			mv "$MOCK_BRIDGE_LINKS.next" "$MOCK_BRIDGE_LINKS"
+		exit $?
+	fi
+fi
+
 if [[ "$1" == "link" && "$2" == "show" && -n "${3:-}" ]]; then
 	iface="$3"
 	IFS=',' read -ra existing <<<"${MOCK_IP_EXISTING_IFACES:-}"
