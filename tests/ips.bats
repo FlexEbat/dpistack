@@ -377,3 +377,94 @@ nft_only_path() {
 	grep -q '^SURICATA_MODE=ids$' "$CONF_FILE"
 	rm -rf "$EMPTY_BIN"
 }
+
+gateway_fixture() {
+	unset SSH_CONNECTION
+	cat >"$CLOCK_BIN/sysctl" <<'STUB'
+#!/usr/bin/env bash
+echo "sysctl $*" >>"$MOCK_CALLS_LOG"
+case "$*" in
+"-n net.ipv4.ip_forward") echo 0 ;;
+"-n net.ipv6.conf.all.forwarding") echo 1 ;;
+"-q -w net.ipv6.conf.all.forwarding=1")
+	if [[ -e "$DPISTACK_ROOT/fail-once" ]]; then
+		rm "$DPISTACK_ROOT/fail-once"
+		exit 1
+	fi
+	;;
+esac
+STUB
+	chmod +x "$CLOCK_BIN/sysctl"
+	export PATH="$CLOCK_BIN:$PATH"
+	installed --set IFACES=eth1
+}
+
+@test "gateway: timer precedes dual-stack forwarding, rollback keeps unrelated rules and restores both values" {
+	gateway_fixture
+	"$CTL" settings set --apply CAPTURE_TOPOLOGY=gateway
+	grep -q 'gateway=yes' "$PENDING"
+	[ "$(grep -E 'systemd-run .*mode-rollback|sysctl -q -w|iptables -w -N DPISTACK_GW' "$MOCK_CALLS_LOG" | head -1 | cut -d' ' -f1)" = systemd-run ]
+	for f in "$STATE4" "$STATE6"; do
+		grep -q 'DPISTACK_GW -i eth1 -o enp2s0 -j ACCEPT' "$f"
+		grep -q 'DPISTACK_GW -i enp2s0 -o eth1 .*ESTABLISHED,RELATED -j ACCEPT' "$f"
+	done
+	grep -q 'DPISTACK_GW -j DROP' "$STATE4"
+	run "$CTL" mode ips
+	[ "$status" -eq 3 ]
+	"$CTL" mode-rollback
+	grep -q '^CAPTURE_TOPOLOGY=local$' "$CONF_FILE"
+	grep -q 'sysctl -q -w net.ipv4.ip_forward=0' "$MOCK_CALLS_LOG"
+	grep -q 'sysctl -q -w net.ipv6.conf.all.forwarding=1' "$MOCK_CALLS_LOG"
+	grep -q 'FORWARD -j MYCHAIN' "$STATE4"
+	[ ! -e "$PENDING" ]
+	! grep -q DPISTACK_GW "$STATE4" "$STATE6"
+}
+
+@test "gateway: confirmed mode survives boot and switching to local removes forwarding" {
+	gateway_fixture
+	"$CTL" settings set --apply CAPTURE_TOPOLOGY=gateway
+	"$CTL" mode-confirm
+	[ ! -e "$PENDING" ]
+	: >"$STATE4"
+	: >"$STATE6"
+	"$CTL" fw restore
+	"$CTL" fw restore
+	[ "$(grep -c 'FORWARD -j DPISTACK_GW' "$STATE4")" -eq 1 ]
+	"$CTL" settings set --apply CAPTURE_TOPOLOGY=local
+	! grep -q DPISTACK_GW "$STATE4" "$STATE6"
+}
+
+@test "gateway: missing LAN, management interface and missing timer are refused" {
+	gateway_fixture
+	for lan in absent enp2s0 lo eth1,enp2s0; do
+		run "$CTL" settings check CAPTURE_TOPOLOGY=gateway IFACES="$lan"
+		[ "$status" -eq 3 ]
+	done
+	SSH_CONNECTION="192.0.2.1 22 192.0.2.2 22" MOCK_IP_MGMT_IFACE=eth1 run "$CTL" settings check CAPTURE_TOPOLOGY=gateway
+	[ "$status" -eq 3 ]
+	[[ "$output" == *"SSH management"* ]]
+	MOCK_SYSTEMD_RUN_EXIT=1 run "$CTL" settings set --apply CAPTURE_TOPOLOGY=gateway
+	[ "$status" -ne 0 ]
+	[ ! -e "$PENDING" ]
+	! grep -qE 'sysctl -q -w|iptables -w -N DPISTACK_GW' "$MOCK_CALLS_LOG"
+}
+
+@test "gateway: nft restricts return traffic and protects unrelated interfaces" {
+	export MOCK_NFT_STATE="$DPISTACK_ROOT/gateway.nft"
+	source "$REPO_DIR/lib/ips.sh"
+	gateway_rules eth1 enp2s0 nft 0 0
+	grep -q 'iifname "eth1" oifname "enp2s0" accept' "$MOCK_NFT_STATE"
+	grep -q 'ct state established,related accept' "$MOCK_NFT_STATE"
+	grep -q 'meta nfproto ipv6 drop' "$MOCK_NFT_STATE"
+}
+
+@test "gateway: partial forwarding failure immediately restores the baseline" {
+	gateway_fixture
+	touch "$DPISTACK_ROOT/fail-once"
+	run "$CTL" settings set --apply CAPTURE_TOPOLOGY=gateway
+	[ "$status" -ne 0 ]
+	grep -q 'sysctl -q -w net.ipv4.ip_forward=0' "$MOCK_CALLS_LOG"
+	[ ! -e "$PENDING" ]
+	grep -q '^CAPTURE_TOPOLOGY=local$' "$CONF_FILE"
+	! grep -q DPISTACK_GW "$STATE4" "$STATE6"
+}

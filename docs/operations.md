@@ -4,6 +4,14 @@ English | [Русский](operations.ru.md)
 
 All commands run as root (`sudo dpistack ...`). `dpistack` without arguments opens the control menu; `dpistack help` prints the commands grouped by task.
 
+## Gateway capture
+
+Use a native IDS sensor with one LAN interface and a separate uplink. IPv4 and IPv6 default routes must use the same uplink when both exist. Keep management access separate from the LAN. Configure the addresses and return routes first. dpistack leaves NAT, routes and existing firewall policies in place. If the uplink uses IPv6 router advertisements, check that it retains its route while forwarding is enabled.
+
+1. In Settings → Traffic capture, set `IFACES` to the LAN interface and `CAPTURE_TOPOLOGY` to `gateway`. Apply both together. The equivalent command for a LAN named `lan0` is `sudo dpistack settings set --apply IFACES=lan0 CAPTURE_TOPOLOGY=gateway`.
+2. Verify management access and connectivity from a LAN client that uses the sensor as its router. In Components, press **Confirm gateway** or run `sudo dpistack mode-confirm` within 120 seconds. Check the countdown with `sudo dpistack mode status`.
+3. Check Capture visibility on Network after client traffic reaches the sensor. If you skip confirmation or reboot before confirming, forwarding reverts. The selected capture interface stays in place. To stop forwarding later, apply `CAPTURE_TOPOLOGY=local` before changing interfaces or switching to IPS.
+
 ## Getting help
 
 - `dpistack help` the commands grouped by task, with the exit codes; `dpistack help --all` the flat reference with every option; `dpistack help settings` which of `settings set`, `reconfigure` and `config write` to use; `dpistack help ids` the component and config names.

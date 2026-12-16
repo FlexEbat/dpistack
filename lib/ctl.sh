@@ -72,7 +72,7 @@ Usage: dpistack <command> [arguments]
   iface list|add|remove [name]        capture interfaces
   mode ids|ips [--confirm-timeout S] Suricata mode; ips rolls back by itself without mode-confirm (default 120 s)
   mode status [--json]               mode, method and countdown
-  mode-confirm                       confirm the switch to ips
+  mode-confirm                       confirm IPS or gateway forwarding
   ips status [--json]                the IPS page: readiness, counters, drop rules, latest blocked events
   ips test [--sid N,...] [--pcap NAME] [--json]
                                      replays a shipped pcap offline and reports which rules would drop
@@ -1617,7 +1617,11 @@ cmd_mode_status() {
 		printf '{"mode":"%s","method":"%s","pending":%s,"remaining_sec":%d}\n' "$mode" "$method" "$pending" "$remaining"
 	else
 		echo "mode: $mode (method $method)"
-		[[ "$pending" == "true" ]] && echo "waiting for mode-confirm: ${remaining} s until the rollback to ids"
+		if gateway_pending; then
+			echo "waiting for mode-confirm: ${remaining} s until gateway forwarding reverts"
+		elif [[ "$pending" == "true" ]]; then
+			echo "waiting for mode-confirm: ${remaining} s until the rollback to ids"
+		fi
 	fi
 	return 0
 }
@@ -1649,6 +1653,9 @@ cmd_mode() {
 	((timeout >= MODE_TIMEOUT_MIN && timeout <= MODE_TIMEOUT_MAX)) ||
 		fail 2 "mode: --confirm-timeout from $MODE_TIMEOUT_MIN to $MODE_TIMEOUT_MAX seconds"
 
+	if [[ -e "$(path_gateway)" ]] || gateway_pending; then
+		fail 3 "Switch to local capture before changing protection mode"
+	fi
 	if [[ "$target" == "ids" ]]; then
 		mode_go_ids
 		echo "ids mode"
@@ -1690,6 +1697,10 @@ cmd_mode() {
 
 cmd_mode_confirm() {
 	[[ $# -eq 0 ]] || fail 2 "mode-confirm: no arguments"
+	if gateway_pending; then
+		gateway_locked gateway_confirm || fail 3 "gateway confirmation expired or unavailable"
+		return 0
+	fi
 	local deadline
 	deadline=$(mode_pending_deadline)
 	[[ -n "$deadline" ]] || fail 3 "mode-confirm: nothing to confirm (there is no switch to ips or it has already rolled back)"
@@ -1704,6 +1715,10 @@ cmd_mode_confirm() {
 # mode-rollback runs from the timer (and at boot): an unconfirmed switch
 # goes back to ids, the DPISTACK rules go away.
 cmd_mode_rollback() {
+	if gateway_pending; then
+		gateway_locked gateway_rollback || fail 1 "could not roll back gateway forwarding"
+		return 0
+	fi
 	[[ -n "$(mode_pending_deadline)" ]] || return 0
 	mode_go_ids
 	echo "ips mode not confirmed, back to ids"
@@ -1721,6 +1736,8 @@ cmd_fw() {
 		# is put back as the config says.
 		if [[ -n "$(mode_pending_deadline)" ]]; then
 			cmd_mode_rollback
+		elif [[ -f "$(path_gateway)" ]]; then
+			gateway_locked gateway_restore || fail 1 "could not restore gateway forwarding"
 		elif [[ "$(conf_get SURICATA_MODE ids)" == "ips" && "$(conf_get IPS_METHOD nfq)" == "nfq" ]]; then
 			ips_fw_apply "$(conf_get IPS_NFQ_CHAINS INPUT,OUTPUT,FORWARD)" || fail 1 "fw restore: the firewall refused"
 		elif ips_fw_present; then

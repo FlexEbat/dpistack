@@ -27,6 +27,19 @@ run_install() {
 		--set SURICATA_SOURCE=oisf --set NDPI_ENABLE=no "$@"
 }
 
+@test "capture topology: local works, reserved modes and unknown values fail before setup" {
+	run_install --set CAPTURE_TOPOLOGY=local
+	[ "$status" -eq 0 ]
+	for mode in bridge tunnel; do
+		run_install --set CAPTURE_TOPOLOGY="$mode"
+		[ "$status" -eq 2 ]
+		[[ "$output" == *"CAPTURE_TOPOLOGY=$mode: not supported yet"* ]]
+	done
+	run_install --set CAPTURE_TOPOLOGY=unknown
+	[ "$status" -eq 2 ]
+	[[ "$output" == *"allowed: local,gateway,bridge,tunnel"* ]]
+}
+
 @test "unknown key exits 2 with a readable message" {
 	run_install --set NOT_A_REAL_KEY=1
 	[ "$status" -eq 2 ]

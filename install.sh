@@ -459,7 +459,7 @@ cmd_install() {
 	panel_password_apply
 	config_generate_metrics_token_if_needed
 	validate_or_die
-	autodetect_iface
+	[[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == gateway ]] || autodetect_iface
 
 	echo "Final config:"
 	config_print_summary
@@ -500,6 +500,7 @@ cmd_install() {
 		run_apply
 		selinux_relabel_installed
 	fi
+	gateway_reconcile
 	verify_final_report
 	report_dead_parts
 	panel_report_metrics
@@ -509,6 +510,13 @@ cmd_install() {
 	pending_baseline
 	pending_notice
 	return 0
+}
+
+gateway_reconcile() {
+	[[ "$DRY_RUN" != 1 ]] || return 0
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == gateway || -f "$(path_gateway)" ]]; then
+		gateway_locked gateway_apply || die 1 "could not apply capture topology, check forwarding and the rollback timer"
+	fi
 }
 
 cmd_reconfigure() {
@@ -529,6 +537,7 @@ cmd_reconfigure() {
 	config_diff_and_steps "$(path_conf)"
 
 	if [[ "$CONFIG_CHANGE_WEIGHT" == "none" ]]; then
+		gateway_reconcile
 		echo "no changes"
 		return 0
 	fi
@@ -584,6 +593,7 @@ cmd_reconfigure() {
 	done
 	selinux_relabel_installed
 
+	gateway_reconcile
 	panel_report_metrics
 	echo "config applied"
 	return 0
@@ -701,6 +711,13 @@ cmd_uninstall() {
 	if [[ "$DRY_RUN" == "1" ]]; then
 		echo "dry-run: iptables: remove the jumps to DPISTACK and the chain itself, delete $(path_fw_unit)"
 	else
+		if [[ -f "$(path_gateway)" ]]; then
+			gateway_locked gateway_remove || die 1 "could not restore gateway forwarding"
+			if gateway_pending; then
+				rm -f "$(path_mode_pending)"
+				mode_cancel_timer
+			fi
+		fi
 		ips_fw_remove
 	fi
 	run systemctl disable dpistack-fw.service 2>/dev/null || true

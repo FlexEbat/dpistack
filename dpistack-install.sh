@@ -494,7 +494,7 @@ cmd_install() {
 	panel_password_apply
 	config_generate_metrics_token_if_needed
 	validate_or_die
-	autodetect_iface
+	[[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == gateway ]] || autodetect_iface
 
 	echo "Final config:"
 	config_print_summary
@@ -535,6 +535,7 @@ cmd_install() {
 		run_apply
 		selinux_relabel_installed
 	fi
+	gateway_reconcile
 	verify_final_report
 	report_dead_parts
 	panel_report_metrics
@@ -544,6 +545,13 @@ cmd_install() {
 	pending_baseline
 	pending_notice
 	return 0
+}
+
+gateway_reconcile() {
+	[[ "$DRY_RUN" != 1 ]] || return 0
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == gateway || -f "$(path_gateway)" ]]; then
+		gateway_locked gateway_apply || die 1 "could not apply capture topology, check forwarding and the rollback timer"
+	fi
 }
 
 cmd_reconfigure() {
@@ -564,6 +572,7 @@ cmd_reconfigure() {
 	config_diff_and_steps "$(path_conf)"
 
 	if [[ "$CONFIG_CHANGE_WEIGHT" == "none" ]]; then
+		gateway_reconcile
 		echo "no changes"
 		return 0
 	fi
@@ -619,6 +628,7 @@ cmd_reconfigure() {
 	done
 	selinux_relabel_installed
 
+	gateway_reconcile
 	panel_report_metrics
 	echo "config applied"
 	return 0
@@ -736,6 +746,13 @@ cmd_uninstall() {
 	if [[ "$DRY_RUN" == "1" ]]; then
 		echo "dry-run: iptables: remove the jumps to DPISTACK and the chain itself, delete $(path_fw_unit)"
 	else
+		if [[ -f "$(path_gateway)" ]]; then
+			gateway_locked gateway_remove || die 1 "could not restore gateway forwarding"
+			if gateway_pending; then
+				rm -f "$(path_mode_pending)"
+				mode_cancel_timer
+			fi
+		fi
 		ips_fw_remove
 	fi
 	run systemctl disable dpistack-fw.service 2>/dev/null || true
@@ -2828,7 +2845,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.112.0"
+DPISTACK_VERSION="0.113.0"
 
 : "${DRY_RUN:=0}"
 
@@ -3331,6 +3348,10 @@ config_validate() {
 		fi
 	done
 
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == gateway ]] && ! gateway_check; then
+		errors=$((errors + 1))
+	fi
+
 	# An address that cannot exist breaks Suricata or the firewall rule at run time.
 	for key in HOME_NET LAN_CIDR BIND_ADDR; do
 		if ! msg=$(schema_address_problem "$key" "${CONF[$key]:-}"); then
@@ -3821,7 +3842,7 @@ Usage: dpistack <command> [arguments]
   iface list|add|remove [name]        capture interfaces
   mode ids|ips [--confirm-timeout S] Suricata mode; ips rolls back by itself without mode-confirm (default 120 s)
   mode status [--json]               mode, method and countdown
-  mode-confirm                       confirm the switch to ips
+  mode-confirm                       confirm IPS or gateway forwarding
   ips status [--json]                the IPS page: readiness, counters, drop rules, latest blocked events
   ips test [--sid N,...] [--pcap NAME] [--json]
                                      replays a shipped pcap offline and reports which rules would drop
@@ -5366,7 +5387,11 @@ cmd_mode_status() {
 		printf '{"mode":"%s","method":"%s","pending":%s,"remaining_sec":%d}\n' "$mode" "$method" "$pending" "$remaining"
 	else
 		echo "mode: $mode (method $method)"
-		[[ "$pending" == "true" ]] && echo "waiting for mode-confirm: ${remaining} s until the rollback to ids"
+		if gateway_pending; then
+			echo "waiting for mode-confirm: ${remaining} s until gateway forwarding reverts"
+		elif [[ "$pending" == "true" ]]; then
+			echo "waiting for mode-confirm: ${remaining} s until the rollback to ids"
+		fi
 	fi
 	return 0
 }
@@ -5398,6 +5423,9 @@ cmd_mode() {
 	((timeout >= MODE_TIMEOUT_MIN && timeout <= MODE_TIMEOUT_MAX)) ||
 		fail 2 "mode: --confirm-timeout from $MODE_TIMEOUT_MIN to $MODE_TIMEOUT_MAX seconds"
 
+	if [[ -e "$(path_gateway)" ]] || gateway_pending; then
+		fail 3 "Switch to local capture before changing protection mode"
+	fi
 	if [[ "$target" == "ids" ]]; then
 		mode_go_ids
 		echo "ids mode"
@@ -5439,6 +5467,10 @@ cmd_mode() {
 
 cmd_mode_confirm() {
 	[[ $# -eq 0 ]] || fail 2 "mode-confirm: no arguments"
+	if gateway_pending; then
+		gateway_locked gateway_confirm || fail 3 "gateway confirmation expired or unavailable"
+		return 0
+	fi
 	local deadline
 	deadline=$(mode_pending_deadline)
 	[[ -n "$deadline" ]] || fail 3 "mode-confirm: nothing to confirm (there is no switch to ips or it has already rolled back)"
@@ -5453,6 +5485,10 @@ cmd_mode_confirm() {
 # mode-rollback runs from the timer (and at boot): an unconfirmed switch
 # goes back to ids, the DPISTACK rules go away.
 cmd_mode_rollback() {
+	if gateway_pending; then
+		gateway_locked gateway_rollback || fail 1 "could not roll back gateway forwarding"
+		return 0
+	fi
 	[[ -n "$(mode_pending_deadline)" ]] || return 0
 	mode_go_ids
 	echo "ips mode not confirmed, back to ids"
@@ -5470,6 +5506,8 @@ cmd_fw() {
 		# is put back as the config says.
 		if [[ -n "$(mode_pending_deadline)" ]]; then
 			cmd_mode_rollback
+		elif [[ -f "$(path_gateway)" ]]; then
+			gateway_locked gateway_restore || fail 1 "could not restore gateway forwarding"
 		elif [[ "$(conf_get SURICATA_MODE ids)" == "ips" && "$(conf_get IPS_METHOD nfq)" == "nfq" ]]; then
 			ips_fw_apply "$(conf_get IPS_NFQ_CHAINS INPUT,OUTPUT,FORWARD)" || fail 1 "fw restore: the firewall refused"
 		elif ips_fw_present; then
@@ -8609,6 +8647,7 @@ ips_status() {
 	method=$(conf_get IPS_METHOD nfq)
 	chains=$(conf_get IPS_NFQ_CHAINS INPUT,OUTPUT,FORWARD)
 	deadline=$(mode_pending_deadline)
+	if gateway_pending; then deadline=""; fi
 	if [[ -n "$deadline" ]]; then
 		now=$(mode_now)
 		remaining=$((deadline - now))
@@ -8792,6 +8831,223 @@ cmd_ips() {
 	*) fail 2 "ips: status [--json] | test [--sid N,...] [--pcap NAME] [--json] | block|allow list|add|remove|prune" ;;
 	esac
 }
+
+# Gateway capture uses the LAN in IFACES and a single, distinct uplink.
+# Store the validated pair for early boot, before routes exist.
+gateway_uplink() {
+	local routes
+	routes=$(ip -4 route show default && ip -6 route show default) || return 1
+	awk '/^default / {for (i=1;i<NF;i++) if ($i=="dev") print $(i+1)}' <<<"$routes" | sort -u
+}
+
+gateway_pair_valid() {
+	[[ "$1" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,14}$ && "$2" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,14}$ &&
+		"$1" != lo && "$2" != lo && "$1" != "$2" ]]
+}
+
+gateway_check() {
+	local lan="${CONF[IFACES]:-}" wan backend peer management
+	if [[ "${CONF[SURICATA_ENABLE]:-yes}" != yes || "${CONF[SURICATA_RUNTIME]:-native}" != native || "${CONF[SURICATA_MODE]:-ids}" != ids ]]; then
+		echo "CAPTURE_TOPOLOGY=gateway needs native Suricata in IDS mode"
+		return 1
+	fi
+	wan=$(gateway_uplink) || return 1
+	if ! gateway_pair_valid "$lan" "$wan" || ! net_iface_exists "$lan" || ! net_iface_exists "$wan"; then
+		echo "CAPTURE_TOPOLOGY=gateway needs one existing LAN interface in IFACES, separate from the single default-route interface"
+		return 1
+	fi
+	peer="${SSH_CONNECTION:-}"
+	peer="${peer%% *}"
+	if [[ -n "$peer" ]]; then
+		if [[ ! "$peer" =~ ^[0-9a-fA-F:.]+$ ]] || ! management=$(ip route get "$peer" | awk '{for(i=1;i<NF;i++) if($i=="dev") print $(i+1)}') ||
+			[[ -z "$management" || "$lan" == "$management" ]]; then
+			echo "CAPTURE_TOPOLOGY=gateway needs a LAN interface separate from SSH management"
+			return 1
+		fi
+	fi
+	backend=$(ips_backend)
+	if [[ -z "$backend" ]] || { [[ "$backend" == iptables ]] && ! command -v ip6tables >/dev/null; }; then
+		echo "CAPTURE_TOPOLOGY=gateway needs iptables and ip6tables or nft"
+		return 1
+	fi
+	if [[ -f "$(path_gateway)" ]]; then
+		if [[ "$(cut -d' ' -f1-3 "$(path_gateway)")" != "$lan $wan $backend" ]]; then
+			echo "Switch to local capture before changing gateway interfaces or firewall backend"
+			return 1
+		fi
+	elif [[ -e "$(path_mode_pending)" ]]; then
+		echo "Confirm or roll back the pending mode first"
+		return 1
+	fi
+}
+
+gateway_pending() {
+	grep -qx 'gateway=yes' "$(path_mode_pending)" 2>/dev/null
+}
+
+# Do not open unrelated forwarding paths when routing was previously off.
+# Keep existing firewall policy ahead of our jump and never add NAT.
+gateway_rules() {
+	local lan="$1" wan="$2" backend="$3" v4="$4" v6="$5" tool old
+	gateway_pair_valid "$lan" "$wan" || return 1
+	if [[ "$backend" == nft ]]; then
+		{
+			echo 'add table inet dpistack_gateway'
+			echo 'delete table inet dpistack_gateway'
+			echo 'table inet dpistack_gateway {'
+			echo ' chain forward {'
+			echo '  type filter hook forward priority 0; policy accept;'
+			printf '  iifname "%s" oifname "%s" accept\n' "$lan" "$wan"
+			printf '  iifname "%s" oifname "%s" ct state established,related accept\n' "$wan" "$lan"
+			[[ "$v4" == 0 ]] && echo '  meta nfproto ipv4 drop'
+			[[ "$v6" == 0 ]] && echo '  meta nfproto ipv6 drop'
+			echo ' }'
+			echo '}'
+		} | nft -f -
+		return
+	fi
+	for tool in iptables ip6tables; do
+		old="$v4"
+		[[ "$tool" == ip6tables ]] && old="$v6"
+		"$tool" -w -N DPISTACK_GW || return 1
+		"$tool" -w -A DPISTACK_GW -i "$lan" -o "$wan" -j ACCEPT || return 1
+		"$tool" -w -A DPISTACK_GW -i "$wan" -o "$lan" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT || return 1
+		if [[ "$old" == 0 ]]; then
+			"$tool" -w -A DPISTACK_GW -j DROP || return 1
+		fi
+		"$tool" -w -A FORWARD -j DPISTACK_GW || return 1
+	done
+}
+
+gateway_forward() {
+	sysctl -q -w "net.ipv4.ip_forward=$1" &&
+		sysctl -q -w "net.ipv6.conf.all.forwarding=$2"
+}
+
+gateway_remove() {
+	local lan wan backend v4 v6 tool
+	[[ -f "$(path_gateway)" ]] || return 0
+	read -r lan wan backend v4 v6 <"$(path_gateway)" || return 1
+	gateway_forward "$v4" "$v6" || return 1
+	if [[ "$backend" == nft ]]; then
+		if nft list table inet dpistack_gateway >/dev/null 2>&1; then
+			nft delete table inet dpistack_gateway || return 1
+		fi
+	else
+		for tool in iptables ip6tables; do
+			command -v "$tool" >/dev/null || return 1
+			if "$tool" -w -C FORWARD -j DPISTACK_GW 2>/dev/null; then
+				"$tool" -w -D FORWARD -j DPISTACK_GW || return 1
+			fi
+			if "$tool" -w -n -L DPISTACK_GW >/dev/null 2>&1; then
+				"$tool" -w -F DPISTACK_GW && "$tool" -w -X DPISTACK_GW || return 1
+			fi
+		done
+	fi
+	rm -f "$(path_gateway)"
+}
+
+gateway_reset() {
+	gateway_remove || return 1
+	# Only the topology changes. Suricata is already listening on IFACES.
+	sed 's/^CAPTURE_TOPOLOGY=gateway$/CAPTURE_TOPOLOGY=local/' "$(path_conf)" | atomic_write "$(path_conf)" || return 1
+	state_write_value applied.CAPTURE_TOPOLOGY local
+	rm -f "$(path_mode_pending)"
+}
+
+gateway_start() {
+	local lan="$1" wan="$2" backend="$3" v4 v6 tool
+	v4=$(sysctl -n net.ipv4.ip_forward) || return 1
+	v6=$(sysctl -n net.ipv6.conf.all.forwarding) || return 1
+	[[ "$v4" =~ ^[01]$ && "$v6" =~ ^[01]$ ]] || return 1
+	if [[ "$backend" == nft ]]; then
+		if nft list table inet dpistack_gateway >/dev/null 2>&1; then return 1; fi
+	else
+		for tool in iptables ip6tables; do
+			if "$tool" -w -n -L DPISTACK_GW >/dev/null 2>&1; then return 1; fi
+		done
+	fi
+	printf '%s %s %s %s %s\n' "$lan" "$wan" "$backend" "$v4" "$v6" | atomic_write "$(path_gateway)" 0600 || return 1
+	gateway_rules "$lan" "$wan" "$backend" "$v4" "$v6" && gateway_forward 1 1
+}
+
+gateway_apply() {
+	local lan="${CONF[IFACES]:-}" wan backend deadline
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" != gateway ]]; then
+		gateway_remove || return 1
+		if gateway_pending; then
+			rm -f "$(path_mode_pending)"
+			mode_cancel_timer
+		fi
+		return 0
+	fi
+	[[ ! -e "$(path_gateway)" ]] || return 0
+	# The timer calls the installed command, which may predate this checkout.
+	if [[ ! -x "$(path_ctl_bin)" || ! -f "$(path_fw_unit)" ]] ||
+		! cmp -s "$SCRIPT_DIR/lib/ips.sh" "$(path_installer_copy_dir)/lib/ips.sh" ||
+		! cmp -s "$SCRIPT_DIR/lib/ctl.sh" "$(path_installer_copy_dir)/lib/ctl.sh"; then
+		echo "Install the current dpistack command and boot unit before enabling gateway forwarding" >&2
+		return 1
+	fi
+	gateway_check || return 1
+	wan=$(gateway_uplink) || return 1
+	backend=$(ips_backend)
+	deadline=$(($(mode_now) + MODE_TIMEOUT_DEFAULT))
+	printf 'deadline=%s\ngateway=yes\n' "$deadline" | atomic_write "$(path_mode_pending)" 0600 || return 1
+	if ! systemd-run --unit="$MODE_ROLLBACK_UNIT" --on-active="${MODE_TIMEOUT_DEFAULT}s" --timer-property=AccuracySec=1s \
+		"$(path_ctl_bin)" mode-rollback >/dev/null 2>&1; then
+		gateway_reset
+		return 1
+	fi
+	if ! gateway_start "$lan" "$wan" "$backend" || (($(mode_now) >= deadline)); then
+		gateway_reset && mode_cancel_timer
+		return 1
+	fi
+	echo "Gateway forwarding enabled. Check connectivity and run dpistack mode-confirm within $MODE_TIMEOUT_DEFAULT seconds or forwarding will revert."
+}
+
+# Serialize timer expiry, confirmation and setup. Never cancel the timer
+# from its own service, and never let a late confirmation undo a rollback.
+gateway_locked() (
+	local fd
+	mkdir -p "$(path_state_dir)" || return 1
+	exec {fd}>"$(path_gateway).lock" || return 1
+	flock -x "$fd" || return 1
+	"$@"
+)
+
+gateway_confirm() {
+	local deadline
+	deadline=$(mode_pending_deadline)
+	gateway_pending && [[ -f "$(path_gateway)" && "$deadline" =~ ^[0-9]+$ ]] && (($(mode_now) < deadline)) || return 1
+	rm -f "$(path_mode_pending)" || return 1
+	mode_cancel_timer
+	echo "Gateway forwarding confirmed"
+}
+
+gateway_rollback() {
+	gateway_pending || return 0
+	gateway_reset || return 1
+	echo "Gateway forwarding reverted to local capture"
+}
+
+gateway_restore() {
+	local lan wan backend v4 v6
+	[[ -e "$(path_gateway)" ]] || return 0
+	read -r lan wan backend v4 v6 <"$(path_gateway)" || return 1
+	if [[ "$(conf_get CAPTURE_TOPOLOGY local)" != gateway || "$(conf_get IFACES '')" != "$lan" ]]; then
+		gateway_remove
+		return
+	fi
+	if [[ "$backend" == iptables ]] && iptables -w -C FORWARD -j DPISTACK_GW 2>/dev/null && ip6tables -w -C FORWARD -j DPISTACK_GW 2>/dev/null; then
+		gateway_forward 1 1
+		return
+	fi
+	if ! gateway_rules "$lan" "$wan" "$backend" "$v4" "$v6" || ! gateway_forward 1 1; then
+		gateway_reset
+		return 1
+	fi
+}
 DPISTACK_BUNDLE_END
 put lib/key_hints.sh 644 <<'DPISTACK_BUNDLE_END'
 #!/usr/bin/env bash
@@ -8817,6 +9073,7 @@ declare -gA KEY_HINT=(
 	[PIN_VERSIONS]='Pin the installed versions so a system update does not change them.'
 	[SURICATA_MODE]='ids only watches, ips can block. Switching is best done on the Components screen.'
 	[IFACES]='Interfaces Suricata captures from, comma separated.'
+	[CAPTURE_TOPOLOGY]='Local captures on IFACES. Gateway forwards IPv4 and IPv6 from one LAN interface to a separate default uplink. Use native IDS and confirm in Components within 120 seconds.'
 	[BPF_FILTER]='BPF filter: which traffic to skip or to analyze. Examples: not port 22, host 10.0.0.5, net 192.168.0.0/16 and not port 53. Empty: all the traffic.'
 	[CAPTURE_THREADS]='Capture threads per interface: auto (one per receive queue) or a number. Raise it when the drop rate is high and CPUs are idle.'
 	[CAPTURE_TPACKET]='AF_PACKET ring version: auto (Suricata decides), v2 or v3. v3 is faster on busy links; IPS over AF_PACKET needs v2.'
@@ -11519,6 +11776,7 @@ path_suricata_nic_dropin() { echo "${DPISTACK_ROOT}/etc/systemd/system/suricata.
 path_suricata_mode_dropin() { echo "${DPISTACK_ROOT}/etc/systemd/system/suricata.service.d/dpistack-mode.conf"; }
 path_fw_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-fw.service"; }
 path_mode_pending() { echo "$(path_state_dir)/mode.pending"; }
+path_gateway() { echo "$(path_state_dir)/gateway.state"; }
 path_nodeexp_bin() { echo "${DPISTACK_ROOT}/usr/local/bin/node_exporter"; }
 path_nodeexp_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-node-exporter.service"; }
 path_grafana_home() { echo "${DPISTACK_ROOT}/opt/dpistack/grafana"; }
@@ -13252,7 +13510,10 @@ SCHEMA_PATTERN[DETECT_NOTIFY_CHANNELS]='^([a-z]+(,[a-z]+)*)?$'
 SCHEMA_PATTERN[METRICS_TOKEN]='^[A-Za-z0-9._~-]+$'
 unset _url _cidr _word
 
-declare -A SCHEMA_NOT_YET_SUPPORTED
+declare -A SCHEMA_NOT_YET_SUPPORTED=(
+	["CAPTURE_TOPOLOGY=bridge"]=1
+	["CAPTURE_TOPOLOGY=tunnel"]=1
+)
 
 _schema_add() {
 	# _schema_add <row as documented above>
@@ -13292,6 +13553,7 @@ schema_init() {
 
 	_schema_add 'SURICATA_MODE|enum|ids|ids,ips|advanced|capture|suricata|light|no'
 	_schema_add 'IFACES|free|enp2s0||basic|capture|suricata ntopng|light|no'
+	_schema_add 'CAPTURE_TOPOLOGY|enum|local|local,gateway,bridge,tunnel|basic|capture|suricata|light|no'
 	_schema_add 'BPF_FILTER|free|||advanced|capture|suricata|light|no'
 	_schema_add 'CAPTURE_THREADS|free|auto||advanced|capture|suricata|light|no'
 	_schema_add 'CAPTURE_TPACKET|enum|auto|auto,v2,v3|advanced|capture|suricata|light|no'
@@ -13828,6 +14090,7 @@ SCHEMA_SINCE_TABLE="
 0.62.0: CADDY_DOMAIN
 0.64.0: PANEL_2FA_REQUIRED
 0.68.0: PANEL_2FA_GRACE_DAYS
+0.113.0: CAPTURE_TOPOLOGY
 "
 
 # schema_since <key> - the release that brought the key, or nothing.

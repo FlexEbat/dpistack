@@ -13,7 +13,7 @@ case "$*" in
 	script=$(cat)
 	[[ "${MOCK_EXIT:-0}" == 0 ]] || exit "$MOCK_EXIT"
 	# the table block is what stays; add/delete lines are the rebuild idiom
-	grep -q '^table inet dpistack {' <<<"$script" && printf '%s\n' "$script" | sed -n '/^table inet dpistack {/,$p' >"$state"
+	grep -Eq '^table inet dpistack(_gateway)? {' <<<"$script" && printf '%s\n' "$script" | sed -n '/^table inet dpistack\(_gateway\)\? {/,$p' >"$state"
 	exit 0
 	;;
 "list table inet dpistack")

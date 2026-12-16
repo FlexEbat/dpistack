@@ -85,7 +85,10 @@ SCHEMA_PATTERN[DETECT_NOTIFY_CHANNELS]='^([a-z]+(,[a-z]+)*)?$'
 SCHEMA_PATTERN[METRICS_TOKEN]='^[A-Za-z0-9._~-]+$'
 unset _url _cidr _word
 
-declare -A SCHEMA_NOT_YET_SUPPORTED
+declare -A SCHEMA_NOT_YET_SUPPORTED=(
+	["CAPTURE_TOPOLOGY=bridge"]=1
+	["CAPTURE_TOPOLOGY=tunnel"]=1
+)
 
 _schema_add() {
 	# _schema_add <row as documented above>
@@ -125,6 +128,7 @@ schema_init() {
 
 	_schema_add 'SURICATA_MODE|enum|ids|ids,ips|advanced|capture|suricata|light|no'
 	_schema_add 'IFACES|free|enp2s0||basic|capture|suricata ntopng|light|no'
+	_schema_add 'CAPTURE_TOPOLOGY|enum|local|local,gateway,bridge,tunnel|basic|capture|suricata|light|no'
 	_schema_add 'BPF_FILTER|free|||advanced|capture|suricata|light|no'
 	_schema_add 'CAPTURE_THREADS|free|auto||advanced|capture|suricata|light|no'
 	_schema_add 'CAPTURE_TPACKET|enum|auto|auto,v2,v3|advanced|capture|suricata|light|no'
@@ -661,6 +665,7 @@ SCHEMA_SINCE_TABLE="
 0.62.0: CADDY_DOMAIN
 0.64.0: PANEL_2FA_REQUIRED
 0.68.0: PANEL_2FA_GRACE_DAYS
+0.113.0: CAPTURE_TOPOLOGY
 "
 
 # schema_since <key> - the release that brought the key, or nothing.

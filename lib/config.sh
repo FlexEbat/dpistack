@@ -93,6 +93,10 @@ config_validate() {
 		fi
 	done
 
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == gateway ]] && ! gateway_check; then
+		errors=$((errors + 1))
+	fi
+
 	# An address that cannot exist breaks Suricata or the firewall rule at run time.
 	for key in HOME_NET LAN_CIDR BIND_ADDR; do
 		if ! msg=$(schema_address_problem "$key" "${CONF[$key]:-}"); then

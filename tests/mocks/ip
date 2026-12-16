@@ -19,6 +19,10 @@ if [[ "$1" == "link" && "$2" == "show" && -n "${3:-}" ]]; then
 	exit 1
 fi
 
+if [[ "$1" == route && "$2" == get && -n "${MOCK_IP_MGMT_IFACE:-}" ]]; then
+	echo "$3 dev $MOCK_IP_MGMT_IFACE"
+	exit 0
+fi
 args=" $* "
 if [[ "$args" == " -o addr show " ]]; then
 	# MOCK_IP_OWN: the addresses of this machine, "inet 10.0.0.1/24" per line

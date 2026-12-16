@@ -208,6 +208,8 @@
   "Components": "Компоненты",
   "Components and installation": "Компоненты и установка",
   "Configs": "Конфигурации",
+  "Confirm gateway": "Подтвердить шлюз",
+  "Gateway forwarding confirmed": "Пересылка пакетов на шлюзе подтверждена",
   "Confirm IPS": "Подтвердить IPS",
   "Confirmation": "Подтверждение",
   "Connections": "Соединения",
@@ -381,6 +383,7 @@
   "Interface": "Интерфейс",
   "Interface name": "Имя интерфейса",
   "Interfaces": "Интерфейсы",
+  "Local captures on IFACES. Gateway forwards IPv4 and IPv6 from one LAN interface to a separate default uplink. Use native IDS and confirm in Components within 120 seconds.": "В режиме local датчик слушает IFACES. В режиме gateway шлюз пересылает IPv4 и IPv6 из одного интерфейса ЛВС через отдельный интерфейс маршрута по умолчанию. Нужна IDS на хосте. Подтвердите в разделе «Компоненты» за 120 секунд.",
   "Interfaces Suricata captures from, comma separated.": "Интерфейсы, с которых Suricata снимает трафик, через запятую.",
   "Invalid": "Недопустимо",
   "It touches": "Затрагивает",
@@ -1689,6 +1692,10 @@
   {
    "en": "No data: {a}.",
    "ru": "Нет данных: {a}."
+  },
+  {
+   "en": "Check connectivity. Gateway forwarding reverts in {n} s unless confirmed.",
+   "ru": "Проверьте связь. Без подтверждения через {n} с шлюз вернётся к прежним настройкам."
   },
   {
    "en": "Confirm IPS: in {n} s the mode goes back to IDS.",
