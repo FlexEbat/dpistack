@@ -121,7 +121,7 @@ The two lists rank up to five rules and five addresses by alert count. Each addr
 
 **Inspection limits** shows the saved packet filter, event file settings and offload policy. A blank filter admits all packets that reach the capture interface. The latest bypass counter appears with its sample time when available. Choose **Check again** after saving settings.
 
-**Flow visibility** uses up to 500 recent flow records from the last 24 hours. The direction check needs packet counts in both directions. If expected replies are absent, check the mirror and return route. The TLS and QUIC share uses all sampled flows and counts only protocols identified by Suricata. Each flow record carries equal weight regardless of its size. No traffic is decrypted.
+**Flow visibility** uses up to 500 recent flow records from the last 24 hours. The direction check needs packet counts in both directions. If expected replies are absent, check the mirror and return route. The TLS and QUIC share uses all sampled flows and counts only protocols identified by Suricata. Each record carries equal weight in the flow share. The byte share counts bytes in both directions for flows with both counters. A large transfer can account for most of the bytes even when few flows use TLS or QUIC. No traffic is decrypted.
 
 Mode counts distinct pairs of addresses inside the saved `HOME_NET` in the same flow sample. Replies count with the original pair. A zero means the sample contains usable addresses but no matching pair. The `auto` setting uses 10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16.
 

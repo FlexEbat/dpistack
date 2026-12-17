@@ -106,7 +106,7 @@ export function flowSample(res, now, endpoints = []) {
   if (res?.available === false) return { error: "The event view is off." };
   if (res?.file_present === false) return { error: "eve.json does not exist yet: Suricata has not created it." };
   if (!Array.isArray(res?.events)) return { error: "No data" };
-  const sample = { total: 0, known: 0, oneWay: 0, tls: 0, quic: 0 };
+  const sample = { total: 0, known: 0, oneWay: 0, tls: 0, quic: 0, bytes: 0, encryptedBytes: 0, measured: 0 };
   for (const row of res.events) {
     const time = Date.parse(row?.time);
     const flow = row?.event?.flow;
@@ -116,19 +116,27 @@ export function flowSample(res, now, endpoints = []) {
     const app = String(row.event.app_proto || "").toLowerCase();
     if (app === "tls") sample.tls++;
     if (app === "quic") sample.quic++;
+    const counts = [flow.bytes_toserver, flow.bytes_toclient];
+    if (counts.every((n) => Number.isSafeInteger(n) && n >= 0)) {
+      const size = counts[0] + counts[1];
+      sample.measured++;
+      sample.bytes += size;
+      if (app === "tls" || app === "quic") sample.encryptedBytes += size;
+    }
     const up = flow.pkts_toserver;
     const down = flow.pkts_toclient;
     if (![up, down].every((v) => Number.isSafeInteger(v) && v >= 0) || up + down === 0) continue;
     sample.known++;
     if (up === 0 || down === 0) sample.oneWay++;
   }
+  if (!Number.isSafeInteger(sample.bytes)) sample.bytes = sample.encryptedBytes = null;
   return sample;
 }
 
 export function fraction(count, total) {
   if (!total) return "No data";
   const percent = (count / total).toLocaleString(numberLocale(), { style: "percent", maximumFractionDigits: 1 });
-  return count + " / " + total + " · " + percent;
+  return count.toLocaleString(numberLocale()) + " / " + total.toLocaleString(numberLocale()) + " · " + percent;
 }
 
 export function renderFlows(area, sample, pairs = null) {
@@ -141,9 +149,12 @@ export function renderFlows(area, sample, pairs = null) {
   const encrypted = section("Flows identified as TLS or QUIC", fraction(sample.tls + sample.quic, sample.total),
     "The sensor can observe timing and sizes but cannot decrypt the payload. Other encrypted protocols may also be present.");
   encrypted.append(el("small", "TLS " + sample.tls + " · QUIC " + sample.quic));
+  const volume = section("Bytes in TLS or QUIC flows", fraction(sample.encryptedBytes, sample.bytes),
+    "Both directions count. Only flows with both byte counters contribute to this share.");
+  volume.append(el("small", "Flows with both byte counters"), el("span", sample.measured + " / " + sample.total));
   const local = section("Host pairs inside HOME_NET", pairs === null ? "No data" : pairs.toLocaleString(numberLocale()),
     "Each pair of addresses inside the saved home networks counts once, including replies. If expected pairs are missing, check the mirror or capture mode.");
-  area.replaceChildren(direction, encrypted, local);
+  area.replaceChildren(direction, encrypted, volume, local);
 }
 
 export function renderLoss(area, counters, metrics) {

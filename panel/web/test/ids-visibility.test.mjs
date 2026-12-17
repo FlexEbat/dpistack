@@ -40,12 +40,12 @@ test("flow visibility uses the existing EVE window and excludes unrelated record
   assert.equal(Date.parse(q.get("since")), now - 86400000);
   const events = [record(2, 0, "tls", 86400000), record(0, 9, "QUIC"), record(9, 3, "http"),
     record(1, 0, "tls", 86400001), record(1, 0, "quic", -1), null, { ...record(1, 1, "tls"), type: "alert" }];
-  assert.deepEqual(flowSample({ events }, now), { total: 3, known: 3, oneWay: 2, tls: 1, quic: 1 });
+  assert.deepEqual(flowSample({ events }, now), { total: 3, known: 3, oneWay: 2, tls: 1, quic: 1, bytes: 0, encryptedBytes: 0, measured: 0 });
 });
 
 test("missing counters are not one way and port 443 alone does not establish encryption", () => {
   const events = [record(1, undefined, "tls"), record(0, 0), record(-1, 2), record("0", 2), record(1, 1)];
-  assert.deepEqual(flowSample({ events }, now), { total: 5, known: 1, oneWay: 0, tls: 1, quic: 0 });
+  assert.deepEqual(flowSample({ events }, now), { total: 5, known: 1, oneWay: 0, tls: 1, quic: 0, bytes: 0, encryptedBytes: 0, measured: 0 });
   assert.equal(fraction(0, 0), "No data");
   assert.match(fraction(0, 1), /^0 \/ 1/);
 });
@@ -54,4 +54,28 @@ test("disabled logging, missing file and no recorded flows stay distinct", () =>
   assert.ok(flowSample(null, now).error);
   assert.notEqual(flowSample({ available: false }, now).error, flowSample({ file_present: false }, now).error);
   assert.equal(flowSample({ events: [] }, now).total, 0);
+});
+
+function sized(app, sent, received, age) {
+  const row = record(1, 1, app, age);
+  Object.assign(row.event.flow, { bytes_toserver: sent, bytes_toclient: received });
+  return row;
+}
+
+test("TLS and QUIC volume uses both directions and the same window as the record share", () => {
+  const events = [sized("TLS", 60, 10), sized("quic", 0, 20), sized("http", 5, 5),
+    sized("tls", 600, 0, 86400001), sized("http", 0, 0), sized("tls", 90, undefined),
+    sized("tls", 1, -1), sized("http", "100", 0)];
+  const s = flowSample({ events }, now);
+  assert.equal(s.total, 7);
+  assert.equal(s.measured, 4);
+  assert.equal(s.encryptedBytes, 90);
+  assert.equal(s.bytes, 100);
+});
+
+test("zero bytes and unsafe totals have no reported share", () => {
+  for (const events of [[sized("tls", 0, 0)], [sized("http", Number.MAX_SAFE_INTEGER, 0), sized("tls", 0, 1)]]) {
+    const s = flowSample({ events }, now);
+    assert.equal(fraction(s.encryptedBytes, s.bytes), "No data");
+  }
 });
