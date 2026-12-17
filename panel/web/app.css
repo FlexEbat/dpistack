@@ -711,3 +711,6 @@ body[data-tour] #nav button[data-view]:not(.tour-lit) { opacity: 0.5; }
 .coverage-bar i:first-child { background: var(--green); }
 .coverage-bar i:nth-child(2) { background: var(--amber); }
 .coverage-bar i:last-child { background: var(--muted); }
+#ids-charts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+#ids-charts .chart-card { min-width: 0; }
+#ids-charts .chart-head { flex-wrap: wrap; }

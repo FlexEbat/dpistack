@@ -67,7 +67,7 @@ function el(tag, className, text) {
 // every value covers meta.step seconds.
 export function labelsOf(count, meta) {
   if (!meta || !meta.start || !meta.step) return [];
-  const t0 = Date.parse(meta.start);
+  const t0 = typeof meta.start === "number" ? meta.start * 1000 : Date.parse(meta.start);
   if (Number.isNaN(t0)) return [];
   return Array.from({ length: count }, (_, i) => {
     const d = new Date(t0 + i * meta.step * 1000);
