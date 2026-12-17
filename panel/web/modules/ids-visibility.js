@@ -64,3 +64,51 @@ export function renderBypass(area, res) {
   } else flow.append(el("small", "No bypass count was reported."));
   area.replaceChildren(flow, section("Queue bypass", "In IPS with NFQUEUE, traffic passes unchecked if no process is listening on the queue. This does not apply to IDS."));
 }
+
+// Work with retained flow records, not bytes or packets. Only records with
+// both counters and some traffic have a known direction.
+const DAY = 86400000;
+export function flowURL(now) {
+  return "/api/eve?type=flow&limit=500&since=" + encodeURIComponent(new Date(now - DAY).toISOString());
+}
+
+export function flowSample(res, now) {
+  if (res?.available === false) return { error: "The event view is off." };
+  if (res?.file_present === false) return { error: "eve.json does not exist yet: Suricata has not created it." };
+  if (!Array.isArray(res?.events)) return { error: "No data" };
+  const sample = { total: 0, known: 0, oneWay: 0, tls: 0, quic: 0 };
+  for (const row of res.events) {
+    const time = Date.parse(row?.time);
+    const flow = row?.event?.flow;
+    if (row?.type !== "flow" || !flow || !(time >= now - DAY && time <= now)) continue;
+    sample.total++;
+    const app = String(row.event.app_proto || "").toLowerCase();
+    if (app === "tls") sample.tls++;
+    if (app === "quic") sample.quic++;
+    const up = flow.pkts_toserver;
+    const down = flow.pkts_toclient;
+    if (![up, down].every((v) => Number.isSafeInteger(v) && v >= 0) || up + down === 0) continue;
+    sample.known++;
+    if (up === 0 || down === 0) sample.oneWay++;
+  }
+  return sample;
+}
+
+export function fraction(count, total) {
+  if (!total) return "No data";
+  const percent = (count / total).toLocaleString(numberLocale(), { style: "percent", maximumFractionDigits: 1 });
+  return count + " / " + total + " · " + percent;
+}
+
+export function renderFlows(area, sample) {
+  if (!sample.total) {
+    area.replaceChildren(el("p", sample.error || "No flow records in this sample."));
+    return;
+  }
+  const direction = section("Flows seen in one direction", fraction(sample.oneWay, sample.known),
+    "Only records with usable packet counts are included. A missing reply can be normal. If you expect replies, check both mirror directions and the return route.");
+  const encrypted = section("Flows identified as TLS or QUIC", fraction(sample.tls + sample.quic, sample.total),
+    "The sensor can observe timing and sizes but cannot decrypt the payload. Other encrypted protocols may also be present.");
+  encrypted.append(el("small", "TLS " + sample.tls + " · QUIC " + sample.quic));
+  area.replaceChildren(direction, encrypted);
+}

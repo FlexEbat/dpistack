@@ -4,7 +4,7 @@ import { numberLocale } from "./i18n.js";
 import { renderVisibility } from "./network.js";
 import { portRates, portTable, captureCharts } from "./ids-quality.js";
 import { alertURL, recentAlerts, renderRankings } from "./ids-alerts.js";
-import { renderPolicy, renderBypass } from "./ids-visibility.js";
+import { renderPolicy, renderBypass, flowURL, flowSample, renderFlows } from "./ids-visibility.js";
 import { tickets } from "./poll.js";
 import { renderCoverage } from "./ids-coverage.js";
 
@@ -113,6 +113,7 @@ export function idsPanel(api, areas, onError) {
       policy.next();
       areas.policy.replaceChildren();
       areas.bypass.replaceChildren();
+      areas.flows.replaceChildren();
       active = false;
       areas.root.hidden = true;
       areas.cards.replaceChildren();
@@ -139,13 +140,15 @@ export function idsPanel(api, areas, onError) {
       api("/api/metrics?range=24h"),
       api(alertURL(now)),
       api("/api/eve?type=stats&limit=1"),
+      api(flowURL(now)),
     ]);
     if (!seq.current(ticket)) return;
     const denied = results.find((r) => r.status === "rejected" && r.reason?.status === 401);
     if (denied) return onError(denied.reason);
-    const [sample, metrics, stats, status, history, eve, counters] = results.map((r) => r.value);
+    const [sample, metrics, stats, status, history, eve, counters, flows] = results.map((r) => r.value);
     draw(areas, [sample?.system, metrics, stats, status, recentAlerts(eve, now)]);
     renderBypass(areas.bypass, counters);
+    renderFlows(areas.flows, flowSample(flows, now));
     previous = portRates(sample?.system?.interfaces, previous, sample?.time);
     areas.ports.replaceChildren(portTable(previous.rows));
     areas.charts.replaceChildren(...captureCharts(history));
