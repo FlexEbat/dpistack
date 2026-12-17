@@ -993,7 +993,7 @@ require_root() {
 # `reconfigure` also exist as installer commands: see dispatch_ctl.
 CTL_VERBS=(status start stop restart reload logs config-read config-write config-revert settings
 	reconfigure rules-update rules-sources rules-group rules-sid rules-search capture iface mode
-	mode-confirm mode-rollback fw panel-passwd test health runtime users backup diagnose version self-update update update-keys migrate help rules config info)
+	mode-confirm mode-rollback fw panel-passwd test health runtime users backup tls diagnose version self-update update update-keys migrate help rules config info)
 
 # restricted_caller - the panel (and nothing else) comes through sudo as
 # the panel user. It gets the verbs above and no installer command: a stolen
@@ -2854,7 +2854,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.115.0"
+DPISTACK_VERSION="0.115.1"
 
 : "${DRY_RUN:=0}"
 
@@ -3820,7 +3820,7 @@ RULES_SEARCH_MAX=50
 CTL_ALL_VERBS=(status start stop restart reload logs config-read config-write config-revert config-history
 	settings self-update update migrate reconfigure rules-update rules-sources rules-group rules-sid rules-search rules-stats
 	rules-history rules-describe rules-find rules-facets rules-local exceptions alerts geoip tokens security capture iface mode
-	mode-confirm ips fw panel-passwd test health diagnose runtime users backup version help rules config info)
+	mode-confirm ips fw panel-passwd test health diagnose runtime users backup tls version help rules config info)
 
 ctl_usage() {
 	cat <<'USAGE'
@@ -19862,7 +19862,7 @@ _dpistack() {
 	cur="${COMP_WORDS[COMP_CWORD]}"
 	prev="${COMP_WORDS[COMP_CWORD - 1]}"
 	verb="${COMP_WORDS[1]:-}"
-	local verbs="install reconfigure upgrade uninstall diag status start stop restart reload logs config config-read config-write config-revert config-history settings self-update update migrate rules rules-update rules-sources rules-group rules-sid rules-search rules-stats rules-history rules-describe rules-find rules-facets rules-local exceptions alerts geoip tokens security capture iface mode mode-confirm ips fw panel-passwd test health diagnose runtime users backup version help info"
+	local verbs="install reconfigure upgrade uninstall diag status start stop restart reload logs config config-read config-write config-revert config-history settings self-update update migrate rules rules-update rules-sources rules-group rules-sid rules-search rules-stats rules-history rules-describe rules-find rules-facets rules-local exceptions alerts geoip tokens security capture iface mode mode-confirm ips fw panel-passwd test health diagnose runtime users backup tls version help info"
 	local components="suricata evebox ntopng redis victoriametrics prometheus node_exporter grafana panel watch rules"
 	local configs="suricata.yaml evebox.yaml ntopng.conf dpistack.conf local.rules enable.conf disable.conf modify.conf drop.conf threshold.config"
 	local words=""
@@ -19877,6 +19877,7 @@ _dpistack() {
 		mode) words="ids ips status confirm" ;;
 		settings) ((COMP_CWORD == 2)) && words="list check set secret profile job" ;;
 		backup) ((COMP_CWORD == 2)) && words="create list verify restore" ;;
+		tls) ((COMP_CWORD == 2)) && words="show renew import" ;;
 		users) ((COMP_CWORD == 2)) && words="list add passwd role disable enable remove" ;;
 		tokens) ((COMP_CWORD == 2)) && words="create list revoke" ;;
 		alerts) ((COMP_CWORD == 2)) && words="list history ack resolve reopen snooze assign unassign" ;;
