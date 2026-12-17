@@ -714,3 +714,9 @@ body[data-tour] #nav button[data-view]:not(.tour-lit) { opacity: 0.5; }
 #ids-charts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
 #ids-charts .chart-card { min-width: 0; }
 #ids-charts .chart-head { flex-wrap: wrap; }
+#ids-rankings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--s4); margin-block: var(--s4); }
+#ids-rankings > p { grid-column: 1 / -1; }
+#ids-rankings section { min-width: 0; }
+#ids-rankings td:last-child, #ids-rankings th:last-child { width: 1%; text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#ids-rankings td span { display: block; margin-top: var(--s1); }
+#ids-rankings .pivot-chip { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }

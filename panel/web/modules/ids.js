@@ -3,7 +3,7 @@
 import { numberLocale } from "./i18n.js";
 import { renderVisibility } from "./network.js";
 import { portRates, portTable, captureCharts } from "./ids-quality.js";
-import { alertURL, recentAlerts } from "./ids-alerts.js";
+import { alertURL, recentAlerts, renderRankings } from "./ids-alerts.js";
 import { tickets } from "./poll.js";
 import { renderCoverage } from "./ids-coverage.js";
 
@@ -82,6 +82,7 @@ export function draw(areas, [system, metrics, stats, status, summary]) {
     alertCard(summary),
   );
   renderVisibility(status, areas.visibility);
+  renderRankings(areas.rankings, summary);
   renderCoverage(areas.coverage, stats);
 }
 
@@ -99,6 +100,7 @@ export function idsPanel(api, areas, onError) {
       areas.root.hidden = true;
       areas.cards.replaceChildren();
       areas.visibility.replaceChildren();
+      renderRankings(areas.rankings, null);
       areas.coverage.replaceChildren();
       areas.ports.replaceChildren();
       areas.charts.replaceChildren();

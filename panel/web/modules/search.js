@@ -34,7 +34,7 @@ export function words(text) {
   return out.filter((w) => w !== "");
 }
 
-const isIP = (w) => IPV4.test(w) || (IPV6.test(w) && w.includes(":"));
+export const isIP = (w) => IPV4.test(w) || (IPV6.test(w) && w.includes(":"));
 
 // parseSearch gives { filters, ignored }. filters has the fields of the Events
 // screen (ip, sid, severity, proto, domain, category, q), all strings.

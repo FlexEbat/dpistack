@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alertURL, recentAlerts } from "../modules/ids-alerts.js";
+import { alertURL, recentAlerts, rankings, renderRankings } from "../modules/ids-alerts.js";
 
 const now = Date.parse("2026-12-17T01:00Z");
 const day = 86400000;
@@ -31,4 +31,32 @@ test("an empty period differs from unavailable events and a capped result", () =
   }
   assert.equal(recentAlerts({ events: [] }, now).alerts.length, 0);
   assert.ok(recentAlerts({ events: Array(500).fill(row(1)) }, now).limited);
+});
+
+test("each alert contributes once per rule and once per distinct endpoint", () => {
+  const { rules, hosts } = rankings([
+    { sid: 42, signature: "new", src: "192.0.2.1", dst: "192.0.2.1" },
+    { sid: 7, signature: "other", dst: "2001:db8::1" },
+    { sid: 42, signature: "old", src: "2001:db8::1", dst: "192.0.2.1" },
+    { sid: 0, src: "invalid address", dst: "" },
+  ]);
+  assert.deepEqual(rules, [{ key: 42, description: "new", count: 2 }, { key: 7, description: "other", count: 1 }]);
+  assert.deepEqual(hosts.map((h) => [h.key, h.count]), [["192.0.2.1", 2], ["2001:db8::1", 2]]);
+});
+
+test("top five is bounded after counting, with recent ties first", () => {
+  const rows = Array.from({ length: 10 }, (_, n) => ({ sid: n + 1, src: "192.0.2." + (n + 1) }));
+  const counts = rankings([...rows, rows.at(-1)]);
+  assert.deepEqual(counts.rules.map((r) => r.key), [10, 1, 2, 3, 4]);
+  assert.equal(counts.hosts.length, 5);
+  assert.equal(counts.hosts[0].key, "192.0.2.10");
+});
+
+test("a missing or empty sample removes stale pivot buttons", () => {
+  for (const summary of [null, { error: "offline" }, { alerts: [] }]) {
+    const area = { children: ["old"], replaceChildren(...nodes) { this.children = nodes; } };
+    renderRankings(area, summary);
+    assert.ok(area.hidden);
+    assert.deepEqual(area.children, []);
+  }
 });
