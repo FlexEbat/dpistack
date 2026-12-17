@@ -1,5 +1,9 @@
 {
  "strings": {
+  "The log disk is almost full": "На диске журналов почти нет места",
+  "The rules update failed": "Не удалось обновить правила",
+  "ntopng restarted": "Служба ntopng перезапущена",
+  "96 % used, 9.0 GiB free": "Занято 96 %, свободно 9,0 ГиБ",
   "Legacy detection channels used during migration to ALERT_ROUTES.": "Прежние каналы срабатываний для перехода на ALERT_ROUTES.",
   "Legacy severity used during migration to ALERT_ROUTES.": "Прежняя важность для перехода на ALERT_ROUTES.",
   "Legacy channels used during migration. Manage current routes under Alerts, Notifications.": "Старые каналы для миграции. Текущие маршруты настраиваются в разделе оповещений.",
