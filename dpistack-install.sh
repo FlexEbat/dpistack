@@ -2854,7 +2854,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.123.0"
+DPISTACK_VERSION="0.124.0"
 
 : "${DRY_RUN:=0}"
 
@@ -9488,7 +9488,7 @@ declare -gA KEY_HINT=(
 	[FLOW_MEMCAP]='Memory for the flow table, for example 512mb or 1gb. Raise it when stats show flow memcap hits.'
 	[STREAM_MEMCAP]='Memory for TCP stream tracking, for example 256mb. Raise it when stats show stream memcap hits.'
 	[STREAM_REASSEMBLY_MEMCAP]='Memory for TCP stream reassembly, for example 512mb. Raise it when stats show reassembly memcap hits.'
-	[HOME_NET]='Your networks (CIDR, comma separated) or auto: detect from the interfaces.'
+	[HOME_NET]='Enter networks separated by commas, such as 10.1.0.0/16. The auto setting uses 10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16.'
 	[IPS_METHOD]='How IPS gets packets: the NFQUEUE queue or AF_PACKET.'
 	[IPS_NFQ_CHAINS]='iptables chains that send packets to the queue.'
 	[NTOPNG_IFACES]='ntopng interfaces. Empty: the same as Suricata'\''s.'

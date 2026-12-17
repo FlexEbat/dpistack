@@ -4,7 +4,7 @@ import { numberLocale } from "./i18n.js";
 import { renderVisibility } from "./network.js";
 import { portRates, portTable, captureCharts } from "./ids-quality.js";
 import { alertURL, recentAlerts, renderRankings } from "./ids-alerts.js";
-import { renderPolicy, renderBypass, flowURL, flowSample, renderFlows } from "./ids-visibility.js";
+import { renderPolicy, renderBypass, flowURL, pairPanel } from "./ids-visibility.js";
 import { tickets } from "./poll.js";
 import { renderCoverage } from "./ids-coverage.js";
 
@@ -93,15 +93,19 @@ export function idsPanel(api, areas, onError) {
   const seq = tickets();
   // Reading all settings can be slow. It must not delay the live readings.
   const policy = tickets();
+  const pairs = pairPanel(areas.flows);
   async function loadPolicy() {
     const ticket = policy.next();
     try {
       const settings = await api("/api/settings");
-      if (policy.current(ticket)) renderPolicy(areas.policy, settings);
+      if (!policy.current(ticket)) return;
+      renderPolicy(areas.policy, settings);
+      pairs.settings(settings);
     } catch (err) {
       if (!policy.current(ticket)) return;
       if (err.status === 401) return onError(err);
       renderPolicy(areas.policy, null);
+      pairs.settings(null);
     }
   }
   let previous;
@@ -113,7 +117,7 @@ export function idsPanel(api, areas, onError) {
       policy.next();
       areas.policy.replaceChildren();
       areas.bypass.replaceChildren();
-      areas.flows.replaceChildren();
+      pairs.clear();
       active = false;
       areas.root.hidden = true;
       areas.cards.replaceChildren();
@@ -148,7 +152,7 @@ export function idsPanel(api, areas, onError) {
     const [sample, metrics, stats, status, history, eve, counters, flows] = results.map((r) => r.value);
     draw(areas, [sample?.system, metrics, stats, status, recentAlerts(eve, now)]);
     renderBypass(areas.bypass, counters);
-    renderFlows(areas.flows, flowSample(flows, now));
+    pairs.flows(flows, now);
     previous = portRates(sample?.system?.interfaces, previous, sample?.time);
     areas.ports.replaceChildren(portTable(previous.rows));
     areas.charts.replaceChildren(...captureCharts(history));

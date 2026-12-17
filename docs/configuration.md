@@ -30,7 +30,7 @@ The file is made by `scripts/gen-config-doc.sh` from the key schema; do not edit
 | `FLOW_MEMCAP` | string | `128mb` | light | Memory for the flow table, for example 512mb or 1gb. Raise it when stats show flow memcap hits. (advanced) |
 | `STREAM_MEMCAP` | string | `64mb` | light | Memory for TCP stream tracking, for example 256mb. Raise it when stats show stream memcap hits. (advanced) |
 | `STREAM_REASSEMBLY_MEMCAP` | string | `256mb` | light | Memory for TCP stream reassembly, for example 512mb. Raise it when stats show reassembly memcap hits. (advanced) |
-| `HOME_NET` | string | `auto` | light | Your networks (CIDR, comma separated) or auto: detect from the interfaces. (advanced) |
+| `HOME_NET` | string | `auto` | light | Enter networks separated by commas, such as 10.1.0.0/16. The auto setting uses 10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16. (advanced) |
 | `IPS_METHOD` | nfq \| afpacket | `nfq` | light | How IPS gets packets: the NFQUEUE queue or AF_PACKET. (advanced) |
 | `IPS_NFQ_CHAINS` | string | `INPUT,OUTPUT,FORWARD` | light | iptables chains that send packets to the queue. (advanced) |
 | `NTOPNG_IFACES` | string | empty | light | ntopng interfaces. Empty: the same as Suricata's. (advanced) |

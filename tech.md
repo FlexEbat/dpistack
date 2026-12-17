@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v190** (2026-12-17)
-**Program version: v0.123.0**
+**Document version: v191** (2026-12-17)
+**Program version: v0.124.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Keep the five most recent entries. Older versions are in the Git history.
+- v0.124.0: Task 94 (18.110). Mode counts host pairs inside HOME_NET.
 - v0.123.0: Task 94 (18.110). Mode shows flow direction and observed TLS and QUIC shares.
 - v0.122.0: Task 94 (18.110). Mode shows saved capture settings and explains inspection limits.
 - v0.121.0: Task 94 (18.110). Mode links the most frequent alert rules and hosts to Events.
 - v0.120.0: Task 94 (18.110). Mode counts recent IDS alerts by severity.
-- v0.119.0: Task 94 (18.110). Mode shows capture quality over 24 hours and rates by interface.
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v191: v0.124.0. Mode counts host pairs inside HOME_NET. (18.110, D463)
 - v190: v0.123.0. Mode shows flow direction and observed TLS and QUIC shares. (18.110, D462)
 - v189: v0.122.0. Mode shows saved capture settings and explains inspection limits. (18.110, D461)
 - v188: v0.121.0. Mode links the most frequent alert rules and hosts to Events. (18.110, D460)
 - v187: v0.120.0. Mode counts recent IDS alerts by severity. (18.110, D459)
-- v186: Task branches can merge directly into main through a tested pull request (12.3, D458).
 
 ---
 
@@ -4706,6 +4706,7 @@ The HTTPS notice moves nowhere (a pop-up of the page); Security has a standing n
 | D460 | **Alert rankings (slice 6, v0.121.0).** Rank five rule numbers and five addresses from the same 24 hour sample as the severity card. Count each address once per alert even if it is both endpoints. Ties favor the most recent occurrence. Use the existing pivot menu to copy the value or search Events. |
 | D461 | **Inspection limits (slice 7, v0.122.0).** Show saved BPF, event file and offload settings from `/api/settings` on entry and manual refresh. Read the newest `flow.bypassed` scalar from EVE stats with its sample time. Missing counts remain unknown. Explain queue bypass separately. Interface and capture counters have different scopes, so their difference cannot establish the fraction removed by the filter. |
 | D462 | **Flow visibility (slice 8, v0.123.0).** Request up to 500 flow records from the last 24 hours through `/api/eve`. Direction needs valid counters for both directions and at least one packet. Count a record as TLS or QUIC only when Suricata names the protocol in `app_proto`. Report shares of records, with a separate denominator for direction. No inference from ports and no payload decryption. |
+| D463 | **Home network pairs (slice 9, v0.124.0).** Match both endpoints of the same flow sample against saved HOME_NET. Count each distinct address pair once in either direction. The auto setting uses the three private IPv4 ranges in the Suricata installer. Missing settings or unusable addresses give no reading. |
 
 **Tests for slice 2.** The panel tests cover unavailable readings, zero rates, partial failures, manual refresh and a late reply after leaving IDS. A development panel with a simulated sensor was checked at 1440, 768 and 390 pixels.
 
