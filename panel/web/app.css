@@ -184,6 +184,8 @@ nav .bar { display: flex; align-items: center; justify-content: space-between; p
 .nav-group button:hover { background: var(--hover); color: var(--text); border-color: transparent; }
 .nav-group button[aria-current="page"] { color: var(--text); background: var(--raise); border-color: var(--edge); box-shadow: inset 0 1px 0 var(--glass-hi); }
 .ico { width: 20px; height: 20px; flex: none; fill: currentColor; }
+#mode-badge { margin-inline-start: auto; }
+#overview[data-collapsed] #mode-badge { display: none; }
 .nav-group button .ico { color: var(--muted); }
 .nav-group button:hover .ico, .nav-group button[aria-current="page"] .ico { color: var(--text); }
 .nav-collapse { margin: var(--s2) var(--s3) var(--s2); background: transparent; border-color: var(--edge); color: var(--muted); }

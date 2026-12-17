@@ -17,6 +17,10 @@ test("the address names a screen, and only a screen", () => {
   assert.equal(viewFromHash("", VIEWS), "");
   assert.equal(viewFromHash(undefined, VIEWS), "");
   assert.equal(hashOf("backups"), "#backups");
+  assert.equal(viewFromHash("#ips", ["ips"]), "ips");
+  assert.equal(viewFromHash("#mode", ["ips"]), "ips");
+  assert.equal(hashOf("ips"), "#mode");
+  assert.equal(viewFromHash("#mode", VIEWS), "");
 });
 
 test("a group of the menu disappears when none of its entries is allowed", () => {

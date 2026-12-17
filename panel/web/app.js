@@ -125,22 +125,9 @@ const SCREENS = {
       },
       showLogin,
     );
-    const stopMode = startMode(
-      api,
-      {
-        error: $("mode-error"),
-        status: $("mode-status"),
-        message: $("mode-message"),
-        ips: $("mode-ips"),
-        ids: $("mode-ids"),
-        confirm: $("mode-confirm"),
-      },
-      showLogin,
-    );
     return () => {
       stopList();
       stopIfaces();
-      stopMode();
     };
   },
   settings: () =>
@@ -542,12 +529,14 @@ let current = "";
 
 function showView(name) {
   current = name;
+  if (name === "ips") history.replaceState(null, "", shell.hashOf(name));
   if (shell.viewFromHash(location.hash, VIEWS) !== name) location.hash = shell.hashOf(name);
   const btn = document.querySelector(`#nav button[data-view="${name}"]`);
-  if (btn) $("page-title").textContent = btn.textContent.trim();
+  if (btn) $("page-title").textContent = (name === "ips" ? $("mode-label") : btn).textContent.trim();
   show("overview"); // the signed-in page
   const swap = () => {
     stopView?.();
+    if (name === "ips" || name === "components") $(name === "ips" ? "page-mode" : "components-mode").append($("mode"));
     for (const v of VIEWS) $("view-" + v).hidden = v !== name;
     for (const b of document.querySelectorAll("#nav button[data-view]")) {
       if (b.dataset.view === name) b.setAttribute("aria-current", "page");
@@ -561,6 +550,7 @@ function showView(name) {
   else swap();
 }
 
+let stopMode = null;
 let stopVersion = null;
 // The preferences of the signed-in user (theme, language, the system block): kept on
 // the server, started after each sign-in and stopped when the sign-in page shows.
@@ -586,6 +576,13 @@ async function showOverview() {
     b.hidden = !account.visibleViews([b.dataset.view], me.perms).length;
   }
   shell.syncGroups(document);
+  stopMode?.();
+  $("mode-actions").hidden = !me.perms.includes("ips.manage");
+  stopMode = startMode(api, {
+    error: $("mode-error"), status: $("mode-status"), message: $("mode-message"),
+    ips: $("mode-ips"), ids: $("mode-ids"), confirm: $("mode-confirm"),
+    badge: $("mode-badge"), active: () => current === "components" || current === "ips",
+  }, showLogin);
   // The address names the screen; one the user may not use opens Overview.
   const wanted = shell.viewFromHash(location.hash, VIEWS) || preferences.startView(store, VIEWS, (v) => account.visibleViews([v], me.perms).length > 0);
   const allowed = wanted && account.visibleViews([wanted], me.perms).length;
@@ -626,6 +623,8 @@ async function showOverview() {
 }
 
 function showLogin() {
+  stopMode?.();
+  stopMode = null;
   prefsSync?.stop();
   prefsSync = null;
   stopVersion?.();
@@ -846,6 +845,7 @@ try {
 shell.collapse(document, store);
 window.addEventListener("hashchange", () => {
   const name = shell.viewFromHash(location.hash, VIEWS);
+  if (name === "ips" && current === name) history.replaceState(null, "", shell.hashOf(name));
   if (!name || name === current || $("overview").hidden) return;
   if (!account.visibleViews([name], me.perms).length) return showView("overview");
   showView(name);

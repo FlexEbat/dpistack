@@ -140,6 +140,13 @@ const quiet = (on) =>
   }, on);
 await quiet(true);
 
+// Old bookmarks still open the shared switch without adding a history entry.
+await page.evaluate(() => { location.hash = "#ips"; });
+await page.waitForSelector("#page-mode #mode-ids:enabled", { visible: true });
+const modePage = await page.evaluate(() => [location.hash, document.querySelector("#mode-badge").textContent, document.querySelector("#page-title").textContent]);
+if (modePage.join() !== "#mode,IPS,Mode") problems.push("Mode redirect or badge: " + modePage.join());
+
+
 for (const [w, h] of WIDTHS) {
   await page.setViewport({ width: w, height: h });
   for (const v of VIEWS) {
