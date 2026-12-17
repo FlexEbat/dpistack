@@ -1,3 +1,4 @@
+import { startEditor } from "./rule-editor.js";
 // The Rules v2 part of the Rules screen: the rule sets with their
 // counts, the history of updates, a rule search by category, source, state
 // and text, and an editor for local.rules with a check and a history of
@@ -55,7 +56,16 @@ export function start(api, els, onError) {
   let saved = ""; // local.rules as the server has it
   let savedVersion = ""; // its version, sent back as If-Match
   let checked = null; // { text, canSave } of the last check
-  let canEdit = true;
+  let canEdit = false;
+  let timer, generation = 0, checking = false, saving = false, pending = false;
+  function invalidate() {
+    generation++;
+    clearTimeout(timer);
+    checked = null;
+    pending = false;
+    els.report.replaceChildren();
+    els.diff.replaceChildren();
+  }
 
   const say = (text, bad) => {
     els.message.textContent = bad ? "" : text;
@@ -149,20 +159,26 @@ export function start(api, els, onError) {
   function syncButtons() {
     const dirty = els.editor.value !== saved;
     const ok = checked && checked.text === els.editor.value && checked.canSave;
-    els.check.disabled = !canEdit;
-    els.save.disabled = !canEdit || !ok || !dirty;
-    els.apply.disabled = !canEdit || !ok || !dirty;
+    els.check.disabled = !canEdit || checking || saving;
+    els.reload.disabled = saving;
+    els.save.disabled = !canEdit || !ok || !dirty || saving || checking;
+    els.apply.disabled = !canEdit || !ok || !dirty || saving || checking;
   }
 
   async function loadLocal() {
+    invalidate();
+    const request = generation;
+    syncButtons();
     try {
       const res = await api("/api/config/local.rules");
+      if (!running || request !== generation) return;
       saved = res.content;
       savedVersion = res.version || "";
     } catch (err) {
+      if (!running || request !== generation) return;
       if (err.status === 403) {
         canEdit = false;
-        els.editor.readOnly = true;
+        editor.load("");
         els.report.replaceChildren(el("p", "muted", "Editing custom rules needs the permission to edit configuration files."));
         syncButtons();
         return;
@@ -174,7 +190,8 @@ export function start(api, els, onError) {
       else return fail(err);
     }
     if (!running) return;
-    els.editor.value = saved;
+    canEdit = !!els.canEdit;
+    editor.load(saved);
     checked = null;
     syncButtons();
     await loadVersions();
@@ -208,11 +225,11 @@ export function start(api, els, onError) {
 
   async function showDiff(v) {
     try {
-      const res = await api(`/api/config/local.rules/history/${encodeURIComponent(v.id)}`);
+      const res = v ? await api(`/api/config/local.rules/history/${encodeURIComponent(v.id)}`) : { content: saved };
       if (!running) return;
       const diff = lineDiff(res.content, els.editor.value);
       const box = el("div");
-      box.append(el("p", "muted", `${v.time} against the editor: ${diffSummary(diff)}`));
+      box.append(el("p", "muted", v ? `${v.time} against the editor: ${diffSummary(diff)}` : diffSummary(diff)));
       if (diff) {
         const pre = el("pre", "log");
         for (const d of diff.filter((x) => x.type !== "same").slice(0, 300)) pre.append(el("div", d.type === "add" ? "" : "muted", (d.type === "add" ? "+ " : "- ") + d.text));
@@ -220,12 +237,10 @@ export function start(api, els, onError) {
         const restore = el("button", "", "Put this version in the editor");
         restore.type = "button";
         restore.addEventListener("click", () => {
-          els.editor.value = res.content;
-          checked = null;
-          els.report.replaceChildren();
-          syncButtons();
+          editor.load(res.content);
+          onEdit();
         });
-        box.append(restore);
+        if (v && canEdit) box.append(restore);
       }
       els.diff.replaceChildren(box);
     } catch (err) {
@@ -234,43 +249,71 @@ export function start(api, els, onError) {
   }
 
   async function check() {
+    if (!running || !canEdit) return;
+    if (checking || saving) { pending = true; return; }
+    clearTimeout(timer);
+    const request = generation;
+    checking = true;
+    checked = null;
+    editor.revise(saved);
+    syncButtons();
     say("Checking the file with Suricata...");
     els.check.disabled = true;
     const text = els.editor.value;
     try {
       const res = await api("/api/rules/local/check", { method: "POST", headers: { "Content-Type": "text/plain" }, body: text });
-      if (!running) return;
+      if (!running || request !== generation) return;
+      editor.mark(res);
       const report = checkReport(res);
       checked = { text, canSave: report.canSave };
       setReport(report);
       say(report.canSave ? "The file is sound." : "The file has problems, see below.", !report.canSave);
     } catch (err) {
-      fail(err);
+      if (running && request === generation) fail(err);
     } finally {
-      syncButtons();
+      checking = false;
+      if (running) syncButtons();
+      if (pending) { pending = false; check(); }
     }
   }
 
   async function save(apply) {
+    if (!canEdit || checking || saving || !checked?.canSave || checked.text !== els.editor.value) return;
+    const body = checked.text;
     if (apply && !confirm("Save local.rules and apply? The rules will be reloaded.")) return;
-    els.save.disabled = els.apply.disabled = true;
+    saving = true;
+    syncButtons();
     try {
       const headers = { "Content-Type": "text/plain" };
       if (savedVersion) headers["If-Match"] = `"${savedVersion}"`;
-      const done = await api(`/api/config/local.rules?apply=${apply ? 1 : 0}`, { method: "PUT", headers, body: els.editor.value });
+      const done = await api(`/api/config/local.rules?apply=${apply ? 1 : 0}`, { method: "PUT", headers, body });
       savedVersion = (done && done.version) || "";
       if (!running) return;
-      saved = els.editor.value;
+      saved = body;
       say(apply ? "Saved and applied." : "Saved.");
       await Promise.all([loadVersions(), loadOverview(), loadFacets()]);
     } catch (err) {
-      fail(err);
+      if (running) fail(err);
     } finally {
-      syncButtons();
+      saving = false;
+      if (running) syncButtons();
+      if (pending) { pending = false; check(); }
     }
   }
 
-  const onEdit = () => syncButtons();
+  function onEdit() {
+    invalidate();
+    syncButtons();
+    const request = generation;
+    queueMicrotask(() => { if (running && generation === request) editor.mark(null); });
+    timer = setTimeout(() => {
+      if (!running || generation !== request) return;
+      editor.stats();
+      if (els.editor.value !== saved) check();
+      else say("");
+    }, 600);
+  }
+  const editor = startEditor(api, els, onEdit, () => showDiff(null), fail);
   const onFind = () => find();
   const onCheck = () => check();
   const onSave = () => save(false);
@@ -279,7 +322,7 @@ export function start(api, els, onError) {
   const onKey = (e) => {
     if (e.key === "Enter") find();
   };
-  els.editor.addEventListener("input", onEdit);
+
   els.find.addEventListener("click", onFind);
   els.text.addEventListener("keydown", onKey);
   els.check.addEventListener("click", onCheck);
@@ -292,7 +335,8 @@ export function start(api, els, onError) {
   loadLocal();
   return () => {
     running = false;
-    els.editor.removeEventListener("input", onEdit);
+    clearTimeout(timer);
+    editor.stop();
     els.find.removeEventListener("click", onFind);
     els.text.removeEventListener("keydown", onKey);
     els.check.removeEventListener("click", onCheck);

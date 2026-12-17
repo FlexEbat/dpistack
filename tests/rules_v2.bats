@@ -18,7 +18,7 @@ yaml="$3"
 rules=$(sed -n 's/^default-rule-path: *//p' "$yaml")
 if [[ "$rules" == /var/lib/suricata/rules ]]; then rules="${DPISTACK_ROOT:?}$rules"; fi
 if grep -q INVALID "$rules/suricata.rules" 2>/dev/null; then
-	echo "ERROR: invalid rule in the rule set"
+	echo "ERROR: invalid rule in the rule set from file $rules/suricata.rules at line $(wc -l <"$rules/suricata.rules")"
 	exit 1
 fi
 exit 0
@@ -207,7 +207,7 @@ jq_() { jq -r "$1"; }
 	[ "$status" -eq 0 ]
 	[ "$(jq_ '.ok' <<<"$output")" = "false" ]
 	[ "$(jq_ '.suricata.ok' <<<"$output")" = "false" ]
-	[[ "$(jq_ '.suricata.output' <<<"$output")" == *"invalid rule in the rule set"* ]]
+	[[ "$(jq_ '.suricata.output' <<<"$output")" == *"invalid rule in the rule set from file local.rules at line 1"* ]]
 }
 
 @test "criterion 4: rules-local check writes nothing and refuses a file over 1 MiB and bad arguments" {
@@ -421,4 +421,12 @@ find_fixture() {
 	jq -e '.results[0].action=="drop"' <<<"$output"
 	run "$CTL" rules-facets
 	jq -e '.classes[0] | .enabled==1 and .disabled==1' <<<"$output"
+}
+
+@test "every editor template passes rules-local check and the Suricata test stub" {
+	local candidates="$DPISTACK_ROOT/candidates.rules"
+	jq -rs 'to_entries[] | . as $e | .value | .sample.sid=(9001000+$e.key|tostring) | . as $r | .text|gsub("\\$\\{(?<n>\\w+)\\}";$r.sample[.n])' "$REPO_DIR"/panel/web/rules/templates/*.json >"$candidates"
+	run "$CTL" rules-local check <"$candidates"
+	[ "$status" -eq 0 ]
+	jq -e --argjson n "$(wc -l <"$candidates")" '.ok and .suricata.run and .suricata.ok and .rules==$n and .rules>=17' <<<"$output"
 }

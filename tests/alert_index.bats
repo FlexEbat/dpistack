@@ -155,3 +155,14 @@ alert() {
 	run "$WATCH"
 	[ ! -e "$EVENTS.1" ]
 }
+
+@test "seven day counts use UTC hours and expire even when no alerts arrive" {
+	local h=$((NOW / 3600))
+	alert "$(date -u -d "@$(((h - 168) * 3600))" +%FT%T.000000+0000)" 9001000 old
+	alert "$(date -u -d "@$(((h - 167) * 3600 + 7200))" +%FT%T.000000+0200)" 9001000 boundary
+	alert "$(date -u -d "@$NOW" +%FT%TZ)" 9001000 newest
+	"$WATCH"
+	jq -e '.["9001000"] | .count == 3 and .count_7d == 2 and .hours_covered == 168' "$INDEX"
+	DPISTACK_NOW=$((NOW + 3600)) "$WATCH"
+	jq -e '.["9001000"] | .count == 3 and .count_7d == 1' "$INDEX"
+}

@@ -87,6 +87,12 @@ Names: `suricata.yaml`, `evebox.yaml`, `ntopng.conf`, `dpistack.conf`, `local.ru
 
 ## Rules
 
+In **Rules → Custom rules**, place the cursor where you want a rule and choose **Insert**. Tab visits the fields and Esc ends editing the fields. Hover over a template to preview it. Unavailable templates show which feature is missing. Use Ctrl+/ to comment a line. Keyword hints depend on the Suricata installation available to the panel.
+
+The editor checks the file after a short pause. Check the proposed SID and revision in **Diff**. The form handles common rules with up to two matches. Edit other syntax as text. **Test with a capture** checks the current rule and replays it alone against the bundled capture without saving. This requires both rule editing and test permissions. A rule can be valid even when the capture contains no matching traffic.
+
+Expand the seven-day alert table to see counts by line and SID. The hours column shows the span of indexed history, including any gaps in collection. A dash means the reading is unavailable.
+
 ```
 dpistack rules-update                         # suricata-update with a rollback if suricata -T rejects the set
 dpistack rules-sources list [--enabled]       # enable|disable|add-url|remove <name>

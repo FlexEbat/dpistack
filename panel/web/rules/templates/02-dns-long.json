@@ -1,0 +1,11 @@
+{
+  "id": "dns-long",
+  "group": "DNS",
+  "title": "Long name (tunnelling hint)",
+  "text": "alert dns $HOME_NET any -> any any (msg:\"LOCAL DNS name longer than ${n}\"; dns.query; bsize:>${n}; classtype:bad-unknown; sid:${sid}; rev:1;)",
+  "needs": null,
+  "mode": "any",
+  "sample": {
+    "n": "60"
+  }
+}

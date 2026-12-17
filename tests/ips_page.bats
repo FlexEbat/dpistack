@@ -257,3 +257,14 @@ fixture_rules() {
 	[ "$(jq -r '.blocked | length' <<<"$output")" = 1 ]
 	[ "$(jq -r '.blocked[0].sid' <<<"$output")" = 6 ]
 }
+
+@test "ips test replays only the checked draft without saving it" {
+	local draft='alert tcp any any -> any any (msg:"draft"; sid:9001234; rev:1;)'
+	run "$CTL" ips test --json --rule-stdin <<<"$draft"
+	[ "$status" -eq 0 ]
+	jq -e '.ran and .loaded==1 and .matched[0].sid==9001234' <<<"$output"
+	run "$CTL" ips test --json --rule-stdin <<<"bad"
+	[ "$status" -eq 5 ]
+	run "$CTL" ips test --json --rule-stdin --sid 1 <<<"$draft"
+	[ "$status" -eq 5 ]
+}

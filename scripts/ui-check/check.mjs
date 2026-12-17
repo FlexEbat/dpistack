@@ -255,6 +255,34 @@ for (const [w, h] of WIDTHS) {
     await page.screenshot({ path: `${out}/${v}-${w}.png`, fullPage: !!process.env.UI_FULL });
   }
 }
+// Exercise the embedded template catalogue, editor and live check together.
+// The command fixture validates the request without writing to local.rules.
+{
+  await page.setViewport({ width: 1440, height: 900 });
+  await page.evaluate(() => document.querySelector('button[data-view="rules"]').click());
+  await page.waitForSelector("#rules-tab-custom", { visible: true });
+  await page.evaluate(() => document.querySelector("#rules-tab-custom").click());
+  await page.waitForFunction(() => document.querySelector("#r2-cm:not([hidden])")?.shadowRoot?.querySelector(".cm-editor") &&
+    document.querySelectorAll(".rule-entry").length >= 20 && document.querySelector(".rule-entry button:enabled"));
+  await page.evaluate(() => document.querySelector(".rule-entry button:enabled").click());
+  await page.keyboard.type("unit.example");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#r2-report .badge.ok", { visible: true });
+  const result = await page.evaluate(() => {
+    const line = document.querySelector("#r2-editor").value.split("\n")[0];
+    return { linked: line.split("unit.example").length === 3, sid: line.includes("sid:9001000;"),
+      explain: document.querySelector("#r2-explain").innerText.includes("unit.example") };
+  });
+  if (!result.linked || !result.sid || !result.explain) problems.push("rules: template fields, suggested SID or explanation missing");
+  await page.evaluate(() => document.querySelector("#r2-form-toggle").click());
+  await page.waitForSelector("#r2-form input[name=message]", { visible: true });
+  for (const width of [390, 768, 1440]) {
+    await page.setViewport({ width, height: 900 });
+    if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) problems.push("rules: editor overflows at " + width);
+  }
+  await page.evaluate(() => document.querySelector("#rules-tab-overview").click());
+}
 // The config editor: CodeMirror must load under the panel's own content
 // security policy, colour each kind of file and hold the text it was given.
 {

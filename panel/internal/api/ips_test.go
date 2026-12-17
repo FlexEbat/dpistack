@@ -137,3 +137,30 @@ func TestIPSPermissions(t *testing.T) {
 		t.Errorf("a custom user without tests.run: %d", w.Code)
 	}
 }
+
+func TestDraftReplayRequiresBothPermissionsAndUsesStdin(t *testing.T) {
+	e := ipsEnv(t)
+	path := "/api/ips/test"
+	body := `{"rule":"alert ip any any -> any any (sid:9001000; rev:1;)"}`
+	if got := e.as("an", "POST", path, body); got.Code != 403 {
+		t.Fatalf("analyst %d", got.Code)
+	}
+	for _, bad := range []string{`{"rule":""}`, `{"rule":"a\nb"}`, `{"rule":"a","sids":[1]}`} {
+		if got := e.as("op", "POST", path, bad); got.Code != 400 {
+			t.Fatalf("invalid input %d", got.Code)
+		}
+	}
+	if got := e.as("op", "POST", path, body); got.Code != 200 {
+		t.Fatalf("operator %d %s", got.Code, got.Body)
+	}
+	if !strings.Contains(e.calls(), "ips test --json --rule-stdin\n") || strings.Contains(e.calls(), "9001000") {
+		t.Fatal(e.calls())
+	}
+}
+
+func TestKeywordCSV(t *testing.T) {
+	rows := keywordRows("name;description;app layer;features;documentation\nsid;set rule ID;Unset;none;https://docs.suricata.io/en/latest/rules/meta.html;\nmsg;text;Unset;none;https://example.com/;\nnot a keyword")
+	if len(rows) != 2 || rows[0].Name != "sid" || rows[0].Documentation == "" || rows[1].Documentation != "" {
+		t.Fatal(rows)
+	}
+}

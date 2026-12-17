@@ -733,3 +733,27 @@ body[data-tour] #nav button[data-view]:not(.tour-lit) { opacity: 0.5; }
 #ids-history .ids-history { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
 #ids-history .chart-card { min-width: 0; }
 #ids-history .chart-head { flex-wrap: wrap; }
+
+/* The rule editor keeps the library in reach without narrowing the code on phones. */
+.rule-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 26%); gap: var(--s4); align-items: start; }
+.rule-source, .rule-library, #r2-form label { min-width: 0; overflow-wrap: anywhere; }
+#r2-cm { height: clamp(18rem, 43vh, 38rem); border: 1px solid var(--edge); border-radius: var(--r-sm); }
+#r2-cm:focus-within { border-color: var(--accent); }
+.rule-library { display: grid; gap: var(--s2); }
+.rule-library h3, .rule-library p { margin: 0; }
+.rule-library input, #r2-form input:not([type="checkbox"]), #r2-form select { width: 100%; min-width: 0; }
+#r2-library { max-height: 48vh; overflow-y: auto; }
+#r2-library h4 { color: var(--text-2); margin: var(--s3) 0 var(--s1); }
+.rule-entry, .rule-status { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.rule-status { padding: var(--s2) 0; }
+.rule-entry { border-top: 1px solid var(--edge); padding: var(--s2) 0; }
+.rule-entry strong { flex: 1 1 7rem; font-weight: 500; }
+.rule-entry small { flex-basis: 100%; color: var(--text-2); }
+.rule-entry.unavailable strong { color: var(--muted); }
+#r2-preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; background: var(--well); padding: var(--s2); }
+#r2-counts { overflow: auto; max-height: 20rem; }
+#r2-form fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--s2); min-width: 0; border: 1px solid var(--edge); margin-block: var(--s2); }
+#r2-form label { display: grid; gap: var(--s1); align-content: end; }
+.cm-rule-help, .cm-tooltip-autocomplete, .cm-completionInfo { background: var(--card); color: var(--text); max-width: min(28rem, 75vw); padding: var(--s2); overflow-wrap: anywhere; }
+.cm-mount .cm-snippetField { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+@media (max-width: 960px) { .rule-workspace { grid-template-columns: minmax(0, 1fr); } }

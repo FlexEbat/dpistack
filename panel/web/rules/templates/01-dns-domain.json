@@ -1,0 +1,11 @@
+{
+  "id": "dns-domain",
+  "group": "DNS",
+  "title": "Domain asked",
+  "text": "alert dns $HOME_NET any -> any any (msg:\"LOCAL DNS query ${domain}\"; dns.query; content:\"${domain}\"; nocase; endswith; classtype:bad-unknown; sid:${sid}; rev:1;)",
+  "needs": null,
+  "mode": "any",
+  "sample": {
+    "domain": "example.org"
+  }
+}

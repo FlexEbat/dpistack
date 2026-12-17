@@ -1,0 +1,11 @@
+{
+  "id": "http-user-agent",
+  "group": "TLS and HTTP",
+  "title": "User agent",
+  "text": "alert http $HOME_NET any -> any any (msg:\"LOCAL user agent ${text}\"; http.user_agent; content:\"${text}\"; classtype:bad-unknown; sid:${sid}; rev:1;)",
+  "needs": null,
+  "mode": "any",
+  "sample": {
+    "text": "ExampleBrowser"
+  }
+}

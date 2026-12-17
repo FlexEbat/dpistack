@@ -7,7 +7,7 @@
 // shadow root it uses a constructable stylesheet, which the policy allows.
 // The panel's own stylesheet is linked inside, so its tokens and the .cm-* and
 // .tok-* rules reach the editor.
-function mount(host) {
+export function mount(host) {
   const root = host.shadowRoot || host.attachShadow({ mode: "open" });
   if (!root.querySelector(".cm-mount")) {
     const link = document.createElement("link");

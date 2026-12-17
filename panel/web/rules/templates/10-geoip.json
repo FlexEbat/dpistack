@@ -1,0 +1,12 @@
+{
+  "id": "geoip",
+  "group": "Applications",
+  "title": "To a country (GeoIP)",
+  "text": "alert ip $HOME_NET any -> any any (msg:\"LOCAL traffic to ${country}\"; geoip:dst,${cc}; classtype:policy-violation; sid:${sid}; rev:1;)",
+  "needs": "geoip",
+  "mode": "any",
+  "sample": {
+    "country": "Canada",
+    "cc": "CA"
+  }
+}

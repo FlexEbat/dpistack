@@ -1,0 +1,9 @@
+{
+  "id": "tls-old",
+  "group": "TLS and HTTP",
+  "title": "Old TLS version",
+  "text": "alert tls any any -> any any (msg:\"LOCAL TLS 1.0\"; tls.version:1.0; classtype:policy-violation; sid:${sid}; rev:1;)",
+  "needs": null,
+  "mode": "any",
+  "sample": {}
+}

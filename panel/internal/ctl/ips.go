@@ -32,3 +32,12 @@ func (r *Runner) IPSTest(ctx context.Context, sids []string, pcap string) ([]byt
 	}
 	return r.runWith(ctx, maxOutput, writeTimeout, nil, args...)
 }
+
+// TestDraft keeps the candidate off the command line and out of local.rules.
+func (r *Runner) TestDraft(ctx context.Context, rule, pcap string) ([]byte, error) {
+	args := []string{"ips", "test", "--json", "--rule-stdin"}
+	if pcap != "" {
+		args = append(args, "--pcap", pcap)
+	}
+	return r.runWith(ctx, maxOutput, writeTimeout, []byte(rule), args...)
+}

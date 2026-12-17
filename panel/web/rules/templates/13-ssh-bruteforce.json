@@ -1,0 +1,9 @@
+{
+  "id": "ssh-bruteforce",
+  "group": "Scans and floods",
+  "title": "SSH burst",
+  "text": "alert tcp any any -> $HOME_NET 22 (msg:\"LOCAL SSH connection burst\"; flow:to_server; flags:S; threshold:type both, track by_src, count 5, seconds 60; classtype:attempted-admin; sid:${sid}; rev:1;)",
+  "needs": null,
+  "mode": "any",
+  "sample": {}
+}

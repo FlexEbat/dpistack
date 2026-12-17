@@ -1,0 +1,9 @@
+{
+  "id": "syn-burst",
+  "group": "Scans and floods",
+  "title": "SYN burst from one source",
+  "text": "alert tcp any any -> $HOME_NET any (msg:\"LOCAL many SYN from one source\"; flags:S,12; threshold:type both, track by_src, count 30, seconds 10; classtype:attempted-recon; sid:${sid}; rev:1;)",
+  "needs": null,
+  "mode": "any",
+  "sample": {}
+}

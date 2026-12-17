@@ -1,0 +1,9 @@
+{
+  "id": "outbound-scan",
+  "group": "Scans and floods",
+  "title": "One inside host opens many connections",
+  "text": "alert tcp $HOME_NET any -> any any (msg:\"dpistack custom: one host opens many connections\"; flow:to_server; flags:S; threshold:type both, track by_src, count 100, seconds 10; classtype:network-scan; sid:${sid}; rev:1;)",
+  "needs": null,
+  "mode": "any",
+  "sample": {}
+}

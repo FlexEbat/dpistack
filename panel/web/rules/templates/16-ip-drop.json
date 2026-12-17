@@ -1,0 +1,11 @@
+{
+  "id": "ip-drop",
+  "group": "Block and allow",
+  "title": "Drop an address (IPS)",
+  "text": "drop ip $HOME_NET any -> ${ip} any (msg:\"LOCAL drop to ${ip}\"; classtype:policy-violation; sid:${sid}; rev:1;)",
+  "needs": null,
+  "mode": "ips",
+  "sample": {
+    "ip": "192.0.2.1"
+  }
+}

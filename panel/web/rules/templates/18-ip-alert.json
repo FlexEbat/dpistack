@@ -1,0 +1,11 @@
+{
+  "id": "ip-alert",
+  "group": "Applications",
+  "title": "Traffic to an address",
+  "text": "alert ip $HOME_NET any -> ${ip} any (msg:\"dpistack custom: traffic to ${ip}\"; classtype:trojan-activity; sid:${sid}; rev:1;)",
+  "needs": null,
+  "mode": "any",
+  "sample": {
+    "ip": "192.0.2.1"
+  }
+}

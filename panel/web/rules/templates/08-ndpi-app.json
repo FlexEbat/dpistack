@@ -1,0 +1,11 @@
+{
+  "id": "ndpi-app",
+  "group": "Applications",
+  "title": "Application (nDPI)",
+  "text": "alert ip $HOME_NET any -> any any (msg:\"LOCAL application ${app}\"; requires: keyword ndpi-protocol; ndpi-protocol:${app}; classtype:policy-violation; sid:${sid}; rev:1;)",
+  "needs": "ndpi",
+  "mode": "any",
+  "sample": {
+    "app": "BitTorrent"
+  }
+}

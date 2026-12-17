@@ -333,6 +333,16 @@ rules_local_check() {
 		check_out="Suricata is not installed here, so the file was not tested"
 	elif ((rc != 0)); then
 		check_ok=false
+		# The check appends this draft to the installed set. Translate only
+		# diagnostics inside the appended range back to editor line numbers.
+		check_out=$(awk -v base="$(wc -l <"$ruleset")" '
+			match($0, /from file [^ ]*suricata[.]rules at line [0-9]+/) {
+				n=substr($0,RSTART,RLENGTH)
+				sub(/^.* /,"",n)
+				if (n+0 > base+0)
+					$0=substr($0,1,RSTART-1) "from file local.rules at line " (n-base) substr($0,RSTART+RLENGTH)
+			}
+			{ print }' <<<"$check_out")
 	fi
 	local ok=true
 	[[ -n "$problems" || "$check_ok" == false ]] && ok=false

@@ -33,6 +33,7 @@ case "$*" in
 *config-read*ntopng.conf*) cat "$(dirname "$0")/ntopng.sample.conf" ;;
 *config-read*local.rules*) cat "$(dirname "$0")/local.sample.rules" ;;
 *config-read*) cat "$(dirname "$0")/dpistack.sample.conf" ;;
+*rules-local*check*) cat >/dev/null; echo '{"ok":true,"rules":4,"problems":[],"warnings":[],"suricata":{"ok":true,"run":true}}' ;;
 *rules*stats*) cat "$(dirname "$0")/rules-stats.sample.json" ;;
 *rules*history*) cat "$(dirname "$0")/rules-history.sample.json" ;;
 *rules*facets*) cat "$(dirname "$0")/rules-facets.sample.json" ;;
