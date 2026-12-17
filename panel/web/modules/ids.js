@@ -3,6 +3,7 @@
 import { numberLocale } from "./i18n.js";
 import { renderVisibility } from "./network.js";
 import { portRates, portTable, captureCharts } from "./ids-quality.js";
+import { alertURL, recentAlerts, renderRankings } from "./ids-alerts.js";
 import { tickets } from "./poll.js";
 import { renderCoverage } from "./ids-coverage.js";
 
@@ -48,7 +49,23 @@ function card(title, rows) {
   return box;
 }
 
-export function draw(areas, [system, metrics, stats, status]) {
+function alertCard(summary) {
+  const title = "Alerts in the last 24 hours";
+  const c = summary.counts;
+  const box = card(title, c ? [
+    ["Alerts", value(summary.alerts.length)],
+    ["High", value(c.high)], ["Medium", value(c.medium)], ["Low", value(c.low)], ["Unknown", value(c.unknown)],
+  ] : []);
+  const note = document.createElement("p");
+  note.className = "muted";
+  note.textContent = summary.error || (summary.limited
+    ? "Only the latest 500 alerts are shown. Earlier alerts may be missing."
+    : "Counts use the alerts retained by the panel.");
+  box.append(note);
+  return box;
+}
+
+export function draw(areas, [system, metrics, stats, status, summary]) {
   const r = readings(system, metrics, stats);
   const ports = r.interfaces?.map((item) => [item.name, item.state || "unknown"]);
   areas.cards.replaceChildren(
@@ -62,8 +79,10 @@ export function draw(areas, [system, metrics, stats, status]) {
       ["Disabled rules", value(r.disabled)],
       ["Enabled local rules", value(r.local)],
     ]),
+    alertCard(summary),
   );
   renderVisibility(status, areas.visibility);
+  renderRankings(areas.rankings, summary);
   renderCoverage(areas.coverage, stats);
 }
 
@@ -81,6 +100,7 @@ export function idsPanel(api, areas, onError) {
       areas.root.hidden = true;
       areas.cards.replaceChildren();
       areas.visibility.replaceChildren();
+      renderRankings(areas.rankings, null);
       areas.coverage.replaceChildren();
       areas.ports.replaceChildren();
       areas.charts.replaceChildren();
@@ -89,7 +109,8 @@ export function idsPanel(api, areas, onError) {
     }
     if (!force && active && Date.now() < next) return;
     active = true;
-    next = Date.now() + 30000;
+    const now = Date.now();
+    next = now + 30000;
     const ticket = seq.next();
     // Timestamp the interface reading before waiting for slower rule queries.
     const results = await Promise.allSettled([
@@ -98,12 +119,13 @@ export function idsPanel(api, areas, onError) {
       api("/api/rules/stats"),
       api("/api/status"),
       api("/api/metrics?range=24h"),
+      api(alertURL(now)),
     ]);
     if (!seq.current(ticket)) return;
     const denied = results.find((r) => r.status === "rejected" && r.reason?.status === 401);
     if (denied) return onError(denied.reason);
-    const [sample, metrics, stats, status, history] = results.map((r) => r.value);
-    draw(areas, [sample?.system, metrics, stats, status]);
+    const [sample, metrics, stats, status, history, eve] = results.map((r) => r.value);
+    draw(areas, [sample?.system, metrics, stats, status, recentAlerts(eve, now)]);
     previous = portRates(sample?.system?.interfaces, previous, sample?.time);
     areas.ports.replaceChildren(portTable(previous.rows));
     areas.charts.replaceChildren(...captureCharts(history));

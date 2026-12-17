@@ -112,10 +112,14 @@ dpistack iface remove eth1       # the last interface cannot be removed
 Open **Mode** under **Protect** to see whether Suricata is watching (IDS) or can block traffic (IPS). The old `#ips` link opens `#mode`. Users with permission to manage IPS can switch here or on Components. Both screens share the confirmation countdown.
 
 In IDS, **Capture** lists monitored interfaces and packet rates. Capture drops mean the sensor missed packets. **Detection** shows rule counts. **Capture visibility** shows the latest watchdog report when available. Choose **Check again** to refresh the readings. Missing samples appear as **No data**.
+
 **Detection coverage** shows the merged rules, local rules and each source. Read the bar from left to right for enabled, disabled and unloaded rules. Sources can overlap, so adding their counts can count the same rule twice. The last column shows when the merged set changed or the source was fetched.
 
-**Capture quality** shows packet and drop rates across the sensor for the last 24 hours. The interface table tracks incoming packets separately. Leave Mode open for two readings to see rates. A dash means no rate can be calculated yet. If losses continue, check interface errors and CPU load before increasing capture buffers.
+**Alerts in the last 24 hours** counts Suricata alerts by severity. The panel retains up to 500 recent alerts. On busy sensors the counts may cover only part of the day.
 
+The two lists rank up to five rules and five addresses by alert count. Each address counts once per alert, whether it sent or received traffic. Select a rule number or address to copy it or search Events.
+
+**Capture quality** shows packet and drop rates across the sensor for the last 24 hours. The interface table tracks incoming packets separately. Leave Mode open for two readings to see rates. A dash means no rate can be calculated yet. If losses continue, check interface errors and CPU load before increasing capture buffers.
 
 By default Suricata works as IDS: it watches traffic and blocks nothing. `dpistack mode ips` turns it into IPS: through NFQUEUE (`IPS_METHOD=nfq`, rules in a separate `DPISTACK` chain that is restored at boot) or with pairs of interfaces (`afpacket`). The rules use `--queue-bypass`, so stopping Suricata does not cut the network. The switch must be confirmed with `dpistack mode-confirm` within 120 seconds (`--confirm-timeout`, 10 to 3600): otherwise the mode goes back to IDS by itself and the rules are removed. `dpistack mode status [--json]` shows the mode, the method and the countdown. Other people's chains and rules are not touched; traffic is blocked by your rules with the `drop` action (`drop.conf`), none are created for you.
 

@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v186** (2026-12-16)
-**Program version: v0.119.0**
+**Document version: v188** (2026-12-17)
+**Program version: v0.121.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Keep the five most recent entries. Older versions are in the Git history.
+- v0.121.0: Task 94 (18.110). Mode links the most frequent alert rules and hosts to Events.
+- v0.120.0: Task 94 (18.110). Mode counts recent IDS alerts by severity.
 - v0.119.0: Task 94 (18.110). Mode shows capture quality over 24 hours and rates by interface.
 - v0.118.0: Task 94 (18.110). Mode shows detection coverage by rule source.
 - v0.117.0: Task 94 (18.110). Added IDS capture, detection and visibility readings to Mode.
-- v0.116.0: Task 94 (18.110). Mode shows the active mode and shares the confirmed switch with Components.
-- v0.115.1: Fixed automatic certificate renewal through the installed command (18.77).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v188: v0.121.0. Mode links the most frequent alert rules and hosts to Events. (18.110, D460)
+- v187: v0.120.0. Mode counts recent IDS alerts by severity. (18.110, D459)
 - v186: Task branches can merge directly into main through a tested pull request (12.3, D458).
 - v185: v0.119.0. Mode shows capture quality over 24 hours and rates by interface. (18.110, D457)
 - v184: v0.118.0. Mode shows detection coverage by rule source. (18.110, D456)
-- v183: v0.117.0. Added IDS capture, detection and visibility readings to Mode. (18.110, D455)
-- v182: v0.116.0. Mode shows the active mode and shares the confirmed switch with Components. (18.110, D454)
 
 ---
 
@@ -1385,7 +1385,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 88 | Capture of a whole network: capture modes | **done** (18.104): visibility checks, gateway, bridge, tunnels and sender | v0.115.0 | 18.104 |
 | 89 | The top bar with five controls and a menu of languages | **done** (v0.82.0) (18.105) | v0.82.0 | 18.105 |
 | 90 | A menu of themes, like the menu of languages | **done** (v0.83.0) (18.106) | v0.83.0 | 18.106 |
-| 94 | Mode and Visibility | **in progress** (18.110). Mode navigation, confirmed switching, rule sources and capture quality | | 18.110 |
+| 94 | Mode and Visibility | **in progress** (18.110). Mode navigation, confirmed switching, rule sources, capture quality and alert summaries with pivots | | 18.110 |
 | 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | **done** (18.109): the sessions, tokens and sign ins are tabs of Account (v0.100.0) and so are the preferences (v0.101.0); Users and roles is a tab of Security (v0.102.0) Security has a standing HTTPS note (v0.103.0), Settings has About and updates (v0.104.0), a health strip and impact chips (v0.105.0), Account has a Profile tab (v0.106.0), Settings keys have a changed dot and Reset to default (v0.107.0), links to the screens (v0.108.0), category icons (v0.109.0) and the My activity tab (v0.110.0) | | 18.109 |
 | 92 | Panel v2, the shell: the menu groups, the top bar, the pivot menu, the tooltip dictionary, the guided tour | **in progress** (18.108): the menu groups are done (v0.94.0), the tooltips and the help menu (v0.95.0), the search box (v0.96.0) and the first pivot menu (v0.97.0), the guided tour with the account preferences `tips` and `tour` (v0.98.0) and the one time range (v0.99.0) are done on `dev`; `main` stays at v0.94.0 for now | | 18.108 |
 | 91 | Panel v2: a SIEM layout, tooltips, a tour, AI access, the migration of ntopng and EveBox | **planned** (18.107): wireframes and decisions D370 to D410; the work is proposed as tasks 92 to 108 | | 18.107 |
@@ -4463,7 +4463,7 @@ The order puts the structure and the foundations first. The flow store (100) is 
 | Task | What | Size | Depends on |
 | --- | --- | --- | --- |
 | 92 | The shell: the six groups, the top bar (global search, one range, `?`), the pivot menu, the tooltip dictionary and its test, the guided tour | XL | none |
-| 94 | Mode and Visibility | **in progress** (18.110). Mode navigation, confirmed switching, rule sources and capture quality | | 18.110 |
+| 94 | Mode and Visibility | **in progress** (18.110). Mode navigation, confirmed switching, rule sources, capture quality and alert summaries with pivots | | 18.110 |
 | 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | L | 92 |
 | 94 | Mode and Visibility: the IDS page, the IPS page kept, the redirect from `#ips`, the visibility checks and the list of what is skipped on purpose, the IDS defaults of D393 (all log types, all rule sets, memory and ring sizes; bypass and offloads unchanged), and task 88 (capture modes) brought forward | XL | 92, 88 |
 | 95 | Rules v3: template files and their test, insert at the cursor, syntax language, live problems, completion, Explain, the form | L | 92 |
@@ -4702,9 +4702,13 @@ The HTTPS notice moves nowhere (a pop-up of the page); Security has a standing n
 | D455 | **IDS readings (slice 2, v0.117.0).** Use the capture ports from `/api/system`, the current packet and kernel drop rates from `/api/metrics`, the enabled, disabled and local counts from `/api/rules/stats` and the existing visibility report from `/api/status`. Refresh every 30 seconds or with Check again. A gap in the current sample shows as missing. Hide IPS packet counters and recent blocks in IDS and keep the readiness checks, drop rule counts and offline tools available. |
 | D456 | **Detection coverage (slice 3, v0.118.0).** Show the merged set, local rules and each configured source from `/api/rules/stats` separately. A source may overlap another. The bar uses enabled, disabled and missing counts in that order. Show the last update or fetch time and age when known. A source without a download has no bar. Source names do not identify rule categories. |
 | D457 | **Capture quality (slice 4, v0.119.0).** Show sensor packet and kernel drop rates from `/api/metrics?range=24h`, using Unix seconds for the time grid. Show incoming packet and drop totals for capture ports from `/api/system`. Compute rates by interface name over consecutive observations in the open screen. Leave gaps on reset, missing data or intervals over 90 seconds. The interface totals and the sensor series measure different things. |
+| D459 | **IDS alerts (slice 5, v0.120.0).** Request the last 24 hours from `/api/eve?type=alert` with the existing limit of 500. Count retained alerts by severity. Distinguish an unavailable reader, a missing log, an empty window and a full buffer. Do not infer rule actions from alert text. |
+| D460 | **Alert rankings (slice 6, v0.121.0).** Rank five rule numbers and five addresses from the same 24 hour sample as the severity card. Count each address once per alert even if it is both endpoints. Ties favor the most recent occurrence. Use the existing pivot menu to copy the value or search Events. |
 
 **Tests for slice 2.** The panel tests cover unavailable readings, zero rates, partial failures, manual refresh and a late reply after leaving IDS. A development panel with a simulated sensor was checked at 1440, 768 and 390 pixels.
 
 **Tests for slices 3 and 4.** Check overlapping and missing rule sources, time labels, interface reorder, resets, missing counters and long pauses. In a development panel, check the coverage rows, both 24 hour charts and the transition from unavailable rates to measured rates with simulated readings at 1440, 768 and 390 pixels.
 
-**Remaining in task 94.** Alert summaries, the seven day review of drop rules, coverage by rule category, historical packet rates for individual interfaces, intentional exclusions and the IDS defaults of D393.
+**Tests for slices 5 and 6.** Check severity counts, age boundaries, missing and capped samples, duplicate addresses, ties and the five item limit. The development panel used seven sample alerts at 390, 768 and 1440 pixels. Choosing a rule and an address opened Events with each corresponding filter.
+
+**Remaining in task 94.** The seven day review of drop rules, coverage by rule category, historical packet rates for individual interfaces, intentional exclusions and the IDS defaults of D393.
