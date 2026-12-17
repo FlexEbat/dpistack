@@ -252,3 +252,95 @@ enable_p2p() {
 	[[ "$output" == *'HOME_NET: "any"'* ]]
 	[[ "$output" == *'EXTERNAL_NET: "any"'* ]]
 }
+
+# --- test capture: other hosts, or only this machine ------------------------
+
+# ev <src> <dst> [minutes ago] - one event, in the time format of Suricata
+ev() {
+	printf '{"timestamp":"%s","event_type":"flow","src_ip":"%s","dest_ip":"%s"}\n' \
+		"$(date -u -d "-${3:-1} minutes" +%Y-%m-%dT%H:%M:%S.000000+0000)" "$1" "$2" >>"$EVE"
+}
+
+own_addresses() {
+	export MOCK_IP_OWN=$'inet 192.168.10.5/24 brd 192.168.10.127\ninet6 fd00::5/64'
+}
+
+@test "capture: own connections, broadcast and multicast are not other hosts" {
+	own_addresses
+	ev 192.168.10.5 93.184.216.34
+	ev 93.184.216.34 192.168.10.5
+	ev 192.168.10.7 192.168.10.127
+	ev 192.168.10.7 224.0.0.251
+	ev 192.168.10.7 255.255.255.255
+	ev fd00:0000:0000:0000:0000:0000:0000:0005 2001:db8::1
+	ev fe80::7 ff02::fb
+	run "$CTL" test capture
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"capture: fail"*"(7 events): other hosts are not seen"* ]]
+	[[ "$output" == *"gateway, bridge or tunnel in CAPTURE_TOPOLOGY"* ]]
+}
+
+@test "capture: a flow between two other hosts passes and counts the local ones" {
+	own_addresses
+	ev 192.168.10.7 192.168.10.8
+	ev 192.168.10.7 93.184.216.34
+	ev 192.168.10.5 93.184.216.34
+	echo 'not json' >>"$EVE"
+	run "$CTL" test capture --json
+	[ "$status" -eq 0 ]
+	[ "$(jq -r '.[0].status' <<<"$output")" = "pass" ]
+	[[ "$output" == *"2 of 3 events"*"2 local hosts"* ]]
+	grep -q '"name":"capture"' "$LAST"
+}
+
+@test "capture: old and future events do not count, and the time zone is honoured" {
+	own_addresses
+	ev 192.168.10.7 192.168.10.8 60
+	printf '{"timestamp":"%s","src_ip":"192.168.10.7","dest_ip":"192.168.10.8"}\n' \
+		"$(date -u -d '+1 hour' +%Y-%m-%dT%H:%M:%S.000000+0000)" >>"$EVE"
+	printf '{"timestamp":"%s","src_ip":"192.168.10.7","dest_ip":"192.168.10.8"}\n' \
+		"$(TZ=UTC-5 date -d '-60 minutes' +%Y-%m-%dT%H:%M:%S.000000+0500)" >>"$EVE"
+	run "$CTL" test capture
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"no events with addresses"* ]]
+}
+
+@test "capture: unknown own addresses are a failure, not a pass" {
+	unset MOCK_IP_OWN
+	ev 192.168.10.7 192.168.10.8
+	run "$CTL" test capture
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"addresses of this machine could not be read"* ]]
+}
+
+@test "capture: a real veth address changes the verdict for the same EVE window" {
+	# All links disappear when the private namespace exits. Keep the other
+	# mocks and replace only ip, so the command parses real kernel addresses.
+	local real_ip
+	real_ip=$(PATH=/usr/sbin:/usr/bin:/sbin:/bin command -v ip) || skip "iproute2 is unavailable"
+	unshare --net true 2>/dev/null || skip "network namespaces are unavailable"
+	ln -s "$real_ip" "$FAKE_BIN/ip"
+	ev 192.168.10.7 192.168.10.8
+	ev 192.168.10.7 192.168.10.127
+	run unshare --net bash -eu -s -- "$CTL" <<'NET'
+ip link add sensor type veth peer name peer || exit 77
+ip addr add 192.168.10.5/25 broadcast + dev sensor
+ip addr add 192.168.10.8/25 dev peer
+ip link set sensor up
+ip link set peer up
+rc=0
+"$1" test capture --json || rc=$?
+[[ $rc == 1 ]]
+ip addr del 192.168.10.8/25 dev peer
+"$1" test capture --json
+NET
+	[ "$status" -ne 77 ] || skip "kernel veth support is unavailable"
+	[ "$status" -eq 0 ]
+	[[ "${lines[0]}" == *"(2 events): other hosts are not seen"* ]]
+	[[ "${lines[1]}" == *"1 of 2 events"*"2 local hosts"* ]]
+}
+
+@test "capture: it is not part of test all, which runs at install" {
+	run "$CTL" test all
+	[[ "$output" != *"capture:"* ]]
+}

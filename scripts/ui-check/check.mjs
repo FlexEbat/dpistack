@@ -209,6 +209,10 @@ for (const [w, h] of WIDTHS) {
     // Network: the panel samples the interface counters (every second here), so
     // after a few seconds at least one interface has a drawn line, not "collecting"
     if (v === "network") {
+      await page.waitForFunction(() => {
+        const card = document.querySelector("#network-visibility");
+        return card?.offsetWidth > 0 && card.querySelector(".badge.ok") && card.innerText.includes("3 local hosts") && card.innerText.includes("Last checked:");
+      }, { timeout: 5000 }).catch(() => problems.push(`network at ${w}px: missing capture verdict, count or timestamp`));
       await page.waitForFunction(() => document.querySelectorAll("#view-network svg.spark path.spark-line").length > 0, { timeout: 20000 }, 0).catch(() => problems.push(`network at ${w}px: no sparkline was drawn for any interface`));
       const sp = await page.evaluate(() => [...document.querySelectorAll("#view-network svg.spark")].map((s) => ({ w: s.getBoundingClientRect().width, label: s.getAttribute("aria-label") })));
       if (sp.some((x) => x.w < 40 || !/^Received .* sent .* now$/.test(x.label))) problems.push(`network at ${w}px: a sparkline is too narrow or has no label: ${JSON.stringify(sp.slice(0, 2))}`);
@@ -281,6 +285,8 @@ for (const [w, h] of WIDTHS) {
     if (first) first.focus();
     return { links: document.querySelectorAll("#settings-details dd button").length, resets: document.querySelectorAll("#settings-groups .setting-body button.linklike").length, dots: document.querySelectorAll("#settings-groups .setting-name .dot").length };
   });
+  const iconCount = await page.evaluate(() => ({ cats: document.querySelectorAll("#settings-cats .cat-btn").length, icons: document.querySelectorAll("#settings-cats .cat-btn .cat-icon svg").length }));
+  if (iconCount.icons !== iconCount.cats) problems.push(`settings: the category icons are ${JSON.stringify(iconCount)}`);
   if (detail.links < 1 || detail.resets < 1 || detail.resets !== detail.dots) problems.push(`settings: the details links, dots and reset buttons are ${JSON.stringify(detail)}`);
   const cats = await page.evaluate(() => document.querySelectorAll("#settings-cats .cat-btn").length);
   const shown = new Set();
@@ -296,6 +302,11 @@ for (const [w, h] of WIDTHS) {
     );
     for (const r of rows) {
       shown.add(r.key);
+      if (r.key === "CAPTURE_TOPOLOGY" && r.input) {
+        const enabled = await page.$eval("#set-CAPTURE_TOPOLOGY", (s) =>
+          [...s.options].filter((o) => !o.disabled).map((o) => o.value));
+        if (enabled.join(",") !== "local,gateway,bridge,tunnel") problems.push("settings: expected all four capture modes");
+      }
       if (!r.input) problems.push(`settings: ${r.key} has no input`);
       if (!r.hint) problems.push(`settings: ${r.key} has no description`);
     }
@@ -399,7 +410,7 @@ const chooseTheme = async (code) => {
     for (const name of ["sessions", "tokens", "history"]) {
       document.getElementById("account-tab-" + name).click();
       await new Promise((r) => setTimeout(r, 500));
-      out[name] = { shown: !document.getElementById("account-pane-" + name).hidden, others: ["profile", "signin", "sessions", "tokens", "history"].filter((n) => n !== name && !document.getElementById("account-pane-" + n).hidden).length, filled: done[name]() };
+      out[name] = { shown: !document.getElementById("account-pane-" + name).hidden, others: ["profile", "signin", "sessions", "tokens", "history", "activity"].filter((n) => n !== name && !document.getElementById("account-pane-" + n).hidden).length, filled: done[name]() };
     }
     document.getElementById("account-tab-signin").click();
     out.back = !document.getElementById("account-pane-signin").hidden && Boolean(document.getElementById("account-password"));
@@ -407,6 +418,11 @@ const chooseTheme = async (code) => {
   });
   for (const name of ["sessions", "tokens", "history"]) if (!tabs[name].shown || tabs[name].others !== 0 || !tabs[name].filled) problems.push(`account: the ${name} tab is ${JSON.stringify(tabs[name])}`);
   if (!tabs.back) problems.push("account: the Sign in tab did not come back");
+  // My activity lists the own entries of the audit log; the sign in of this run is one of them
+  await page.evaluate(() => document.getElementById("account-tab-activity").click());
+  await new Promise((r) => setTimeout(r, 500));
+  const activity = await page.evaluate(() => ({ shown: !document.getElementById("account-pane-activity").hidden, rows: document.querySelectorAll("#account-activity tr").length }));
+  if (!activity.shown || activity.rows < 2) problems.push(`account: the My activity tab is ${JSON.stringify(activity)}`);
   // the first tab is the Profile of the signed in person: name, role, permissions, second factor
   await page.evaluate(() => document.getElementById("account-tab-profile").click());
   const profile = await page.evaluate(() => ({ shown: !document.getElementById("account-pane-profile").hidden, rows: [...document.querySelectorAll("#account-profile dt")].map((e) => e.textContent) }));

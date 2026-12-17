@@ -494,7 +494,7 @@ cmd_install() {
 	panel_password_apply
 	config_generate_metrics_token_if_needed
 	validate_or_die
-	autodetect_iface
+	[[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == gateway ]] || autodetect_iface
 
 	echo "Final config:"
 	config_print_summary
@@ -535,6 +535,7 @@ cmd_install() {
 		run_apply
 		selinux_relabel_installed
 	fi
+	capture_reconcile
 	verify_final_report
 	report_dead_parts
 	panel_report_metrics
@@ -544,6 +545,19 @@ cmd_install() {
 	pending_baseline
 	pending_notice
 	return 0
+}
+
+capture_reconcile() {
+	[[ "$DRY_RUN" != 1 ]] || return 0
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == local && -f "$(path_tunnel)" ]]; then
+		tunnel_remove || die 1 "could not remove the capture tunnel"
+	fi
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == local && -f "$(path_bridge)" ]]; then
+		bridge_remove || die 1 "could not remove the capture bridge"
+	fi
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == gateway || -f "$(path_gateway)" ]]; then
+		gateway_locked gateway_apply || die 1 "could not apply capture topology, check forwarding and the rollback timer"
+	fi
 }
 
 cmd_reconfigure() {
@@ -564,6 +578,7 @@ cmd_reconfigure() {
 	config_diff_and_steps "$(path_conf)"
 
 	if [[ "$CONFIG_CHANGE_WEIGHT" == "none" ]]; then
+		capture_reconcile
 		echo "no changes"
 		return 0
 	fi
@@ -604,7 +619,6 @@ cmd_reconfigure() {
 
 	panel_password_apply
 	config_write_conf "$(path_conf)"
-	config_snapshot_applied
 	config_write_secrets "$(path_secrets)"
 
 	# A changed key can make a step install a package (nginx, a new version).
@@ -619,6 +633,9 @@ cmd_reconfigure() {
 	done
 	selinux_relabel_installed
 
+	capture_reconcile
+	# A failed apply must leave the previous snapshot so a retry still has a diff.
+	config_snapshot_applied
 	panel_report_metrics
 	echo "config applied"
 	return 0
@@ -736,7 +753,16 @@ cmd_uninstall() {
 	if [[ "$DRY_RUN" == "1" ]]; then
 		echo "dry-run: iptables: remove the jumps to DPISTACK and the chain itself, delete $(path_fw_unit)"
 	else
+		if [[ -f "$(path_gateway)" ]]; then
+			gateway_locked gateway_remove || die 1 "could not restore gateway forwarding"
+			if gateway_pending; then
+				rm -f "$(path_mode_pending)"
+				mode_cancel_timer
+			fi
+		fi
 		ips_fw_remove
+		tunnel_remove || die 1 "could not remove the capture tunnel"
+		bridge_remove || die 1 "could not remove the capture bridge"
 	fi
 	run systemctl disable dpistack-fw.service 2>/dev/null || true
 	# Suricata started by the IPS drop-in sits on the queue (-q 0). With the
@@ -966,7 +992,7 @@ require_root() {
 # The verbs that act on an installed system (section 4.5). `status` and
 # `reconfigure` also exist as installer commands: see dispatch_ctl.
 CTL_VERBS=(status start stop restart reload logs config-read config-write config-revert settings
-	reconfigure rules-update rules-sources rules-group rules-sid rules-search iface mode
+	reconfigure rules-update rules-sources rules-group rules-sid rules-search capture iface mode
 	mode-confirm mode-rollback fw panel-passwd test health runtime users backup diagnose version self-update update update-keys migrate help rules config info)
 
 # restricted_caller - the panel (and nothing else) comes through sudo as
@@ -1103,6 +1129,8 @@ for _lib in "$SCRIPT_DIR/../lib" "$SCRIPT_DIR/../lib/dpistack/installer/lib"; do
 		source "$_lib/migrate.sh"
 		# shellcheck source=lib/history.sh
 		source "$_lib/history.sh"
+		# shellcheck source=lib/step_verify.sh
+		source "$_lib/step_verify.sh"
 		break
 	fi
 done
@@ -1261,6 +1289,16 @@ check_eve_fresh() {
 	else
 		record suricata.eve_fresh ok "$age" ""
 	fi
+}
+
+check_capture() {
+	if [[ "${CONF[EVE_FILE]}" != yes || "${COMP_STATE[suricata]:-}" != active ]]; then
+		record suricata.capture na "" "EVE_FILE=no or Suricata is not active"
+		return
+	fi
+	# Run the check directly: the test command would overwrite tests-last.json.
+	verify_test_capture "$(now)"
+	record suricata.capture "$VERIFY_CAPTURE_STATE" "" "$VERIFY_DETAIL"
 }
 
 check_drop_rate() {
@@ -2011,9 +2049,9 @@ history_devices() {
 
 # history_prune <dir> - removes the days older than HISTORY_DAYS.
 history_prune() {
-	local dir="$1" keep="${CONF[HISTORY_DAYS]:-90}" f oldest
+	local dir="$1" keep_days="${CONF[HISTORY_DAYS]:-90}" f oldest
 	oldest=$(date -u -d "@$(now)" +%Y-%m-%d 2>/dev/null) || return 0
-	oldest=$(date -u -d "$oldest - $keep days" +%Y-%m-%d 2>/dev/null) || return 0
+	oldest=$(date -u -d "$oldest - $keep_days days" +%Y-%m-%d 2>/dev/null) || return 0
 	for f in "$dir"/*.json; do
 		[[ -e "$f" ]] || continue
 		[[ "$(basename "$f" .json)" < "$oldest" ]] && rm -f "$f"
@@ -2173,6 +2211,7 @@ main() {
 		[[ "$id" == "suricata" ]] || check_port "$id"
 	done
 	check_eve_fresh
+	check_capture
 	check_drop_rate
 	check_disk_free
 	check_redis_stream
@@ -2815,7 +2854,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.108.0"
+DPISTACK_VERSION="0.115.0"
 
 : "${DRY_RUN:=0}"
 
@@ -3318,8 +3357,30 @@ config_validate() {
 		fi
 	done
 
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == gateway ]] && ! gateway_check; then
+		errors=$((errors + 1))
+	fi
+
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == bridge ]]; then
+		if ! bridge_check; then
+			errors=$((errors + 1))
+		fi
+	elif [[ -f "$(path_bridge)" ]] && [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" != local || "$(state_read_value applied.SURICATA_MODE)" == ips || "${CONF[SURICATA_MODE]:-ids}" == ips ]]; then
+		echo "Use mode ids and return to local capture before switching from the bridge"
+		errors=$((errors + 1))
+	fi
+
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == tunnel ]]; then
+		if ! tunnel_check; then
+			errors=$((errors + 1))
+		fi
+	elif [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" != local && -f "$(path_tunnel)" ]]; then
+		echo "Return to local capture before switching from the tunnel"
+		errors=$((errors + 1))
+	fi
+
 	# An address that cannot exist breaks Suricata or the firewall rule at run time.
-	for key in HOME_NET LAN_CIDR BIND_ADDR; do
+	for key in HOME_NET LAN_CIDR BIND_ADDR CAPTURE_TUNNEL_LOCAL CAPTURE_TUNNEL_REMOTE; do
 		if ! msg=$(schema_address_problem "$key" "${CONF[$key]:-}"); then
 			echo "$msg"
 			errors=$((errors + 1))
@@ -3758,7 +3819,7 @@ RULES_SEARCH_MAX=50
 # Every verb that ctl_dispatch knows, for "did you mean" and for completion.
 CTL_ALL_VERBS=(status start stop restart reload logs config-read config-write config-revert config-history
 	settings self-update update migrate reconfigure rules-update rules-sources rules-group rules-sid rules-search rules-stats
-	rules-history rules-describe rules-find rules-facets rules-local exceptions alerts geoip tokens security iface mode
+	rules-history rules-describe rules-find rules-facets rules-local exceptions alerts geoip tokens security capture iface mode
 	mode-confirm ips fw panel-passwd test health diagnose runtime users backup version help rules config info)
 
 ctl_usage() {
@@ -3805,10 +3866,11 @@ Usage: dpistack <command> [arguments]
                                      say who looks after an alert; the state does not change
   exceptions list [--json] | add suppress|limit <sid> [--track src|dst] [--ip ADDR] [--count N --seconds S] [--days N|--never] [--note TEXT] | remove <id> | prune
                                      what Suricata stays silent about or reports less often; expiry is optional
+  capture remote-script              print a mirror script for the sender
   iface list|add|remove [name]        capture interfaces
   mode ids|ips [--confirm-timeout S] Suricata mode; ips rolls back by itself without mode-confirm (default 120 s)
   mode status [--json]               mode, method and countdown
-  mode-confirm                       confirm the switch to ips
+  mode-confirm                       confirm IPS or gateway forwarding
   ips status [--json]                the IPS page: readiness, counters, drop rules, latest blocked events
   ips test [--sid N,...] [--pcap NAME] [--json]
                                      replays a shipped pcap offline and reports which rules would drop
@@ -3820,6 +3882,7 @@ Usage: dpistack <command> [arguments]
   fw apply|remove|restore            DPISTACK chain (restore: at boot)
   panel-passwd                       panel password from stdin
   test bittorrent|https|all [--json] check tests (section 10)
+  test capture [--json]      are other hosts seen, or only this machine
   health [--json]                    one watchdog run
   users list|add|passwd|role|disable|enable|remove  users of the panel (passwords on stdin)
   users totp-set|totp-reset|totp-used  the second factor of a user (what the panel stores; totp-reset when the device is lost)
@@ -5308,6 +5371,13 @@ mode_cancel_timer() {
 
 # mode_check_ips_possible - everything IPS needs, or the refusal (code 3).
 mode_check_ips_possible() {
+	if [[ -f "$(path_bridge)" ]]; then
+		if [[ "$(conf_get IPS_METHOD nfq)" != nfq ]] || ! command -v nft >/dev/null; then
+			fail 3 "Bridge IPS requires IPS_METHOD=nfq and nft"
+		fi
+		suricata --build-info 2>/dev/null | grep -Ei 'NFQueue support:[[:space:]]+yes' >/dev/null ||
+			fail 3 "Bridge IPS requires Suricata with NFQUEUE support"
+	fi
 	[[ "$(conf_get SURICATA_RUNTIME native)" == "native" ]] ||
 		fail 3 "mode ips: only for SURICATA_RUNTIME=native"
 	if [[ "$(conf_get IPS_METHOD nfq)" == "nfq" ]]; then
@@ -5325,11 +5395,13 @@ mode_drop_rules_present() {
 }
 
 mode_go_ids() {
-	mode_cancel_timer
+	# The transient rollback service must not stop itself before cleanup.
+	[[ "${1:-}" == rollback ]] || mode_cancel_timer
+	local -x DPISTACK_BRIDGE_SWITCH=1
 	rm -f "$(path_mode_pending)"
 	# The rules go first: with no NFQUEUE jump, nothing waits for Suricata
 	# while it restarts in ids mode.
-	ips_fw_remove
+	ips_fw_remove || fail 1 "could not remove the IPS queue"
 	if [[ "$(conf_get SURICATA_MODE ids)" != "ids" ]]; then
 		conf_apply_value SURICATA_MODE ids
 	fi
@@ -5352,7 +5424,11 @@ cmd_mode_status() {
 		printf '{"mode":"%s","method":"%s","pending":%s,"remaining_sec":%d}\n' "$mode" "$method" "$pending" "$remaining"
 	else
 		echo "mode: $mode (method $method)"
-		[[ "$pending" == "true" ]] && echo "waiting for mode-confirm: ${remaining} s until the rollback to ids"
+		if gateway_pending; then
+			echo "waiting for mode-confirm: ${remaining} s until gateway forwarding reverts"
+		elif [[ "$pending" == "true" ]]; then
+			echo "waiting for mode-confirm: ${remaining} s until the rollback to ids"
+		fi
 	fi
 	return 0
 }
@@ -5384,6 +5460,9 @@ cmd_mode() {
 	((timeout >= MODE_TIMEOUT_MIN && timeout <= MODE_TIMEOUT_MAX)) ||
 		fail 2 "mode: --confirm-timeout from $MODE_TIMEOUT_MIN to $MODE_TIMEOUT_MAX seconds"
 
+	if [[ -e "$(path_gateway)" ]] || gateway_pending; then
+		fail 3 "Switch to local capture before changing protection mode"
+	fi
 	if [[ "$target" == "ids" ]]; then
 		mode_go_ids
 		echo "ids mode"
@@ -5399,6 +5478,7 @@ cmd_mode() {
 	# Suricata restarts in ips first; only then do the rules start sending
 	# it traffic. --queue-bypass is there for the time it is down.
 	mode_cancel_timer
+	local -x DPISTACK_BRIDGE_SWITCH=1
 	conf_apply_value SURICATA_MODE ips
 	if [[ "$(conf_get IPS_METHOD nfq)" == "nfq" ]]; then
 		if ! ips_fw_apply "$(conf_get IPS_NFQ_CHAINS INPUT,OUTPUT,FORWARD)"; then
@@ -5425,6 +5505,10 @@ cmd_mode() {
 
 cmd_mode_confirm() {
 	[[ $# -eq 0 ]] || fail 2 "mode-confirm: no arguments"
+	if gateway_pending; then
+		gateway_locked gateway_confirm || fail 3 "gateway confirmation expired or unavailable"
+		return 0
+	fi
 	local deadline
 	deadline=$(mode_pending_deadline)
 	[[ -n "$deadline" ]] || fail 3 "mode-confirm: nothing to confirm (there is no switch to ips or it has already rolled back)"
@@ -5439,8 +5523,12 @@ cmd_mode_confirm() {
 # mode-rollback runs from the timer (and at boot): an unconfirmed switch
 # goes back to ids, the DPISTACK rules go away.
 cmd_mode_rollback() {
+	if gateway_pending; then
+		gateway_locked gateway_rollback || fail 1 "could not roll back gateway forwarding"
+		return 0
+	fi
 	[[ -n "$(mode_pending_deadline)" ]] || return 0
-	mode_go_ids
+	mode_go_ids rollback
 	echo "ips mode not confirmed, back to ids"
 }
 
@@ -5452,10 +5540,33 @@ cmd_fw() {
 		;;
 	remove) ips_fw_remove ;;
 	restore)
+		if [[ -f "$(path_tunnel)" && "$(conf_get CAPTURE_TOPOLOGY local)" == tunnel ]]; then
+			tunnel_create "$(conf_get CAPTURE_TUNNEL_TYPE gretap)" "$(conf_get CAPTURE_TUNNEL_LOCAL '')" \
+				"$(conf_get CAPTURE_TUNNEL_REMOTE '')" "$(conf_get CAPTURE_TUNNEL_KEY '')" ||
+				fail 1 "could not restore the capture tunnel"
+			return 0
+		fi
+		if [[ -f "$(path_bridge)" && "$(conf_get CAPTURE_TOPOLOGY local)" == bridge ]]; then
+			bridge_create "$(conf_get IFACES '')" || fail 1 "could not restore the capture bridge"
+			# The boot unit runs before Suricata. A synchronous restart here
+			# would wait for this very unit. IDS uses the same bridge YAML.
+			if [[ -n "$(mode_pending_deadline)" ]]; then
+				bridge_queue_remove || fail 1 "could not remove the bridge queue"
+				sed 's/^SURICATA_MODE=ips$/SURICATA_MODE=ids/' "$(path_conf)" | atomic_write "$(path_conf)" ||
+					fail 1 "could not save bridge IDS at boot"
+				rm -f "$(path_suricata_mode_dropin)" || fail 1 "could not remove the IPS drop-in"
+				systemctl daemon-reload || fail 1 "could not reload the Suricata unit"
+				state_write_value applied.SURICATA_MODE ids
+				rm -f "$(path_mode_pending)" || fail 1 "could not clear the pending mode"
+				return 0
+			fi
+		fi
 		# Boot: an unconfirmed switch did not survive the reboot, the rest
 		# is put back as the config says.
 		if [[ -n "$(mode_pending_deadline)" ]]; then
 			cmd_mode_rollback
+		elif [[ -f "$(path_gateway)" ]]; then
+			gateway_locked gateway_restore || fail 1 "could not restore gateway forwarding"
 		elif [[ "$(conf_get SURICATA_MODE ids)" == "ips" && "$(conf_get IPS_METHOD nfq)" == "nfq" ]]; then
 			ips_fw_apply "$(conf_get IPS_NFQ_CHAINS INPUT,OUTPUT,FORWARD)" || fail 1 "fw restore: the firewall refused"
 		elif ips_fw_present; then
@@ -5476,7 +5587,11 @@ cmd_iface() {
 	case "$sub" in
 	list)
 		[[ $# -eq 0 ]] || fail 2 "iface list: no arguments"
-		printf '%s\n' "${current[@]}"
+		case "$(conf_get CAPTURE_TOPOLOGY local)" in
+		bridge) echo "$CAPTURE_BRIDGE" ;;
+		tunnel) echo "$CAPTURE_TUNNEL" ;;
+		*) printf '%s\n' "${current[@]}" ;;
+		esac
 		;;
 	add)
 		[[ $# -eq 1 ]] || fail 2 "iface add: an interface name is needed"
@@ -5675,7 +5790,7 @@ cmd_rules_update() {
 # ------------------------------------------------------------------ test
 
 cmd_test() {
-	[[ $# -ge 1 && $# -le 2 ]] || fail 2 "test: bittorrent|https|all [--json]"
+	[[ $# -ge 1 && $# -le 2 ]] || fail 2 "test: bittorrent|https|capture|all [--json]"
 	local which="$1" json=0
 	if [[ $# -eq 2 ]]; then
 		[[ "$2" == "--json" ]] || fail 2 "test: unknown argument: $2"
@@ -5683,7 +5798,7 @@ cmd_test() {
 	fi
 	local -a names
 	case "$which" in
-	bittorrent | https) names=("$which") ;;
+	bittorrent | https | capture) names=("$which") ;;
 	all) names=("${VERIFY_TESTS[@]}") ;;
 	*) fail 5 "unknown test: $which" ;;
 	esac
@@ -5692,7 +5807,7 @@ cmd_test() {
 	# shellcheck disable=SC2034 # read by lib/step_verify.sh
 	VERIFY_BT_LIVE=$(conf_get TEST_BT_LIVE no)
 	# shellcheck disable=SC2034 # read by lib/step_verify.sh
-	VERIFY_IFACES=$(conf_get IFACES enp2s0)
+	VERIFY_IFACES=$(cmd_iface list | paste -sd, -)
 	verify_run "$json" "${names[@]}" || exit 1
 }
 
@@ -7079,6 +7194,7 @@ Look at it
   diagnose [<part>]               the parts that do not run: state, exit status, last log lines
   logs <id> [-n N] [--follow]     the log of a component
   test bittorrent|https|all       check that detection really sees traffic
+  test capture                    check that other hosts are seen, not only this one
   info [--json]                   where to open the panel, EveBox and ntopng
   runtime | version | security check | alerts list | rules stats
 
@@ -7086,6 +7202,7 @@ Control it
   start|stop|restart <id>         one component (ids: ${prog} help ids)
   reload suricata                 reload the rules without stopping
   mode ids|ips | mode status      Suricata mode; ips rolls back by itself unless you run: mode confirm
+  capture remote-script          print a mirror script for the sender
   iface list|add|remove [name]    capture interfaces
 
 Rules and alerts
@@ -7242,6 +7359,7 @@ ctl_dispatch() {
 	rules-facets) rules_facets "$@" ;;
 	rules-local) cmd_rules_local "$@" ;;
 	config-history) config_history "$@" ;;
+	capture) cmd_capture "$@" ;;
 	iface) cmd_iface "$@" ;;
 	mode) cmd_mode "$@" ;;
 	mode-confirm) cmd_mode_confirm "$@" ;;
@@ -7292,6 +7410,79 @@ ctl_main() {
 		ctl_verb_help "${CTL_ARGS[0]}" && exit 0
 	fi
 	audit_run "${CTL_ARGS[@]}"
+}
+
+# Print a script only. The operator chooses a dedicated mirror source on
+# the sending host. Refuse existing qdiscs instead of replacing their rules.
+cmd_capture() {
+	[[ $# == 1 && "$1" == remote-script ]] || fail 2 "capture: remote-script"
+	[[ "$(conf_get CAPTURE_TOPOLOGY local)" == tunnel ]] || fail 3 "capture remote-script needs CAPTURE_TOPOLOGY=tunnel"
+	local kind here peer key message
+	kind=$(conf_get CAPTURE_TUNNEL_TYPE gretap)
+	here=$(conf_get CAPTURE_TUNNEL_LOCAL "")
+	peer=$(conf_get CAPTURE_TUNNEL_REMOTE "")
+	key=$(conf_get CAPTURE_TUNNEL_KEY "")
+	message=$(tunnel_validate "$kind" "$here" "$peer" "$key") || fail 3 "$message"
+	tunnel_args "$kind" "$peer" "$here" "$key"
+	cat <<'HEADER'
+#!/bin/sh
+# dpistack mirror sender. Run as root on the authorized source host.
+# Usage: sh mirror.sh PORT [remove]
+set -eu
+HEADER
+	printf "sensor='%s'\nsender='%s'\n" "$here" "$peer"
+	cat <<'SOURCE'
+port=${1:-}
+dev=dpistack-tx0
+case "$port" in
+    ""|lo|"$dev"|-*|*[!a-zA-Z0-9_.-]*) echo "Supply a dedicated source port" >&2; exit 2 ;;
+esac
+[ "$#" -le 2 ] && [ "${2:-remove}" = remove ] || exit 2
+marker="dpistack:tx:$port:$sensor:$sender"
+if [ "${2:-}" = remove ]; then
+    ip -d -o link show dev "$dev" | awk -v m="$marker" '$NF == m {found=1} END {exit !found}' || exit 1
+    for direction in ingress egress; do
+        tc filter del dev "$port" "$direction" pref 49150 protocol all handle 1 matchall
+    done
+    if [ -z "$(tc filter show dev "$port" ingress)" ] && [ -z "$(tc filter show dev "$port" egress)" ]; then
+        tc qdisc del dev "$port" clsact
+    fi
+    ip link delete dev "$dev"
+    exit 0
+fi
+ip link show dev "$port" >/dev/null
+route=$(ip -4 route get "$sensor" from "$sender")
+uplink=$(printf '%s\n' "$route" | awk '{for(i=1;i<NF;i++) if($i=="dev") print $(i+1); exit}')
+if [ -z "$uplink" ] || [ "$uplink" = "$port" ] || [ "$uplink" = lo ]; then
+    echo "Use a source port separate from the route to the sensor" >&2
+    exit 1
+fi
+# Never replace a tunnel, a clsact qdisc or existing filters.
+SOURCE
+	# shellcheck disable=SC2016 # the sender expands dev
+	printf 'ip link add name "$dev"'
+	printf ' %s' "${TUNNEL_ARGS[@]}"
+	printf '\n'
+	cat <<'SOURCE'
+created=0
+cleanup() {
+    if [ "$created" = 1 ]; then tc qdisc del dev "$port" clsact || true; fi
+    ip link delete dev "$dev" || true
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+ip link set dev "$dev" alias "$marker"
+# Only change the queue on the new tunnel. Some default fq queues
+# discard mirrored ingress frames carrying receive timestamps.
+tc qdisc replace dev "$dev" root pfifo limit 1000
+ip link set dev "$dev" up
+tc qdisc add dev "$port" clsact
+created=1
+for direction in ingress egress; do
+    tc filter add dev "$port" "$direction" pref 49150 protocol all handle 1 matchall action mirred egress mirror dev "$dev"
+done
+trap - EXIT HUP INT TERM
+SOURCE
 }
 DPISTACK_BUNDLE_END
 put lib/exceptions.sh 644 <<'DPISTACK_BUNDLE_END'
@@ -8418,6 +8609,10 @@ ips_nfq_chains() {
 # ips_fw_apply <chains> - create and fill DPISTACK, put the jumps in.
 # Repeatable: the chain is rebuilt, a jump is added only if missing.
 ips_fw_apply() {
+	if [[ -f "$(path_bridge)" ]]; then
+		bridge_queue_apply
+		return
+	fi
 	local chains="$1" tool chain
 	if [[ "$(ips_backend)" == "nft" ]]; then
 		ips_nft_ruleset "$chains" | nft -f - || return 1
@@ -8440,6 +8635,10 @@ ips_fw_apply() {
 
 # ips_fw_present - DPISTACK exists in iptables.
 ips_fw_present() {
+	if [[ -f "$(path_bridge)" ]]; then
+		bridge_queue_present
+		return
+	fi
 	local tool
 	ips_nft_present && return 0
 	for tool in $(ips_tools); do
@@ -8451,6 +8650,10 @@ ips_fw_present() {
 # ips_fw_remove - take out every jump to DPISTACK (whatever the current
 # IPS_NFQ_CHAINS says) and then the chain itself. Nothing else is touched.
 ips_fw_remove() {
+	if [[ -f "$(path_bridge)" ]]; then
+		bridge_queue_remove
+		return
+	fi
 	local tool chain
 	ips_nft_remove
 	for tool in $(ips_tools); do
@@ -8550,6 +8753,7 @@ ips_checks() {
 	if [[ "$method" == nfq ]]; then
 		local backend
 		backend=$(ips_backend)
+		[[ -f "$(path_bridge)" ]] && backend=nft
 		if [[ "$mode" != ips ]]; then
 			add firewall na "the queue rules are put in when the mode goes to IPS"
 		elif [[ -z "$backend" ]]; then
@@ -8594,6 +8798,7 @@ ips_status() {
 	method=$(conf_get IPS_METHOD nfq)
 	chains=$(conf_get IPS_NFQ_CHAINS INPUT,OUTPUT,FORWARD)
 	deadline=$(mode_pending_deadline)
+	if gateway_pending; then deadline=""; fi
 	if [[ -n "$deadline" ]]; then
 		now=$(mode_now)
 		remaining=$((deadline - now))
@@ -8777,6 +8982,471 @@ cmd_ips() {
 	*) fail 2 "ips: status [--json] | test [--sid N,...] [--pcap NAME] [--json] | block|allow list|add|remove|prune" ;;
 	esac
 }
+
+# Gateway capture uses the LAN in IFACES and a single, distinct uplink.
+# Store the validated pair for early boot, before routes exist.
+gateway_uplink() {
+	local routes
+	routes=$(ip -4 route show default && ip -6 route show default) || return 1
+	awk '/^default / {for (i=1;i<NF;i++) if ($i=="dev") print $(i+1)}' <<<"$routes" | sort -u
+}
+
+gateway_pair_valid() {
+	[[ "$1" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,14}$ && "$2" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,14}$ &&
+		"$1" != lo && "$2" != lo && "$1" != "$2" ]]
+}
+
+gateway_check() {
+	local lan="${CONF[IFACES]:-}" wan backend peer management
+	if [[ "${CONF[SURICATA_ENABLE]:-yes}" != yes || "${CONF[SURICATA_RUNTIME]:-native}" != native || "${CONF[SURICATA_MODE]:-ids}" != ids ]]; then
+		echo "CAPTURE_TOPOLOGY=gateway needs native Suricata in IDS mode"
+		return 1
+	fi
+	wan=$(gateway_uplink) || return 1
+	if ! gateway_pair_valid "$lan" "$wan" || ! net_iface_exists "$lan" || ! net_iface_exists "$wan"; then
+		echo "CAPTURE_TOPOLOGY=gateway needs one existing LAN interface in IFACES, separate from the single default-route interface"
+		return 1
+	fi
+	peer="${SSH_CONNECTION:-}"
+	peer="${peer%% *}"
+	if [[ -n "$peer" ]]; then
+		if [[ ! "$peer" =~ ^[0-9a-fA-F:.]+$ ]] || ! management=$(ip route get "$peer" | awk '{for(i=1;i<NF;i++) if($i=="dev") print $(i+1)}') ||
+			[[ -z "$management" || "$lan" == "$management" ]]; then
+			echo "CAPTURE_TOPOLOGY=gateway needs a LAN interface separate from SSH management"
+			return 1
+		fi
+	fi
+	backend=$(ips_backend)
+	if [[ -z "$backend" ]] || { [[ "$backend" == iptables ]] && ! command -v ip6tables >/dev/null; }; then
+		echo "CAPTURE_TOPOLOGY=gateway needs iptables and ip6tables or nft"
+		return 1
+	fi
+	if [[ -f "$(path_gateway)" ]]; then
+		if [[ "$(cut -d' ' -f1-3 "$(path_gateway)")" != "$lan $wan $backend" ]]; then
+			echo "Switch to local capture before changing gateway interfaces or firewall backend"
+			return 1
+		fi
+	elif [[ -e "$(path_mode_pending)" ]]; then
+		echo "Confirm or roll back the pending mode first"
+		return 1
+	fi
+}
+
+gateway_pending() {
+	grep -qx 'gateway=yes' "$(path_mode_pending)" 2>/dev/null
+}
+
+# Do not open unrelated forwarding paths when routing was previously off.
+# Keep existing firewall policy ahead of our jump and never add NAT.
+gateway_rules() {
+	local lan="$1" wan="$2" backend="$3" v4="$4" v6="$5" tool old
+	gateway_pair_valid "$lan" "$wan" || return 1
+	if [[ "$backend" == nft ]]; then
+		{
+			echo 'add table inet dpistack_gateway'
+			echo 'delete table inet dpistack_gateway'
+			echo 'table inet dpistack_gateway {'
+			echo ' chain forward {'
+			echo '  type filter hook forward priority 0; policy accept;'
+			printf '  iifname "%s" oifname "%s" accept\n' "$lan" "$wan"
+			printf '  iifname "%s" oifname "%s" ct state established,related accept\n' "$wan" "$lan"
+			[[ "$v4" == 0 ]] && echo '  meta nfproto ipv4 drop'
+			[[ "$v6" == 0 ]] && echo '  meta nfproto ipv6 drop'
+			echo ' }'
+			echo '}'
+		} | nft -f -
+		return
+	fi
+	for tool in iptables ip6tables; do
+		old="$v4"
+		[[ "$tool" == ip6tables ]] && old="$v6"
+		"$tool" -w -N DPISTACK_GW || return 1
+		"$tool" -w -A DPISTACK_GW -i "$lan" -o "$wan" -j ACCEPT || return 1
+		"$tool" -w -A DPISTACK_GW -i "$wan" -o "$lan" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT || return 1
+		if [[ "$old" == 0 ]]; then
+			"$tool" -w -A DPISTACK_GW -j DROP || return 1
+		fi
+		"$tool" -w -A FORWARD -j DPISTACK_GW || return 1
+	done
+}
+
+gateway_forward() {
+	sysctl -q -w "net.ipv4.ip_forward=$1" &&
+		sysctl -q -w "net.ipv6.conf.all.forwarding=$2"
+}
+
+gateway_remove() {
+	local lan wan backend v4 v6 tool
+	[[ -f "$(path_gateway)" ]] || return 0
+	read -r lan wan backend v4 v6 <"$(path_gateway)" || return 1
+	gateway_forward "$v4" "$v6" || return 1
+	if [[ "$backend" == nft ]]; then
+		if nft list table inet dpistack_gateway >/dev/null 2>&1; then
+			nft delete table inet dpistack_gateway || return 1
+		fi
+	else
+		for tool in iptables ip6tables; do
+			command -v "$tool" >/dev/null || return 1
+			if "$tool" -w -C FORWARD -j DPISTACK_GW 2>/dev/null; then
+				"$tool" -w -D FORWARD -j DPISTACK_GW || return 1
+			fi
+			if "$tool" -w -n -L DPISTACK_GW >/dev/null 2>&1; then
+				"$tool" -w -F DPISTACK_GW && "$tool" -w -X DPISTACK_GW || return 1
+			fi
+		done
+	fi
+	rm -f "$(path_gateway)"
+}
+
+gateway_reset() {
+	gateway_remove || return 1
+	# Only the topology changes. Suricata is already listening on IFACES.
+	sed 's/^CAPTURE_TOPOLOGY=gateway$/CAPTURE_TOPOLOGY=local/' "$(path_conf)" | atomic_write "$(path_conf)" || return 1
+	state_write_value applied.CAPTURE_TOPOLOGY local
+	rm -f "$(path_mode_pending)"
+}
+
+gateway_start() {
+	local lan="$1" wan="$2" backend="$3" v4 v6 tool
+	v4=$(sysctl -n net.ipv4.ip_forward) || return 1
+	v6=$(sysctl -n net.ipv6.conf.all.forwarding) || return 1
+	[[ "$v4" =~ ^[01]$ && "$v6" =~ ^[01]$ ]] || return 1
+	if [[ "$backend" == nft ]]; then
+		if nft list table inet dpistack_gateway >/dev/null 2>&1; then return 1; fi
+	else
+		for tool in iptables ip6tables; do
+			if "$tool" -w -n -L DPISTACK_GW >/dev/null 2>&1; then return 1; fi
+		done
+	fi
+	printf '%s %s %s %s %s\n' "$lan" "$wan" "$backend" "$v4" "$v6" | atomic_write "$(path_gateway)" 0600 || return 1
+	gateway_rules "$lan" "$wan" "$backend" "$v4" "$v6" && gateway_forward 1 1
+}
+
+gateway_apply() {
+	local lan="${CONF[IFACES]:-}" wan backend deadline
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" != gateway ]]; then
+		gateway_remove || return 1
+		if gateway_pending; then
+			rm -f "$(path_mode_pending)"
+			mode_cancel_timer
+		fi
+		return 0
+	fi
+	[[ ! -e "$(path_gateway)" ]] || return 0
+	# The timer calls the installed command, which may predate this checkout.
+	if [[ ! -x "$(path_ctl_bin)" || ! -f "$(path_fw_unit)" ]] ||
+		! cmp -s "$SCRIPT_DIR/lib/ips.sh" "$(path_installer_copy_dir)/lib/ips.sh" ||
+		! cmp -s "$SCRIPT_DIR/lib/ctl.sh" "$(path_installer_copy_dir)/lib/ctl.sh"; then
+		echo "Install the current dpistack command and boot unit before enabling gateway forwarding" >&2
+		return 1
+	fi
+	gateway_check || return 1
+	wan=$(gateway_uplink) || return 1
+	backend=$(ips_backend)
+	deadline=$(($(mode_now) + MODE_TIMEOUT_DEFAULT))
+	printf 'deadline=%s\ngateway=yes\n' "$deadline" | atomic_write "$(path_mode_pending)" 0600 || return 1
+	if ! systemd-run --unit="$MODE_ROLLBACK_UNIT" --on-active="${MODE_TIMEOUT_DEFAULT}s" --timer-property=AccuracySec=1s \
+		"$(path_ctl_bin)" mode-rollback >/dev/null 2>&1; then
+		gateway_reset
+		return 1
+	fi
+	if ! gateway_start "$lan" "$wan" "$backend" || (($(mode_now) >= deadline)); then
+		gateway_reset && mode_cancel_timer
+		return 1
+	fi
+	echo "Gateway forwarding enabled. Check connectivity and run dpistack mode-confirm within $MODE_TIMEOUT_DEFAULT seconds or forwarding will revert."
+}
+
+# Serialize timer expiry, confirmation and setup. Never cancel the timer
+# from its own service, and never let a late confirmation undo a rollback.
+gateway_locked() (
+	local fd
+	mkdir -p "$(path_state_dir)" || return 1
+	exec {fd}>"$(path_gateway).lock" || return 1
+	flock -x "$fd" || return 1
+	"$@"
+)
+
+gateway_confirm() {
+	local deadline
+	deadline=$(mode_pending_deadline)
+	gateway_pending && [[ -f "$(path_gateway)" && "$deadline" =~ ^[0-9]+$ ]] && (($(mode_now) < deadline)) || return 1
+	rm -f "$(path_mode_pending)" || return 1
+	mode_cancel_timer
+	echo "Gateway forwarding confirmed"
+}
+
+gateway_rollback() {
+	gateway_pending || return 0
+	gateway_reset || return 1
+	echo "Gateway forwarding reverted to local capture"
+}
+
+gateway_restore() {
+	local lan wan backend v4 v6
+	[[ -e "$(path_gateway)" ]] || return 0
+	read -r lan wan backend v4 v6 <"$(path_gateway)" || return 1
+	if [[ "$(conf_get CAPTURE_TOPOLOGY local)" != gateway || "$(conf_get IFACES '')" != "$lan" ]]; then
+		gateway_remove
+		return
+	fi
+	if [[ "$backend" == iptables ]] && iptables -w -C FORWARD -j DPISTACK_GW 2>/dev/null && ip6tables -w -C FORWARD -j DPISTACK_GW 2>/dev/null; then
+		gateway_forward 1 1
+		return
+	fi
+	if ! gateway_rules "$lan" "$wan" "$backend" "$v4" "$v6" || ! gateway_forward 1 1; then
+		gateway_reset
+		return 1
+	fi
+}
+
+# A transparent bridge has no management address. IFACES stays the two
+# physical ports so the saved configuration can recreate it after a reboot.
+CAPTURE_BRIDGE=dpistack-br0
+
+bridge_owned() {
+	jq -e --arg br "$CAPTURE_BRIDGE" --arg pair "$2" '
+		any(.[]; .ifname == $br and .linkinfo.info_kind == "bridge"
+			and .ifalias == ("dpistack:" + $pair))' <<<"$1" >/dev/null
+}
+
+bridge_check_ports() {
+	local pair="$1" links="$2" left right port routes peer management existing=0
+	IFS=, read -r left right <<<"$pair"
+	if ! gateway_pair_valid "$left" "$right" || [[ "$pair" != "$left,$right" || "$left" == "$CAPTURE_BRIDGE" || "$right" == "$CAPTURE_BRIDGE" ]]; then
+		echo "Bridge capture needs two distinct Ethernet ports in IFACES"
+		return 1
+	fi
+	if [[ -f "$(path_bridge)" && "$(cut -d' ' -f1 "$(path_bridge)")" != "$pair" ]]; then
+		echo "Return to local capture before changing bridge ports"
+		return 1
+	fi
+	if jq -e --arg br "$CAPTURE_BRIDGE" 'any(.[]; .ifname == $br)' <<<"$links" >/dev/null; then
+		if [[ ! -f "$(path_bridge)" ]] || ! bridge_owned "$links" "$pair"; then
+			echo "$CAPTURE_BRIDGE is already in use"
+			return 1
+		fi
+		existing=1
+	fi
+	routes=$(gateway_uplink) || return 1
+	peer="${SSH_CONNECTION:-}"
+	peer="${peer%% *}"
+	management=""
+	if [[ -n "$peer" ]]; then
+		[[ "$peer" =~ ^[0-9a-fA-F:.]+$ ]] || return 1
+		management=$(ip route get "$peer" | awk '{for(i=1;i<NF;i++) if($i=="dev") print $(i+1)}') || return 1
+		[[ -n "$management" ]] || return 1
+	fi
+	for port in "$left" "$right"; do
+		if [[ "$port" == "$management" || "$management" == "$CAPTURE_BRIDGE" ]] || grep -Fxq -e "$port" -e "$CAPTURE_BRIDGE" <<<"$routes"; then
+			echo "$port carries management or default-route traffic and cannot join the bridge"
+			return 1
+		fi
+		if ! jq -e --arg p "$port" --arg br "$CAPTURE_BRIDGE" --argjson active "$existing" '
+			any(.[]; .ifname == $p and .link_type == "ether" and .linkinfo.info_kind != "bridge"
+				and (if $active == 1 then .master == $br else .master == null end)
+				and all(.addr_info[]?; .family == "inet6" and .scope == "link"))' <<<"$links" >/dev/null; then
+			echo "$port must be an existing dedicated Ethernet port without an address or another master"
+			return 1
+		fi
+	done
+}
+
+bridge_check() {
+	local links
+	if [[ "${CONF[SURICATA_ENABLE]:-yes}" != yes || "${CONF[SURICATA_RUNTIME]:-native}" != native || -f "$(path_gateway)" ]]; then
+		echo "Bridge capture requires native Suricata and gateway forwarding switched off"
+		return 1
+	fi
+	if [[ "${CONF[SURICATA_MODE]:-ids}" == ips ]]; then
+		if [[ "${CONF[IPS_METHOD]:-nfq}" != nfq ]] || ! command -v nft >/dev/null; then
+			echo "Bridge IPS requires IPS_METHOD=nfq and nft"
+			return 1
+		fi
+		if [[ ! -f "$(path_bridge)" || ("${DPISTACK_BRIDGE_SWITCH:-0}" != 1 && "$(state_read_value applied.SURICATA_MODE)" != ips) ]]; then
+			echo "Set up the bridge in IDS first, then use mode ips with confirmation"
+			return 1
+		fi
+	elif [[ "$(state_read_value applied.SURICATA_MODE)" == ips && "${DPISTACK_BRIDGE_SWITCH:-0}" != 1 ]]; then
+		echo "Use mode ids before changing the capture topology"
+		return 1
+	fi
+	links=$(ip -j -d addr show) || return 1
+	bridge_check_ports "${CONF[IFACES]:-}" "$links"
+}
+
+bridge_remove() {
+	local pair down links port
+	[[ -f "$(path_bridge)" ]] || return 0
+	read -r pair down <"$(path_bridge)" || return 1
+	links=$(ip -j -d addr show) || return 1
+	if bridge_owned "$links" "$pair"; then
+		# Do not detach a third port that another administrator added.
+		jq -e --arg br "$CAPTURE_BRIDGE" --arg pair "$pair" '
+			all(.[] | select(.master == $br); .ifname as $p | ($pair | split(",") | index($p)) != null)' <<<"$links" >/dev/null || return 1
+		local -a restore_ports
+		IFS=, read -ra restore_ports <<<"$down"
+		for port in "${restore_ports[@]}"; do
+			if jq -e --arg p "$port" --arg br "$CAPTURE_BRIDGE" 'any(.[]; .ifname == $p and .master == $br)' <<<"$links" >/dev/null; then
+				ip link set dev "$port" down || return 1
+			fi
+		done
+		ip link delete dev "$CAPTURE_BRIDGE" type bridge || return 1
+	fi
+	rm -f "$(path_bridge)"
+}
+
+bridge_create() {
+	local pair="$1" links down port
+	local -a ports
+	links=$(ip -j -d addr show) || return 1
+	bridge_check_ports "$pair" "$links" || return 1
+	bridge_owned "$links" "$pair" && return 0
+	IFS=, read -ra ports <<<"$pair"
+	down=$(jq -r --arg pair "$pair" '[.[] | .ifname as $p | select(($pair | split(",") | index($p)) != null and (.flags | index("UP")) == null) | $p] | join(",")' <<<"$links") || return 1
+	ip link add name "$CAPTURE_BRIDGE" type bridge || return 1
+	if ! ip link set dev "$CAPTURE_BRIDGE" alias "dpistack:$pair" ||
+		! printf '%s %s\n' "$pair" "$down" | atomic_write "$(path_bridge)" 0600; then
+		ip link delete dev "$CAPTURE_BRIDGE" type bridge
+		return 1
+	fi
+	for port in "${ports[@]}"; do
+		if ! ip link set dev "$port" master "$CAPTURE_BRIDGE" || ! ip link set dev "$port" up; then
+			bridge_remove
+			return 1
+		fi
+	done
+	if ! ip link set dev "$CAPTURE_BRIDGE" up; then
+		bridge_remove
+		return 1
+	fi
+}
+
+# The bridge family sees forwarded frames independently of br_netfilter.
+# Only IP frames on our bridge go to Suricata. ARP remains on the bridge.
+bridge_queue_present() {
+	nft list chain bridge dpistack dpistack_forward 2>/dev/null |
+		grep -F 'comment "dpistack bridge capture"' >/dev/null
+}
+
+bridge_queue_apply() {
+	bridge_queue_present && return 0
+	nft -f - <<RULES
+create table bridge dpistack
+add chain bridge dpistack dpistack_forward { type filter hook forward priority -10; policy accept; }
+add rule bridge dpistack dpistack_forward meta ibrname "$CAPTURE_BRIDGE" ether type { ip, ip6 } queue num $IPS_QUEUE_NUM bypass comment "dpistack bridge capture"
+RULES
+}
+
+bridge_queue_remove() {
+	if bridge_queue_present; then
+		nft delete table bridge dpistack || return 1
+	fi
+	return 0
+}
+
+# Task 88: the receiver and the printed sender use the same encapsulation,
+# with the two addresses reversed. Never evaluate text from dpistack.conf.
+CAPTURE_TUNNEL=dpistack-tun0
+
+tunnel_validate() {
+	local kind="$1" here="$2" peer="$3" key="$4" min=0 max
+	case "$kind" in
+	gre | gretap) max=4294967295 ;;
+	erspan)
+		min=1
+		max=1023
+		;;
+	vxlan) max=16777215 ;;
+	*)
+		echo "Unknown CAPTURE_TUNNEL_TYPE"
+		return 1
+		;;
+	esac
+	if [[ -z "$here" || -z "$peer" || "$here" == "$peer" ]]; then
+		echo "Tunnel capture needs distinct CAPTURE_TUNNEL_LOCAL and CAPTURE_TUNNEL_REMOTE addresses"
+		return 1
+	fi
+	schema_address_problem CAPTURE_TUNNEL_LOCAL "$here" || return 1
+	schema_address_problem CAPTURE_TUNNEL_REMOTE "$peer" || return 1
+	if [[ ! "$key" =~ ^(0|[1-9][0-9]{0,9})$ ]] || ((key < min || key > max)); then
+		echo "CAPTURE_TUNNEL_KEY for $kind must be a decimal number from $min to $max"
+		return 1
+	fi
+}
+
+tunnel_args() {
+	local kind="$1" here="$2" peer="$3" key="$4"
+	TUNNEL_ARGS=(type "$kind" local "$here" remote "$peer")
+	case "$kind" in
+	gre | gretap) TUNNEL_ARGS+=(key "$key") ;;
+	erspan) TUNNEL_ARGS+=(key "$key" seq erspan_ver 1 erspan "$key") ;;
+	vxlan) TUNNEL_ARGS+=(id "$key" dstport 4789 nolearning) ;;
+	esac
+}
+
+tunnel_marker() {
+	echo "dpistack:rx:$1:$2:$3:$4"
+}
+
+tunnel_owned() {
+	[[ -s "$(path_tunnel)" ]] || return 1
+	ip -j -d link show dev "$CAPTURE_TUNNEL" 2>/dev/null |
+		jq -e --arg marker "$(<"$(path_tunnel)")" '.[0].ifalias == $marker' >/dev/null
+}
+
+tunnel_check() {
+	local kind="${CONF[CAPTURE_TUNNEL_TYPE]:-gretap}" here="${CONF[CAPTURE_TUNNEL_LOCAL]:-}" peer="${CONF[CAPTURE_TUNNEL_REMOTE]:-}" key="${CONF[CAPTURE_TUNNEL_KEY]:-}"
+	if [[ "${CONF[SURICATA_ENABLE]:-yes}" != yes || "${CONF[SURICATA_RUNTIME]:-native}" != native || "${CONF[SURICATA_MODE]:-ids}" != ids ||
+		-f "$(path_gateway)" || "$(state_read_value applied.SURICATA_MODE)" == ips ]]; then
+		echo "Tunnel capture needs native Suricata in IDS mode with gateway forwarding off"
+		return 1
+	fi
+	tunnel_validate "$kind" "$here" "$peer" "$key" || return 1
+	if ! ip -4 -o addr show scope global | awk -v addr="$here" -v peer="$peer" '
+		{split($4, a, "/"); if (a[1]==addr) found=1; if (a[1]==peer) local_peer=1}
+		END {exit !(found && !local_peer)}'; then
+		echo "CAPTURE_TUNNEL_LOCAL must belong to this sensor and CAPTURE_TUNNEL_REMOTE to another host"
+		return 1
+	fi
+	if [[ -f "$(path_tunnel)" && "$(<"$(path_tunnel)")" != "$(tunnel_marker "$kind" "$here" "$peer" "$key")" ]]; then
+		echo "Return to local capture before changing tunnel endpoints, type or identifier"
+		return 1
+	fi
+	if net_iface_exists "$CAPTURE_TUNNEL" && ! tunnel_owned; then
+		echo "$CAPTURE_TUNNEL is already in use"
+		return 1
+	fi
+	return 0
+}
+
+tunnel_create() {
+	local marker
+	tunnel_validate "$@" || return 1
+	marker=$(tunnel_marker "$@")
+	if [[ -f "$(path_tunnel)" && "$(<"$(path_tunnel)")" != "$marker" ]]; then return 1; fi
+	if net_iface_exists "$CAPTURE_TUNNEL"; then
+		tunnel_owned && ip link set dev "$CAPTURE_TUNNEL" up
+		return
+	fi
+	tunnel_args "$@"
+	ip link add name "$CAPTURE_TUNNEL" "${TUNNEL_ARGS[@]}" || return 1
+	if ! ip link set dev "$CAPTURE_TUNNEL" alias "$marker" ||
+		! ip link set dev "$CAPTURE_TUNNEL" up ||
+		! printf '%s\n' "$marker" | atomic_write "$(path_tunnel)" 0600; then
+		ip link delete dev "$CAPTURE_TUNNEL"
+		return 1
+	fi
+}
+
+tunnel_remove() {
+	[[ -f "$(path_tunnel)" ]] || return 0
+	if net_iface_exists "$CAPTURE_TUNNEL"; then
+		tunnel_owned || return 1
+		ip link delete dev "$CAPTURE_TUNNEL" || return 1
+	fi
+	rm -f "$(path_tunnel)"
+}
 DPISTACK_BUNDLE_END
 put lib/key_hints.sh 644 <<'DPISTACK_BUNDLE_END'
 #!/usr/bin/env bash
@@ -8802,6 +9472,11 @@ declare -gA KEY_HINT=(
 	[PIN_VERSIONS]='Pin the installed versions so a system update does not change them.'
 	[SURICATA_MODE]='ids only watches, ips can block. Switching is best done on the Components screen.'
 	[IFACES]='Interfaces Suricata captures from, comma separated.'
+	[CAPTURE_TOPOLOGY]='Local captures on IFACES. Gateway forwards IPv4 and IPv6 from one LAN interface to a separate default uplink. Confirm the gateway in Components within 120 seconds. Bridge joins two dedicated ports listed in IFACES. Start with native IDS. Bridge IPS requires nft and NFQUEUE. Tunnel receives a remote mirror in IDS mode.'
+	[CAPTURE_TUNNEL_TYPE]='Tunnel receives mirrored traffic on the sensor. Choose gre for IP packets, or gretap, erspan or vxlan for Ethernet frames.'
+	[CAPTURE_TUNNEL_LOCAL]='IPv4 address of the receiving sensor. Required for tunnel capture.'
+	[CAPTURE_TUNNEL_REMOTE]='IPv4 address of the device sending the mirror. Required for tunnel capture.'
+	[CAPTURE_TUNNEL_KEY]='Numeric tunnel identifier shared by both ends. Maximum 1023 for ERSPAN, 16777215 for VXLAN and 4294967295 for GRE or GRETAP.'
 	[BPF_FILTER]='BPF filter: which traffic to skip or to analyze. Examples: not port 22, host 10.0.0.5, net 192.168.0.0/16 and not port 53. Empty: all the traffic.'
 	[CAPTURE_THREADS]='Capture threads per interface: auto (one per receive queue) or a number. Raise it when the drop rate is high and CPUs are idle.'
 	[CAPTURE_TPACKET]='AF_PACKET ring version: auto (Suricata decides), v2 or v3. v3 is faster on busy links; IPS over AF_PACKET needs v2.'
@@ -9713,6 +10388,9 @@ menu_key_skipped() {
 	EVE_REDIS_MAXLEN)
 		[[ "$suri" == "$n" ]] && return 0
 		redis_output_off "${CONF[EVE_REDIS]:-}" && return 0
+		;;
+	CAPTURE_TUNNEL_*)
+		[[ "$suri" == "$n" || "${CONF[CAPTURE_TOPOLOGY]:-local}" != tunnel ]] && return 0
 		;;
 	SURICATA_RUNTIME | SURICATA_SOURCE | SURICATA_VERSION | SURICATA_MODE | IFACES | BPF_FILTER | CAPTURE_* | NIC_OFFLOADS_OFF | PCAP_MAX_MB | FLOW_MEMCAP | STREAM_MEMCAP | STREAM_REASSEMBLY_MEMCAP | HOME_NET | \
 		EVE_SYSLOG | EVE_REDIS | EVE_ROTATE | EVE_KEEP | STATS_INTERVAL_SEC | TEST_*)
@@ -11504,6 +12182,9 @@ path_suricata_nic_dropin() { echo "${DPISTACK_ROOT}/etc/systemd/system/suricata.
 path_suricata_mode_dropin() { echo "${DPISTACK_ROOT}/etc/systemd/system/suricata.service.d/dpistack-mode.conf"; }
 path_fw_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-fw.service"; }
 path_mode_pending() { echo "$(path_state_dir)/mode.pending"; }
+path_gateway() { echo "$(path_state_dir)/gateway.state"; }
+path_tunnel() { echo "$(path_state_dir)/tunnel.state"; }
+path_bridge() { echo "$(path_state_dir)/bridge.state"; }
 path_nodeexp_bin() { echo "${DPISTACK_ROOT}/usr/local/bin/node_exporter"; }
 path_nodeexp_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-node-exporter.service"; }
 path_grafana_home() { echo "${DPISTACK_ROOT}/opt/dpistack/grafana"; }
@@ -13195,6 +13876,9 @@ SCHEMA_PATTERN[EVEBOX_VERSION]='^[A-Za-z0-9][A-Za-z0-9.~+:_-]*$'
 SCHEMA_PATTERN[BIND_ADDR]='^(auto|[0-9]{1,3}(\.[0-9]{1,3}){3})$'
 SCHEMA_PATTERN[IFACES]="^${_word}(,${_word})*\$"
 SCHEMA_PATTERN[NTOPNG_IFACES]="^${_word}(,${_word})*\$"
+SCHEMA_PATTERN[CAPTURE_TUNNEL_LOCAL]='^([0-9]{1,3}\.){3}[0-9]{1,3}$'
+SCHEMA_PATTERN[CAPTURE_TUNNEL_REMOTE]="${SCHEMA_PATTERN[CAPTURE_TUNNEL_LOCAL]}"
+SCHEMA_PATTERN[CAPTURE_TUNNEL_KEY]='^(0|[1-9][0-9]{0,9})$'
 SCHEMA_PATTERN[CAPTURE_THREADS]='^(auto|[1-9][0-9]{0,2})$'
 SCHEMA_PATTERN[FLOW_MEMCAP]='^[1-9][0-9]{0,5}(kb|mb|gb)$'
 SCHEMA_PATTERN[STREAM_MEMCAP]='^[1-9][0-9]{0,5}(kb|mb|gb)$'
@@ -13277,6 +13961,11 @@ schema_init() {
 
 	_schema_add 'SURICATA_MODE|enum|ids|ids,ips|advanced|capture|suricata|light|no'
 	_schema_add 'IFACES|free|enp2s0||basic|capture|suricata ntopng|light|no'
+	_schema_add 'CAPTURE_TOPOLOGY|enum|local|local,gateway,bridge,tunnel|basic|capture|suricata|light|no'
+	_schema_add 'CAPTURE_TUNNEL_TYPE|enum|gretap|gre,gretap,erspan,vxlan|basic|capture|suricata|light|no'
+	_schema_add 'CAPTURE_TUNNEL_LOCAL|free|||basic|capture|suricata|light|no'
+	_schema_add 'CAPTURE_TUNNEL_REMOTE|free|||basic|capture|suricata|light|no'
+	_schema_add 'CAPTURE_TUNNEL_KEY|free|||basic|capture|suricata|light|no'
 	_schema_add 'BPF_FILTER|free|||advanced|capture|suricata|light|no'
 	_schema_add 'CAPTURE_THREADS|free|auto||advanced|capture|suricata|light|no'
 	_schema_add 'CAPTURE_TPACKET|enum|auto|auto,v2,v3|advanced|capture|suricata|light|no'
@@ -13435,6 +14124,7 @@ schema_depends_init() {
 	_schema_depend 'SURICATA_ENABLE=yes EVE_ROTATE=size' EVE_MAX_SIZE_MB
 	# the length of the Redis stream: only when EVE_REDIS is on (an empty value and the off words are in the list)
 	_schema_depend 'SURICATA_ENABLE=yes EVE_REDIS!=|no|No|NO|off|Off|OFF|none|None|NONE|false|False|FALSE' EVE_REDIS_MAXLEN
+	_schema_depend 'SURICATA_ENABLE=yes CAPTURE_TOPOLOGY=tunnel' 'CAPTURE_TUNNEL_*'
 	_schema_depend 'SURICATA_ENABLE=yes SURICATA_MODE=ips' 'IPS_METHOD' 'IPS_NFQ_CHAINS'
 	_schema_depend 'SURICATA_ENABLE=yes' NDPI_ENABLE RULES_ENABLE
 	_schema_depend 'SURICATA_ENABLE=yes NDPI_ENABLE=yes' 'NDPI_*'
@@ -13657,6 +14347,12 @@ schema_address_problem() {
 			}
 		done
 		;;
+	CAPTURE_TUNNEL_LOCAL | CAPTURE_TUNNEL_REMOTE)
+		if ! schema_ipv4_ok "$value" || [[ "$value" =~ (^|\.)0[0-9] || "$value" == 0.* || "$value" == 127.* ]] || ((${value%%.*} >= 224)); then
+			echo "$key needs a unicast IPv4 address in dotted decimal"
+			return 1
+		fi
+		;;
 	BIND_ADDR)
 		[[ "$value" == auto ]] || schema_ipv4_ok "$value" || {
 			echo "$key=$value: not an IPv4 address (octets 0..255)"
@@ -13813,6 +14509,8 @@ SCHEMA_SINCE_TABLE="
 0.62.0: CADDY_DOMAIN
 0.64.0: PANEL_2FA_REQUIRED
 0.68.0: PANEL_2FA_GRACE_DAYS
+0.113.0: CAPTURE_TOPOLOGY
+0.115.0: CAPTURE_TUNNEL_TYPE CAPTURE_TUNNEL_LOCAL CAPTURE_TUNNEL_REMOTE CAPTURE_TUNNEL_KEY
 "
 
 # schema_since <key> - the release that brought the key, or nothing.
@@ -17392,6 +18090,8 @@ suricata_home_net_value() {
 
 suricata_render_af_packet_block() {
 	local ifaces="${CONF[IFACES]:-}"
+	[[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == bridge ]] && ifaces="$CAPTURE_BRIDGE"
+	[[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == tunnel ]] && ifaces="$CAPTURE_TUNNEL"
 	local bpf="${CONF[BPF_FILTER]:-}"
 	local iface cluster_id=99 idx=0
 	local -a all=()
@@ -17882,6 +18582,20 @@ DROPIN
 }
 
 suricata_render_fw_unit() {
+	[[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == tunnel ]] && printf '[Unit]\nBefore=suricata.service\n'
+	# At early boot the bridge must wait for both device names to exist.
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == bridge ]]; then
+		local port device
+		echo "[Unit]"
+		echo "Before=suricata.service"
+		local -a ports
+		IFS=, read -ra ports <<<"${CONF[IFACES]}"
+		for port in "${ports[@]}"; do
+			device=$(systemd-escape --path --suffix=device "/sys/subsystem/net/devices/$port") || return 1
+			echo "Wants=$device"
+			echo "After=$device"
+		done
+	fi
 	render_template "$SCRIPT_DIR/templates/dpistack-fw.service.tpl" "CTL=$(path_ctl_bin)"
 }
 
@@ -17951,6 +18665,12 @@ suricata_mode_files_apply() {
 }
 
 step_suricata_check() {
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == tunnel ]]; then
+		tunnel_owned || return 1
+	fi
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == bridge ]]; then
+		[[ -f "$(path_bridge)" ]] && bridge_owned "$(ip -j -d addr show)" "${CONF[IFACES]}" || return 1
+	fi
 	if docker_wanted suricata; then
 		[[ -f "$(path_suricata_yaml)" ]] || return 1
 		[[ -f "$(path_suricata_threshold)" ]] || return 1
@@ -18085,6 +18805,21 @@ suricata_ensure_threshold() {
 }
 
 step_suricata_apply() {
+	local new_bridge=0 new_tunnel=0
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == tunnel && ! -f "$(path_tunnel)" ]]; then
+		new_tunnel=1
+	fi
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == bridge && ! -f "$(path_bridge)" ]]; then
+		new_bridge=1
+	fi
+	if ! suricata_apply_config; then
+		if ((new_tunnel)); then tunnel_remove || return 1; fi
+		if ((new_bridge)); then bridge_remove || return 1; fi
+		return 1
+	fi
+}
+
+suricata_apply_config() {
 	if docker_wanted suricata; then
 		runtime_release_native "$SURICATA_UNIT" || return 1
 		suricata_log_access || return 1
@@ -18134,7 +18869,13 @@ step_suricata_apply() {
 			return 1
 		}
 	fi
-	write_rendered_file "$yaml_path" "$rendered_yaml"
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == bridge && "${DRY_RUN:-0}" != 1 ]]; then
+		bridge_create "${CONF[IFACES]}" || return 1
+	elif [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == tunnel && "${DRY_RUN:-0}" != 1 ]]; then
+		tunnel_create "${CONF[CAPTURE_TUNNEL_TYPE]}" "${CONF[CAPTURE_TUNNEL_LOCAL]}" \
+			"${CONF[CAPTURE_TUNNEL_REMOTE]}" "${CONF[CAPTURE_TUNNEL_KEY]}" || return 1
+	fi
+	write_rendered_file "$yaml_path" "$rendered_yaml" || return 1
 	write_rendered_file "$logrotate_path" "$(suricata_render_logrotate)"
 
 	if [[ "${CONF[SURICATA_SOURCE]}" == "source" ]]; then
@@ -18201,6 +18942,83 @@ put lib/step_verify.sh 644 <<'DPISTACK_BUNDLE_END'
 #   VERIFY_IFACES     IFACES (comma list)
 
 VERIFY_TESTS=(bittorrent https)
+
+# The window of the capture check, and the most lines of eve.json it reads.
+VERIFY_CAPTURE_MINUTES=15
+VERIFY_CAPTURE_LINES=200000
+
+# verify_test_capture - does the sensor see traffic of other hosts, or only
+# its own? A switch that does not mirror gives an interface the traffic of
+# this machine plus broadcast and multicast. The proof of more is a unicast
+# flow of which neither end is an address of this machine: counting "other
+# addresses" would not do, because every connection of the machine itself has
+# a remote end. Not in VERIFY_TESTS: it needs some minutes of real traffic,
+# which a fresh install does not have.
+verify_test_capture() {
+	local eve own res total foreign lan now="${1:-$(date +%s)}"
+	# The watchdog distinguishes an inconclusive window from own traffic.
+	VERIFY_CAPTURE_STATE=na
+	eve=$(path_suricata_eve_json)
+	if [[ ! -f "$eve" ]]; then
+		verify_set fail "$eve not found: Suricata writes no events, check that it is running and EVE_FILE is on"
+		return 0
+	fi
+	# every address of this machine, and the broadcast addresses
+	own=$(ip -o addr show 2>/dev/null |
+		awk '{ for (i = 1; i < NF; i++) if ($i == "inet" || $i == "inet6" || $i == "brd") print $i, $(i + 1) }')
+	if ! grep -q '^inet' <<<"$own"; then
+		verify_set fail "the addresses of this machine could not be read (ip addr), so its own traffic cannot be told apart"
+		return 0
+	fi
+	res=$(tail -n "$VERIFY_CAPTURE_LINES" "$eve" | jq -Rrn --arg own "$own" \
+		--argjson since "$((now - VERIFY_CAPTURE_MINUTES * 60))" --argjson now "$now" '
+		# Suricata may write an IPv6 address in full, ip writes it short
+		def norm: ascii_downcase | split("/")[0] | split("%")[0]
+			| if test(":") then
+				(if test("::") then
+					split("::") as $p
+					| (($p[0] // "") | if . == "" then [] else split(":") end) as $a
+					| (($p[1] // "") | if . == "" then [] else split(":") end) as $b
+					| $a + [range(8 - ($a | length) - ($b | length)) | "0"] + $b
+				else split(":") end)
+				| map(("0000" + .)[-4:]) | join(":")
+			  else . end;
+		def epoch: (.[0:19] + "Z" | fromdateiso8601) as $t
+			| (.[-5:] | if test("^[+-][0-9]{4}$") then
+					(if .[0:1] == "-" then -1 else 1 end) * ((.[1:3] | tonumber) * 3600 + (.[3:5] | tonumber) * 60)
+				else 0 end) as $off
+			| $t - $off;
+		def group: if test(":") then startswith("ff") or test("^[0:]+$")
+			else . == "0.0.0.0" or endswith(".255") or ((split(".")[0] | tonumber? // 0) >= 224) end;
+		def private: test("^(10\\.|192\\.168\\.|169\\.254\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|f[cd]|fe[89ab])");
+		($own | split("\n") | map(split(" ")[1] // empty | norm) | map({(.): true}) | add // {}) as $mine
+		| reduce (inputs | fromjson?
+				| objects
+				| select((.src_ip | type) == "string" and (.dest_ip | type) == "string")
+				| (.timestamp // "" | try epoch catch 0) as $ts
+				| select($ts >= $since and $ts <= $now)
+				| [(.src_ip | norm), (.dest_ip | norm)]) as [$a, $b]
+			({total: 0, foreign: 0, lan: {}};
+				.total += 1
+				| if ($a | group) or ($b | group) or $mine[$a] or $mine[$b] then .
+				  else .foreign += 1
+					| reduce ($a, $b | select(private)) as $h (.; .lan[$h] = true)
+				  end)
+		| "\(.total) \(.foreign) \(.lan | length)"' 2>/dev/null) || res=""
+	read -r total foreign lan <<<"$res"
+	if [[ -z "${lan:-}" ]]; then
+		verify_set fail "$eve could not be read (jq is needed)"
+	elif ((total == 0)); then
+		verify_set fail "no events with addresses in the last $VERIFY_CAPTURE_MINUTES minutes: check that Suricata is running and that traffic reaches the capture interface"
+	elif ((foreign == 0)); then
+		VERIFY_CAPTURE_STATE=warn
+		verify_set fail "only the traffic of this machine, broadcast and multicast in the last $VERIFY_CAPTURE_MINUTES minutes ($total events): other hosts are not seen. Use a switch mirror (SPAN) for local capture or choose gateway, bridge or tunnel in CAPTURE_TOPOLOGY"
+	else
+		# shellcheck disable=SC2034 # read by dpistack-watch
+		VERIFY_CAPTURE_STATE=ok
+		verify_set pass "traffic between other hosts is seen: $foreign of $total events in the last $VERIFY_CAPTURE_MINUTES minutes, $lan local hosts other than this machine"
+	fi
+}
 VERIFY_DATA_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../tests/data" &>/dev/null && pwd)"
 VERIFY_TEMPLATE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../templates" &>/dev/null && pwd)"
 VERIFY_FAILED_NAMES=()
@@ -18485,6 +19303,8 @@ step_verify_apply() {
 	VERIFY_HTTPS_URL="${CONF[TEST_HTTPS_URL]:-https://example.com}"
 	VERIFY_BT_LIVE="${CONF[TEST_BT_LIVE]:-no}"
 	VERIFY_IFACES="${CONF[IFACES]:-}"
+	[[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == bridge ]] && VERIFY_IFACES="$CAPTURE_BRIDGE"
+	[[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == tunnel ]] && VERIFY_IFACES="$CAPTURE_TUNNEL"
 	# The live BitTorrent test replays a pcap with tcpreplay: when the owner asked
 	# for it, the installer brings the tool instead of failing the test for it.
 	if [[ "$VERIFY_BT_LIVE" == "yes" ]] && ! command -v tcpreplay >/dev/null 2>&1; then
@@ -19042,7 +19862,7 @@ _dpistack() {
 	cur="${COMP_WORDS[COMP_CWORD]}"
 	prev="${COMP_WORDS[COMP_CWORD - 1]}"
 	verb="${COMP_WORDS[1]:-}"
-	local verbs="install reconfigure upgrade uninstall diag status start stop restart reload logs config config-read config-write config-revert config-history settings self-update update migrate rules rules-update rules-sources rules-group rules-sid rules-search rules-stats rules-history rules-describe rules-find rules-facets rules-local exceptions alerts geoip tokens security iface mode mode-confirm ips fw panel-passwd test health diagnose runtime users backup version help info"
+	local verbs="install reconfigure upgrade uninstall diag status start stop restart reload logs config config-read config-write config-revert config-history settings self-update update migrate rules rules-update rules-sources rules-group rules-sid rules-search rules-stats rules-history rules-describe rules-find rules-facets rules-local exceptions alerts geoip tokens security capture iface mode mode-confirm ips fw panel-passwd test health diagnose runtime users backup version help info"
 	local components="suricata evebox ntopng redis victoriametrics prometheus node_exporter grafana panel watch rules"
 	local configs="suricata.yaml evebox.yaml ntopng.conf dpistack.conf local.rules enable.conf disable.conf modify.conf drop.conf threshold.config"
 	local words=""
@@ -19062,8 +19882,9 @@ _dpistack() {
 		alerts) ((COMP_CWORD == 2)) && words="list history ack resolve reopen snooze assign unassign" ;;
 		geoip) ((COMP_CWORD == 2)) && words="status update" ;;
 		exceptions) ((COMP_CWORD == 2)) && words="list add remove prune" ;;
+		capture) ((COMP_CWORD == 2)) && words="remote-script" ;;
 		iface) ((COMP_CWORD == 2)) && words="list add remove" ;;
-		test) ((COMP_CWORD == 2)) && words="bittorrent https all" ;;
+		test) ((COMP_CWORD == 2)) && words="bittorrent https capture all" ;;
 		help) ((COMP_CWORD == 2)) && words="$verbs settings ids --all" ;;
 		esac
 		[[ "$prev" == "--config" ]] && return 0

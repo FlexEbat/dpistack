@@ -78,7 +78,12 @@ put_b64() {
 HEADER
 	local f perm
 	while IFS= read -r f; do
-		perm=$(stat -c %a "$f")
+		# Git tracks only the executable bit. Do not ship group write
+		# permission or change the bundle with the checkout's umask.
+		perm=644
+		if [[ -x "$f" ]]; then
+			perm=755
+		fi
 		if is_binary "$f"; then
 			printf 'put_b64 %s %s <<'"'"'%s'"'"'\n' "$f" "$perm" "$DELIM"
 			base64 "$f"

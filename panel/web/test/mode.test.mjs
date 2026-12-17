@@ -243,3 +243,17 @@ test("stopping the screen stops the countdown and the poller", async () => {
   await settle();
   assert.equal(calls.length, n);
 });
+
+test("pending gateway in IDS uses the shared confirmation and leaves IDS active", async () => {
+  responses = [{ ...ids, pending: true, remaining_sec: 120 }, { ok: true, mode: ids }];
+  const els = makeEls();
+  stop = start(api, els, () => {});
+  await settle();
+  assert.equal(els.confirm.textContent, "Confirm gateway");
+  assert.equal(els.ips.disabled, true);
+  assert.match(els.message.textContent, /Gateway forwarding reverts in 120 s/);
+  await els.confirm.onclick();
+  assert.equal(calls.at(-1).path, "/api/mode/confirm");
+  assert.equal(els.confirm.hidden, true);
+  assert.equal(els.status.textContent, "Mode: IDS");
+});

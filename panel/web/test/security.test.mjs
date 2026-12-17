@@ -328,8 +328,8 @@ test("the sessions, tokens and sign ins are tabs of Account, and Security keeps 
     assert.ok(acc.includes(`id="${id}"`), `${id} is on Account`);
   }
   for (const id of ["sec-check-box", "sec-check-list", "sec-run"]) assert.ok(sec.includes(`id="${id}"`), id);
-  assert.deepEqual([...acc.matchAll(/data-tab="(\w+)"/g)].map((m) => m[1]), ["profile", "signin", "sessions", "tokens", "history", "prefs"]);
-  assert.deepEqual([...acc.matchAll(/data-pane="(\w+)"/g)].map((m) => m[1]), ["profile", "signin", "sessions", "tokens", "history", "prefs"]);
+  assert.deepEqual([...acc.matchAll(/data-tab="(\w+)"/g)].map((m) => m[1]), ["profile", "signin", "sessions", "tokens", "history", "prefs", "activity"]);
+  assert.deepEqual([...acc.matchAll(/data-pane="(\w+)"/g)].map((m) => m[1]), ["profile", "signin", "sessions", "tokens", "history", "prefs", "activity"]);
   assert.match(acc, /id="account-pane-profile"[^>]*data-pane="profile">/, "the first pane is shown");
   assert.match(acc, /id="account-pane-signin"[^>]*data-pane="signin" hidden>/, "the others wait");
   assert.match(acc, /id="account-pane-sessions"[^>]*hidden>/);

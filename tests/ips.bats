@@ -377,3 +377,287 @@ nft_only_path() {
 	grep -q '^SURICATA_MODE=ids$' "$CONF_FILE"
 	rm -rf "$EMPTY_BIN"
 }
+
+gateway_fixture() {
+	unset SSH_CONNECTION
+	cat >"$CLOCK_BIN/sysctl" <<'STUB'
+#!/usr/bin/env bash
+echo "sysctl $*" >>"$MOCK_CALLS_LOG"
+case "$*" in
+"-n net.ipv4.ip_forward") echo 0 ;;
+"-n net.ipv6.conf.all.forwarding") echo 1 ;;
+"-q -w net.ipv6.conf.all.forwarding=1")
+	if [[ -e "$DPISTACK_ROOT/fail-once" ]]; then
+		rm "$DPISTACK_ROOT/fail-once"
+		exit 1
+	fi
+	;;
+esac
+STUB
+	chmod +x "$CLOCK_BIN/sysctl"
+	export PATH="$CLOCK_BIN:$PATH"
+	installed --set IFACES=eth1
+}
+
+@test "gateway: timer precedes dual-stack forwarding, rollback keeps unrelated rules and restores both values" {
+	gateway_fixture
+	"$CTL" settings set --apply CAPTURE_TOPOLOGY=gateway
+	grep -q 'gateway=yes' "$PENDING"
+	[ "$(grep -E 'systemd-run .*mode-rollback|sysctl -q -w|iptables -w -N DPISTACK_GW' "$MOCK_CALLS_LOG" | head -1 | cut -d' ' -f1)" = systemd-run ]
+	for f in "$STATE4" "$STATE6"; do
+		grep -q 'DPISTACK_GW -i eth1 -o enp2s0 -j ACCEPT' "$f"
+		grep -q 'DPISTACK_GW -i enp2s0 -o eth1 .*ESTABLISHED,RELATED -j ACCEPT' "$f"
+	done
+	grep -q 'DPISTACK_GW -j DROP' "$STATE4"
+	run "$CTL" mode ips
+	[ "$status" -eq 3 ]
+	"$CTL" mode-rollback
+	grep -q '^CAPTURE_TOPOLOGY=local$' "$CONF_FILE"
+	grep -q 'sysctl -q -w net.ipv4.ip_forward=0' "$MOCK_CALLS_LOG"
+	grep -q 'sysctl -q -w net.ipv6.conf.all.forwarding=1' "$MOCK_CALLS_LOG"
+	grep -q 'FORWARD -j MYCHAIN' "$STATE4"
+	[ ! -e "$PENDING" ]
+	! grep -q DPISTACK_GW "$STATE4" "$STATE6"
+}
+
+@test "gateway: confirmed mode survives boot and switching to local removes forwarding" {
+	gateway_fixture
+	"$CTL" settings set --apply CAPTURE_TOPOLOGY=gateway
+	"$CTL" mode-confirm
+	[ ! -e "$PENDING" ]
+	: >"$STATE4"
+	: >"$STATE6"
+	"$CTL" fw restore
+	"$CTL" fw restore
+	[ "$(grep -c 'FORWARD -j DPISTACK_GW' "$STATE4")" -eq 1 ]
+	"$CTL" settings set --apply CAPTURE_TOPOLOGY=local
+	! grep -q DPISTACK_GW "$STATE4" "$STATE6"
+}
+
+@test "gateway: missing LAN, management interface and missing timer are refused" {
+	gateway_fixture
+	for lan in absent enp2s0 lo eth1,enp2s0; do
+		run "$CTL" settings check CAPTURE_TOPOLOGY=gateway IFACES="$lan"
+		[ "$status" -eq 3 ]
+	done
+	SSH_CONNECTION="192.0.2.1 22 192.0.2.2 22" MOCK_IP_MGMT_IFACE=eth1 run "$CTL" settings check CAPTURE_TOPOLOGY=gateway
+	[ "$status" -eq 3 ]
+	[[ "$output" == *"SSH management"* ]]
+	MOCK_SYSTEMD_RUN_EXIT=1 run "$CTL" settings set --apply CAPTURE_TOPOLOGY=gateway
+	[ "$status" -ne 0 ]
+	[ ! -e "$PENDING" ]
+	! grep -qE 'sysctl -q -w|iptables -w -N DPISTACK_GW' "$MOCK_CALLS_LOG"
+}
+
+@test "gateway: nft restricts return traffic and protects unrelated interfaces" {
+	export MOCK_NFT_STATE="$DPISTACK_ROOT/gateway.nft"
+	source "$REPO_DIR/lib/ips.sh"
+	gateway_rules eth1 enp2s0 nft 0 0
+	grep -q 'iifname "eth1" oifname "enp2s0" accept' "$MOCK_NFT_STATE"
+	grep -q 'ct state established,related accept' "$MOCK_NFT_STATE"
+	grep -q 'meta nfproto ipv6 drop' "$MOCK_NFT_STATE"
+}
+
+@test "gateway: partial forwarding failure immediately restores the baseline" {
+	gateway_fixture
+	touch "$DPISTACK_ROOT/fail-once"
+	run "$CTL" settings set --apply CAPTURE_TOPOLOGY=gateway
+	[ "$status" -ne 0 ]
+	grep -q 'sysctl -q -w net.ipv4.ip_forward=0' "$MOCK_CALLS_LOG"
+	[ ! -e "$PENDING" ]
+	grep -q '^CAPTURE_TOPOLOGY=local$' "$CONF_FILE"
+	! grep -q DPISTACK_GW "$STATE4" "$STATE6"
+}
+
+bridge_fixture() {
+	unset SSH_CONNECTION
+	export MOCK_IP_EXISTING_IFACES=enp2s0,left,right
+	export MOCK_BRIDGE_LINKS="$DPISTACK_ROOT/links"
+	export MOCK_NFT_STATE="$DPISTACK_ROOT/queue"
+	echo '[{"ifname":"left","link_type":"ether","flags":["UP"]},{"ifname":"right","link_type":"ether","flags":[]}]' >"$MOCK_BRIDGE_LINKS"
+}
+
+@test "bridge: dedicated ports, capture on the bridge, NFQUEUE rollback and local cleanup" {
+	bridge_fixture
+	installed --set IFACES=left,right
+	"$CTL" settings set --apply CAPTURE_TOPOLOGY=bridge
+	grep -q 'interface: dpistack-br0' "$YAML"
+	grep -q 'ip link set dev right master dpistack-br0' "$MOCK_CALLS_LOG"
+	grep -q 'After=sys-subsystem-net-devices-left.device' "$FWUNIT"
+	[ "$("$CTL" iface list)" = dpistack-br0 ]
+	"$CTL" fw restore
+	[ "$(grep -c 'ip link add name dpistack-br0' "$MOCK_CALLS_LOG")" -eq 1 ]
+	MOCK_SURICATA_NFQ=no run "$CTL" mode ips
+	[ "$status" -eq 3 ]
+	"$CTL" mode ips
+	grep -q 'meta ibrname "dpistack-br0" ether type { ip, ip6 } queue num 0 bypass' "$MOCK_NFT_STATE.bridge"
+	[ -f "$PENDING" ]
+	"$CTL" mode-rollback
+	[ ! -e "$MOCK_NFT_STATE.bridge" ]
+	[ "$("$CTL" iface list)" = dpistack-br0 ]
+	"$CTL" settings set --apply CAPTURE_TOPOLOGY=local
+	grep -q 'ip link set dev right down' "$MOCK_CALLS_LOG"
+	grep -q 'ip link delete dev dpistack-br0 type bridge' "$MOCK_CALLS_LOG"
+	grep -q 'interface: left' "$YAML"
+	! grep -q 'ip link set dev left down' "$MOCK_CALLS_LOG"
+}
+
+@test "bridge: reject missing, duplicate, management, numbered and occupied ports before mutation" {
+	bridge_fixture
+	installed
+	for pair in left left,left left,absent enp2s0,right left,right,lo; do
+		run "$CTL" settings check CAPTURE_TOPOLOGY=bridge IFACES="$pair"
+		[ "$status" -eq 3 ]
+	done
+	SSH_CONNECTION="192.0.2.1 22 192.0.2.2 22" MOCK_IP_MGMT_IFACE=right run "$CTL" settings check CAPTURE_TOPOLOGY=bridge IFACES=left,right
+	[ "$status" -eq 3 ]
+	for change in '.[0].master="bond0"' '.[0].addr_info=[{family:"inet"}]' '.+[{ifname:"dpistack-br0"}]'; do
+		cp "$MOCK_BRIDGE_LINKS" "$MOCK_BRIDGE_LINKS.base"
+		jq "$change" "$MOCK_BRIDGE_LINKS.base" >"$MOCK_BRIDGE_LINKS"
+		run "$CTL" settings check CAPTURE_TOPOLOGY=bridge IFACES=left,right
+		[ "$status" -eq 3 ]
+		mv "$MOCK_BRIDGE_LINKS.base" "$MOCK_BRIDGE_LINKS"
+	done
+	! grep -q 'ip link add' "$MOCK_CALLS_LOG"
+}
+
+@test "bridge: a failed second attachment removes only the newly created bridge" {
+	bridge_fixture
+	installed --set IFACES=left,right
+	MOCK_BRIDGE_FAIL="link set dev right master dpistack-br0" run "$CTL" settings set --apply CAPTURE_TOPOLOGY=bridge
+	[ "$status" -ne 0 ]
+	grep -q 'ip link delete dev dpistack-br0 type bridge' "$MOCK_CALLS_LOG"
+	grep -q '^CAPTURE_TOPOLOGY=local$' "$CONF_FILE"
+	grep -q 'interface: left' "$YAML"
+	jq -e 'length == 2 and all(.[]; .master == null)' "$MOCK_BRIDGE_LINKS"
+}
+
+@test "bridge: boot rebuilds the two ports and rolls an unconfirmed IPS switch back without restarting Suricata" {
+	bridge_fixture
+	installed --set IFACES=left,right --set CAPTURE_TOPOLOGY=bridge
+	"$CTL" mode ips
+	[ -f "$DROPIN" ]
+	bridge_fixture
+	: >"$MOCK_CALLS_LOG"
+	"$CTL" fw restore
+	grep -q '^SURICATA_MODE=ids$' "$CONF_FILE"
+	grep -q 'ip link add name dpistack-br0 type bridge' "$MOCK_CALLS_LOG"
+	[ ! -e "$PENDING" ]
+	[ ! -e "$DROPIN" ]
+	[ ! -e "$MOCK_NFT_STATE.bridge" ]
+	! grep -q 'systemctl restart suricata' "$MOCK_CALLS_LOG"
+}
+
+@test "bridge: kernel veth ports join, repeat and detach in a private namespace" {
+	unshare --net true 2>/dev/null || skip "network namespaces are unavailable"
+	run unshare --net bash -eu -s -- "$REPO_DIR" <<'NET'
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+unset SSH_CONNECTION
+cd "$1"
+source lib/paths.sh
+source lib/common.sh
+source lib/ips.sh
+ip link add left type veth peer name client || exit 77
+ip link add right type veth peer name server
+ip link set client up
+ip link set server up
+ip link add checkbr type bridge || exit 77
+bridge_create left,right
+bridge_create left,right
+ip -j link show master dpistack-br0 | jq -e 'map(.ifname) | sort == ["left","right"]'
+bridge_remove
+ip link show checkbr
+ip -j link show left | jq -e '.[0].master == null and (.[0].flags | index("UP")) == null'
+NET
+	[ "$status" -ne 77 ] || skip "kernel veth or bridge support is unavailable"
+	[ "$status" -eq 0 ]
+}
+
+tunnel_fixture() {
+	export MOCK_TUNNEL_STATE="$DPISTACK_ROOT/tunnel"
+	export MOCK_IP_ADDRS="enp2s0=192.0.2.1/24"
+	cat >"$CLOCK_BIN/tc" <<'STUB'
+#!/bin/sh
+echo "tc $*" >>"$MOCK_CALLS_LOG"
+if [ "$*" = "${MOCK_TC_FAIL:-}" ]; then exit 1; fi
+STUB
+	chmod +x "$CLOCK_BIN/tc"
+	export PATH="$CLOCK_BIN:$PATH"
+}
+
+@test "tunnel: all four device types, reversed sender endpoints, two mirror directions and no automatic execution" {
+	tunnel_fixture
+	mkdir -p "$(dirname "$CONF_FILE")"
+	cd "$REPO_DIR"
+	tunnel_call() {
+		bash -c 'source lib/paths.sh; source lib/common.sh; source lib/schema.sh; source lib/os.sh; source lib/ips.sh; "$@"' _ "$@"
+	}
+	for kind in gre gretap erspan vxlan; do
+		case "$kind" in
+		gre | gretap) tail_args="key 42" ;;
+		erspan) tail_args="key 42 seq erspan_ver 1 erspan 42" ;;
+		vxlan) tail_args="id 42 dstport 4789 nolearning" ;;
+		esac
+		: >"$MOCK_CALLS_LOG"
+		printf '%s\n' CAPTURE_TOPOLOGY=tunnel CAPTURE_TUNNEL_TYPE="$kind" CAPTURE_TUNNEL_LOCAL=192.0.2.1 CAPTURE_TUNNEL_REMOTE=192.0.2.2 CAPTURE_TUNNEL_KEY=42 >"$CONF_FILE"
+		tunnel_call tunnel_create "$kind" 192.0.2.1 192.0.2.2 42
+		grep -Fxq "ip link add name dpistack-tun0 type $kind local 192.0.2.1 remote 192.0.2.2 $tail_args" "$MOCK_CALLS_LOG"
+		"$CTL" capture remote-script >"$DPISTACK_ROOT/send"
+		run grep '^tc ' "$MOCK_CALLS_LOG"
+		[ "$status" -eq 1 ]
+		sh "$DPISTACK_ROOT/send" eth1
+		grep -Fxq "ip link add name dpistack-tx0 type $kind local 192.0.2.2 remote 192.0.2.1 $tail_args" "$MOCK_CALLS_LOG"
+		for direction in ingress egress; do
+			grep -Fq "tc filter add dev eth1 $direction pref 49150 protocol all handle 1 matchall action mirred egress mirror dev dpistack-tx0" "$MOCK_CALLS_LOG"
+		done
+		tunnel_call tunnel_remove
+	done
+	run sh "$DPISTACK_ROOT/send" enp2s0
+	[ "$status" -ne 0 ]
+	run sh "$DPISTACK_ROOT/send" missing
+	[ "$status" -ne 0 ]
+	MOCK_TC_FAIL="qdisc add dev eth1 clsact" run sh "$DPISTACK_ROOT/send" eth1
+	[ "$status" -ne 0 ]
+	grep -q 'ip link delete dev dpistack-tx0' "$MOCK_CALLS_LOG"
+	! grep -q 'tc qdisc del' "$MOCK_CALLS_LOG"
+}
+
+@test "tunnel: validation refuses missing or unsafe keys and invalid endpoints, with no network changes" {
+	tunnel_fixture
+	mkdir -p "$(dirname "$CONF_FILE")"
+	for spec in 'gre:' 'gre:4294967296' 'erspan:0' 'erspan:1024' 'vxlan:16777216' 'gretap:1;exit' 'unknown:42'; do
+		printf '%s\n' CAPTURE_TOPOLOGY=tunnel CAPTURE_TUNNEL_TYPE="${spec%:*}" CAPTURE_TUNNEL_LOCAL=192.0.2.1 CAPTURE_TUNNEL_REMOTE=192.0.2.2 CAPTURE_TUNNEL_KEY="${spec#*:}" >"$CONF_FILE"
+		run "$CTL" capture remote-script
+		[ "$status" -eq 3 ]
+	done
+	for peer in 192.0.2.1 127.0.0.1 225.0.0.1 192.0.2.999 192.0.02.2; do
+		printf '%s\n' CAPTURE_TOPOLOGY=tunnel CAPTURE_TUNNEL_LOCAL=192.0.2.1 CAPTURE_TUNNEL_REMOTE="$peer" CAPTURE_TUNNEL_KEY=42 >"$CONF_FILE"
+		run "$CTL" capture remote-script
+		[ "$status" -eq 3 ]
+	done
+	! grep -Eq '^ip link add|^tc ' "$MOCK_CALLS_LOG"
+}
+
+@test "tunnel: apply from settings, boot recovery, no takeover and return to local" {
+	tunnel_fixture
+	installed
+	local args=(CAPTURE_TOPOLOGY=tunnel CAPTURE_TUNNEL_LOCAL=192.0.2.1 CAPTURE_TUNNEL_REMOTE=192.0.2.2 CAPTURE_TUNNEL_KEY=42)
+	echo foreign >"$MOCK_TUNNEL_STATE"
+	run "$CTL" settings check "${args[@]}"
+	[ "$status" -eq 3 ]
+	[ "$(cat "$MOCK_TUNNEL_STATE")" = foreign ]
+	rm "$MOCK_TUNNEL_STATE"
+	MOCK_TUNNEL_UP_EXIT=1 run "$CTL" settings set --apply "${args[@]}"
+	[ "$status" -ne 0 ]
+	[ ! -e "$MOCK_TUNNEL_STATE" ]
+	"$CTL" settings set --apply "${args[@]}"
+	grep -q 'interface: dpistack-tun0' "$YAML"
+	[ "$("$CTL" iface list)" = dpistack-tun0 ]
+	rm "$MOCK_TUNNEL_STATE"
+	"$CTL" fw restore
+	"$CTL" fw restore
+	grep -q '^dpistack:rx:gretap' "$MOCK_TUNNEL_STATE"
+	"$CTL" settings set --apply CAPTURE_TOPOLOGY=local
+	[ ! -e "$MOCK_TUNNEL_STATE" ]
+	grep -q 'interface: enp2s0' "$YAML"
+}

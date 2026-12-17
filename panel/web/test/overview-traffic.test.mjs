@@ -99,8 +99,22 @@ test("every kind of warning that the model builds has an entry, and every entry 
     if (!k.startsWith("watch.")) assert.ok(used.has(k), k + " has an entry and nothing builds it");
   }
   // the watchdog kinds are built from the id of the check, so each is named in the table
-  for (const id of ["rules.age", "suricata.eve_fresh", "redis.eve_stream", "migrate.pending", "watch.status"]) {
+  for (const id of ["rules.age", "suricata.eve_fresh", "suricata.capture", "redis.eve_stream", "migrate.pending", "watch.status"]) {
     assert.ok("watch." + id in WARNING_KINDS, id + " has no entry (a link, or null on purpose)");
+  }
+});
+
+test("a visibility warning links to Network and clears after recovery or an inconclusive window", () => {
+  const check = { id: "suricata.capture", status: "warn", detail: "only this machine. Mirror a switch port (SPAN)" };
+  const health = { checks: [check] };
+  const items = warningItems({ health });
+  assert.equal(items.length, 1);
+  assert.match(items[0].text, /no traffic between other hosts/);
+  assert.doesNotMatch(items[0].text, /SPAN/);
+  assert.deepEqual(items[0].link, { href: "#network", label: "Capture visibility" });
+  for (const status of ["ok", "na"]) {
+    check.status = status;
+    assert.deepEqual(warningItems({ health }), []);
   }
 });
 

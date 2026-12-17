@@ -75,6 +75,10 @@ ips_nfq_chains() {
 # ips_fw_apply <chains> - create and fill DPISTACK, put the jumps in.
 # Repeatable: the chain is rebuilt, a jump is added only if missing.
 ips_fw_apply() {
+	if [[ -f "$(path_bridge)" ]]; then
+		bridge_queue_apply
+		return
+	fi
 	local chains="$1" tool chain
 	if [[ "$(ips_backend)" == "nft" ]]; then
 		ips_nft_ruleset "$chains" | nft -f - || return 1
@@ -97,6 +101,10 @@ ips_fw_apply() {
 
 # ips_fw_present - DPISTACK exists in iptables.
 ips_fw_present() {
+	if [[ -f "$(path_bridge)" ]]; then
+		bridge_queue_present
+		return
+	fi
 	local tool
 	ips_nft_present && return 0
 	for tool in $(ips_tools); do
@@ -108,6 +116,10 @@ ips_fw_present() {
 # ips_fw_remove - take out every jump to DPISTACK (whatever the current
 # IPS_NFQ_CHAINS says) and then the chain itself. Nothing else is touched.
 ips_fw_remove() {
+	if [[ -f "$(path_bridge)" ]]; then
+		bridge_queue_remove
+		return
+	fi
 	local tool chain
 	ips_nft_remove
 	for tool in $(ips_tools); do
@@ -207,6 +219,7 @@ ips_checks() {
 	if [[ "$method" == nfq ]]; then
 		local backend
 		backend=$(ips_backend)
+		[[ -f "$(path_bridge)" ]] && backend=nft
 		if [[ "$mode" != ips ]]; then
 			add firewall na "the queue rules are put in when the mode goes to IPS"
 		elif [[ -z "$backend" ]]; then
@@ -251,6 +264,7 @@ ips_status() {
 	method=$(conf_get IPS_METHOD nfq)
 	chains=$(conf_get IPS_NFQ_CHAINS INPUT,OUTPUT,FORWARD)
 	deadline=$(mode_pending_deadline)
+	if gateway_pending; then deadline=""; fi
 	if [[ -n "$deadline" ]]; then
 		now=$(mode_now)
 		remaining=$((deadline - now))
@@ -433,4 +447,469 @@ cmd_ips() {
 	allow) cmd_ips_list allow "$@" ;;
 	*) fail 2 "ips: status [--json] | test [--sid N,...] [--pcap NAME] [--json] | block|allow list|add|remove|prune" ;;
 	esac
+}
+
+# Gateway capture uses the LAN in IFACES and a single, distinct uplink.
+# Store the validated pair for early boot, before routes exist.
+gateway_uplink() {
+	local routes
+	routes=$(ip -4 route show default && ip -6 route show default) || return 1
+	awk '/^default / {for (i=1;i<NF;i++) if ($i=="dev") print $(i+1)}' <<<"$routes" | sort -u
+}
+
+gateway_pair_valid() {
+	[[ "$1" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,14}$ && "$2" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,14}$ &&
+		"$1" != lo && "$2" != lo && "$1" != "$2" ]]
+}
+
+gateway_check() {
+	local lan="${CONF[IFACES]:-}" wan backend peer management
+	if [[ "${CONF[SURICATA_ENABLE]:-yes}" != yes || "${CONF[SURICATA_RUNTIME]:-native}" != native || "${CONF[SURICATA_MODE]:-ids}" != ids ]]; then
+		echo "CAPTURE_TOPOLOGY=gateway needs native Suricata in IDS mode"
+		return 1
+	fi
+	wan=$(gateway_uplink) || return 1
+	if ! gateway_pair_valid "$lan" "$wan" || ! net_iface_exists "$lan" || ! net_iface_exists "$wan"; then
+		echo "CAPTURE_TOPOLOGY=gateway needs one existing LAN interface in IFACES, separate from the single default-route interface"
+		return 1
+	fi
+	peer="${SSH_CONNECTION:-}"
+	peer="${peer%% *}"
+	if [[ -n "$peer" ]]; then
+		if [[ ! "$peer" =~ ^[0-9a-fA-F:.]+$ ]] || ! management=$(ip route get "$peer" | awk '{for(i=1;i<NF;i++) if($i=="dev") print $(i+1)}') ||
+			[[ -z "$management" || "$lan" == "$management" ]]; then
+			echo "CAPTURE_TOPOLOGY=gateway needs a LAN interface separate from SSH management"
+			return 1
+		fi
+	fi
+	backend=$(ips_backend)
+	if [[ -z "$backend" ]] || { [[ "$backend" == iptables ]] && ! command -v ip6tables >/dev/null; }; then
+		echo "CAPTURE_TOPOLOGY=gateway needs iptables and ip6tables or nft"
+		return 1
+	fi
+	if [[ -f "$(path_gateway)" ]]; then
+		if [[ "$(cut -d' ' -f1-3 "$(path_gateway)")" != "$lan $wan $backend" ]]; then
+			echo "Switch to local capture before changing gateway interfaces or firewall backend"
+			return 1
+		fi
+	elif [[ -e "$(path_mode_pending)" ]]; then
+		echo "Confirm or roll back the pending mode first"
+		return 1
+	fi
+}
+
+gateway_pending() {
+	grep -qx 'gateway=yes' "$(path_mode_pending)" 2>/dev/null
+}
+
+# Do not open unrelated forwarding paths when routing was previously off.
+# Keep existing firewall policy ahead of our jump and never add NAT.
+gateway_rules() {
+	local lan="$1" wan="$2" backend="$3" v4="$4" v6="$5" tool old
+	gateway_pair_valid "$lan" "$wan" || return 1
+	if [[ "$backend" == nft ]]; then
+		{
+			echo 'add table inet dpistack_gateway'
+			echo 'delete table inet dpistack_gateway'
+			echo 'table inet dpistack_gateway {'
+			echo ' chain forward {'
+			echo '  type filter hook forward priority 0; policy accept;'
+			printf '  iifname "%s" oifname "%s" accept\n' "$lan" "$wan"
+			printf '  iifname "%s" oifname "%s" ct state established,related accept\n' "$wan" "$lan"
+			[[ "$v4" == 0 ]] && echo '  meta nfproto ipv4 drop'
+			[[ "$v6" == 0 ]] && echo '  meta nfproto ipv6 drop'
+			echo ' }'
+			echo '}'
+		} | nft -f -
+		return
+	fi
+	for tool in iptables ip6tables; do
+		old="$v4"
+		[[ "$tool" == ip6tables ]] && old="$v6"
+		"$tool" -w -N DPISTACK_GW || return 1
+		"$tool" -w -A DPISTACK_GW -i "$lan" -o "$wan" -j ACCEPT || return 1
+		"$tool" -w -A DPISTACK_GW -i "$wan" -o "$lan" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT || return 1
+		if [[ "$old" == 0 ]]; then
+			"$tool" -w -A DPISTACK_GW -j DROP || return 1
+		fi
+		"$tool" -w -A FORWARD -j DPISTACK_GW || return 1
+	done
+}
+
+gateway_forward() {
+	sysctl -q -w "net.ipv4.ip_forward=$1" &&
+		sysctl -q -w "net.ipv6.conf.all.forwarding=$2"
+}
+
+gateway_remove() {
+	local lan wan backend v4 v6 tool
+	[[ -f "$(path_gateway)" ]] || return 0
+	read -r lan wan backend v4 v6 <"$(path_gateway)" || return 1
+	gateway_forward "$v4" "$v6" || return 1
+	if [[ "$backend" == nft ]]; then
+		if nft list table inet dpistack_gateway >/dev/null 2>&1; then
+			nft delete table inet dpistack_gateway || return 1
+		fi
+	else
+		for tool in iptables ip6tables; do
+			command -v "$tool" >/dev/null || return 1
+			if "$tool" -w -C FORWARD -j DPISTACK_GW 2>/dev/null; then
+				"$tool" -w -D FORWARD -j DPISTACK_GW || return 1
+			fi
+			if "$tool" -w -n -L DPISTACK_GW >/dev/null 2>&1; then
+				"$tool" -w -F DPISTACK_GW && "$tool" -w -X DPISTACK_GW || return 1
+			fi
+		done
+	fi
+	rm -f "$(path_gateway)"
+}
+
+gateway_reset() {
+	gateway_remove || return 1
+	# Only the topology changes. Suricata is already listening on IFACES.
+	sed 's/^CAPTURE_TOPOLOGY=gateway$/CAPTURE_TOPOLOGY=local/' "$(path_conf)" | atomic_write "$(path_conf)" || return 1
+	state_write_value applied.CAPTURE_TOPOLOGY local
+	rm -f "$(path_mode_pending)"
+}
+
+gateway_start() {
+	local lan="$1" wan="$2" backend="$3" v4 v6 tool
+	v4=$(sysctl -n net.ipv4.ip_forward) || return 1
+	v6=$(sysctl -n net.ipv6.conf.all.forwarding) || return 1
+	[[ "$v4" =~ ^[01]$ && "$v6" =~ ^[01]$ ]] || return 1
+	if [[ "$backend" == nft ]]; then
+		if nft list table inet dpistack_gateway >/dev/null 2>&1; then return 1; fi
+	else
+		for tool in iptables ip6tables; do
+			if "$tool" -w -n -L DPISTACK_GW >/dev/null 2>&1; then return 1; fi
+		done
+	fi
+	printf '%s %s %s %s %s\n' "$lan" "$wan" "$backend" "$v4" "$v6" | atomic_write "$(path_gateway)" 0600 || return 1
+	gateway_rules "$lan" "$wan" "$backend" "$v4" "$v6" && gateway_forward 1 1
+}
+
+gateway_apply() {
+	local lan="${CONF[IFACES]:-}" wan backend deadline
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" != gateway ]]; then
+		gateway_remove || return 1
+		if gateway_pending; then
+			rm -f "$(path_mode_pending)"
+			mode_cancel_timer
+		fi
+		return 0
+	fi
+	[[ ! -e "$(path_gateway)" ]] || return 0
+	# The timer calls the installed command, which may predate this checkout.
+	if [[ ! -x "$(path_ctl_bin)" || ! -f "$(path_fw_unit)" ]] ||
+		! cmp -s "$SCRIPT_DIR/lib/ips.sh" "$(path_installer_copy_dir)/lib/ips.sh" ||
+		! cmp -s "$SCRIPT_DIR/lib/ctl.sh" "$(path_installer_copy_dir)/lib/ctl.sh"; then
+		echo "Install the current dpistack command and boot unit before enabling gateway forwarding" >&2
+		return 1
+	fi
+	gateway_check || return 1
+	wan=$(gateway_uplink) || return 1
+	backend=$(ips_backend)
+	deadline=$(($(mode_now) + MODE_TIMEOUT_DEFAULT))
+	printf 'deadline=%s\ngateway=yes\n' "$deadline" | atomic_write "$(path_mode_pending)" 0600 || return 1
+	if ! systemd-run --unit="$MODE_ROLLBACK_UNIT" --on-active="${MODE_TIMEOUT_DEFAULT}s" --timer-property=AccuracySec=1s \
+		"$(path_ctl_bin)" mode-rollback >/dev/null 2>&1; then
+		gateway_reset
+		return 1
+	fi
+	if ! gateway_start "$lan" "$wan" "$backend" || (($(mode_now) >= deadline)); then
+		gateway_reset && mode_cancel_timer
+		return 1
+	fi
+	echo "Gateway forwarding enabled. Check connectivity and run dpistack mode-confirm within $MODE_TIMEOUT_DEFAULT seconds or forwarding will revert."
+}
+
+# Serialize timer expiry, confirmation and setup. Never cancel the timer
+# from its own service, and never let a late confirmation undo a rollback.
+gateway_locked() (
+	local fd
+	mkdir -p "$(path_state_dir)" || return 1
+	exec {fd}>"$(path_gateway).lock" || return 1
+	flock -x "$fd" || return 1
+	"$@"
+)
+
+gateway_confirm() {
+	local deadline
+	deadline=$(mode_pending_deadline)
+	gateway_pending && [[ -f "$(path_gateway)" && "$deadline" =~ ^[0-9]+$ ]] && (($(mode_now) < deadline)) || return 1
+	rm -f "$(path_mode_pending)" || return 1
+	mode_cancel_timer
+	echo "Gateway forwarding confirmed"
+}
+
+gateway_rollback() {
+	gateway_pending || return 0
+	gateway_reset || return 1
+	echo "Gateway forwarding reverted to local capture"
+}
+
+gateway_restore() {
+	local lan wan backend v4 v6
+	[[ -e "$(path_gateway)" ]] || return 0
+	read -r lan wan backend v4 v6 <"$(path_gateway)" || return 1
+	if [[ "$(conf_get CAPTURE_TOPOLOGY local)" != gateway || "$(conf_get IFACES '')" != "$lan" ]]; then
+		gateway_remove
+		return
+	fi
+	if [[ "$backend" == iptables ]] && iptables -w -C FORWARD -j DPISTACK_GW 2>/dev/null && ip6tables -w -C FORWARD -j DPISTACK_GW 2>/dev/null; then
+		gateway_forward 1 1
+		return
+	fi
+	if ! gateway_rules "$lan" "$wan" "$backend" "$v4" "$v6" || ! gateway_forward 1 1; then
+		gateway_reset
+		return 1
+	fi
+}
+
+# A transparent bridge has no management address. IFACES stays the two
+# physical ports so the saved configuration can recreate it after a reboot.
+CAPTURE_BRIDGE=dpistack-br0
+
+bridge_owned() {
+	jq -e --arg br "$CAPTURE_BRIDGE" --arg pair "$2" '
+		any(.[]; .ifname == $br and .linkinfo.info_kind == "bridge"
+			and .ifalias == ("dpistack:" + $pair))' <<<"$1" >/dev/null
+}
+
+bridge_check_ports() {
+	local pair="$1" links="$2" left right port routes peer management existing=0
+	IFS=, read -r left right <<<"$pair"
+	if ! gateway_pair_valid "$left" "$right" || [[ "$pair" != "$left,$right" || "$left" == "$CAPTURE_BRIDGE" || "$right" == "$CAPTURE_BRIDGE" ]]; then
+		echo "Bridge capture needs two distinct Ethernet ports in IFACES"
+		return 1
+	fi
+	if [[ -f "$(path_bridge)" && "$(cut -d' ' -f1 "$(path_bridge)")" != "$pair" ]]; then
+		echo "Return to local capture before changing bridge ports"
+		return 1
+	fi
+	if jq -e --arg br "$CAPTURE_BRIDGE" 'any(.[]; .ifname == $br)' <<<"$links" >/dev/null; then
+		if [[ ! -f "$(path_bridge)" ]] || ! bridge_owned "$links" "$pair"; then
+			echo "$CAPTURE_BRIDGE is already in use"
+			return 1
+		fi
+		existing=1
+	fi
+	routes=$(gateway_uplink) || return 1
+	peer="${SSH_CONNECTION:-}"
+	peer="${peer%% *}"
+	management=""
+	if [[ -n "$peer" ]]; then
+		[[ "$peer" =~ ^[0-9a-fA-F:.]+$ ]] || return 1
+		management=$(ip route get "$peer" | awk '{for(i=1;i<NF;i++) if($i=="dev") print $(i+1)}') || return 1
+		[[ -n "$management" ]] || return 1
+	fi
+	for port in "$left" "$right"; do
+		if [[ "$port" == "$management" || "$management" == "$CAPTURE_BRIDGE" ]] || grep -Fxq -e "$port" -e "$CAPTURE_BRIDGE" <<<"$routes"; then
+			echo "$port carries management or default-route traffic and cannot join the bridge"
+			return 1
+		fi
+		if ! jq -e --arg p "$port" --arg br "$CAPTURE_BRIDGE" --argjson active "$existing" '
+			any(.[]; .ifname == $p and .link_type == "ether" and .linkinfo.info_kind != "bridge"
+				and (if $active == 1 then .master == $br else .master == null end)
+				and all(.addr_info[]?; .family == "inet6" and .scope == "link"))' <<<"$links" >/dev/null; then
+			echo "$port must be an existing dedicated Ethernet port without an address or another master"
+			return 1
+		fi
+	done
+}
+
+bridge_check() {
+	local links
+	if [[ "${CONF[SURICATA_ENABLE]:-yes}" != yes || "${CONF[SURICATA_RUNTIME]:-native}" != native || -f "$(path_gateway)" ]]; then
+		echo "Bridge capture requires native Suricata and gateway forwarding switched off"
+		return 1
+	fi
+	if [[ "${CONF[SURICATA_MODE]:-ids}" == ips ]]; then
+		if [[ "${CONF[IPS_METHOD]:-nfq}" != nfq ]] || ! command -v nft >/dev/null; then
+			echo "Bridge IPS requires IPS_METHOD=nfq and nft"
+			return 1
+		fi
+		if [[ ! -f "$(path_bridge)" || ("${DPISTACK_BRIDGE_SWITCH:-0}" != 1 && "$(state_read_value applied.SURICATA_MODE)" != ips) ]]; then
+			echo "Set up the bridge in IDS first, then use mode ips with confirmation"
+			return 1
+		fi
+	elif [[ "$(state_read_value applied.SURICATA_MODE)" == ips && "${DPISTACK_BRIDGE_SWITCH:-0}" != 1 ]]; then
+		echo "Use mode ids before changing the capture topology"
+		return 1
+	fi
+	links=$(ip -j -d addr show) || return 1
+	bridge_check_ports "${CONF[IFACES]:-}" "$links"
+}
+
+bridge_remove() {
+	local pair down links port
+	[[ -f "$(path_bridge)" ]] || return 0
+	read -r pair down <"$(path_bridge)" || return 1
+	links=$(ip -j -d addr show) || return 1
+	if bridge_owned "$links" "$pair"; then
+		# Do not detach a third port that another administrator added.
+		jq -e --arg br "$CAPTURE_BRIDGE" --arg pair "$pair" '
+			all(.[] | select(.master == $br); .ifname as $p | ($pair | split(",") | index($p)) != null)' <<<"$links" >/dev/null || return 1
+		local -a restore_ports
+		IFS=, read -ra restore_ports <<<"$down"
+		for port in "${restore_ports[@]}"; do
+			if jq -e --arg p "$port" --arg br "$CAPTURE_BRIDGE" 'any(.[]; .ifname == $p and .master == $br)' <<<"$links" >/dev/null; then
+				ip link set dev "$port" down || return 1
+			fi
+		done
+		ip link delete dev "$CAPTURE_BRIDGE" type bridge || return 1
+	fi
+	rm -f "$(path_bridge)"
+}
+
+bridge_create() {
+	local pair="$1" links down port
+	local -a ports
+	links=$(ip -j -d addr show) || return 1
+	bridge_check_ports "$pair" "$links" || return 1
+	bridge_owned "$links" "$pair" && return 0
+	IFS=, read -ra ports <<<"$pair"
+	down=$(jq -r --arg pair "$pair" '[.[] | .ifname as $p | select(($pair | split(",") | index($p)) != null and (.flags | index("UP")) == null) | $p] | join(",")' <<<"$links") || return 1
+	ip link add name "$CAPTURE_BRIDGE" type bridge || return 1
+	if ! ip link set dev "$CAPTURE_BRIDGE" alias "dpistack:$pair" ||
+		! printf '%s %s\n' "$pair" "$down" | atomic_write "$(path_bridge)" 0600; then
+		ip link delete dev "$CAPTURE_BRIDGE" type bridge
+		return 1
+	fi
+	for port in "${ports[@]}"; do
+		if ! ip link set dev "$port" master "$CAPTURE_BRIDGE" || ! ip link set dev "$port" up; then
+			bridge_remove
+			return 1
+		fi
+	done
+	if ! ip link set dev "$CAPTURE_BRIDGE" up; then
+		bridge_remove
+		return 1
+	fi
+}
+
+# The bridge family sees forwarded frames independently of br_netfilter.
+# Only IP frames on our bridge go to Suricata. ARP remains on the bridge.
+bridge_queue_present() {
+	nft list chain bridge dpistack dpistack_forward 2>/dev/null |
+		grep -F 'comment "dpistack bridge capture"' >/dev/null
+}
+
+bridge_queue_apply() {
+	bridge_queue_present && return 0
+	nft -f - <<RULES
+create table bridge dpistack
+add chain bridge dpistack dpistack_forward { type filter hook forward priority -10; policy accept; }
+add rule bridge dpistack dpistack_forward meta ibrname "$CAPTURE_BRIDGE" ether type { ip, ip6 } queue num $IPS_QUEUE_NUM bypass comment "dpistack bridge capture"
+RULES
+}
+
+bridge_queue_remove() {
+	if bridge_queue_present; then
+		nft delete table bridge dpistack || return 1
+	fi
+	return 0
+}
+
+# Task 88: the receiver and the printed sender use the same encapsulation,
+# with the two addresses reversed. Never evaluate text from dpistack.conf.
+CAPTURE_TUNNEL=dpistack-tun0
+
+tunnel_validate() {
+	local kind="$1" here="$2" peer="$3" key="$4" min=0 max
+	case "$kind" in
+	gre | gretap) max=4294967295 ;;
+	erspan)
+		min=1
+		max=1023
+		;;
+	vxlan) max=16777215 ;;
+	*)
+		echo "Unknown CAPTURE_TUNNEL_TYPE"
+		return 1
+		;;
+	esac
+	if [[ -z "$here" || -z "$peer" || "$here" == "$peer" ]]; then
+		echo "Tunnel capture needs distinct CAPTURE_TUNNEL_LOCAL and CAPTURE_TUNNEL_REMOTE addresses"
+		return 1
+	fi
+	schema_address_problem CAPTURE_TUNNEL_LOCAL "$here" || return 1
+	schema_address_problem CAPTURE_TUNNEL_REMOTE "$peer" || return 1
+	if [[ ! "$key" =~ ^(0|[1-9][0-9]{0,9})$ ]] || ((key < min || key > max)); then
+		echo "CAPTURE_TUNNEL_KEY for $kind must be a decimal number from $min to $max"
+		return 1
+	fi
+}
+
+tunnel_args() {
+	local kind="$1" here="$2" peer="$3" key="$4"
+	TUNNEL_ARGS=(type "$kind" local "$here" remote "$peer")
+	case "$kind" in
+	gre | gretap) TUNNEL_ARGS+=(key "$key") ;;
+	erspan) TUNNEL_ARGS+=(key "$key" seq erspan_ver 1 erspan "$key") ;;
+	vxlan) TUNNEL_ARGS+=(id "$key" dstport 4789 nolearning) ;;
+	esac
+}
+
+tunnel_marker() {
+	echo "dpistack:rx:$1:$2:$3:$4"
+}
+
+tunnel_owned() {
+	[[ -s "$(path_tunnel)" ]] || return 1
+	ip -j -d link show dev "$CAPTURE_TUNNEL" 2>/dev/null |
+		jq -e --arg marker "$(<"$(path_tunnel)")" '.[0].ifalias == $marker' >/dev/null
+}
+
+tunnel_check() {
+	local kind="${CONF[CAPTURE_TUNNEL_TYPE]:-gretap}" here="${CONF[CAPTURE_TUNNEL_LOCAL]:-}" peer="${CONF[CAPTURE_TUNNEL_REMOTE]:-}" key="${CONF[CAPTURE_TUNNEL_KEY]:-}"
+	if [[ "${CONF[SURICATA_ENABLE]:-yes}" != yes || "${CONF[SURICATA_RUNTIME]:-native}" != native || "${CONF[SURICATA_MODE]:-ids}" != ids ||
+		-f "$(path_gateway)" || "$(state_read_value applied.SURICATA_MODE)" == ips ]]; then
+		echo "Tunnel capture needs native Suricata in IDS mode with gateway forwarding off"
+		return 1
+	fi
+	tunnel_validate "$kind" "$here" "$peer" "$key" || return 1
+	if ! ip -4 -o addr show scope global | awk -v addr="$here" -v peer="$peer" '
+		{split($4, a, "/"); if (a[1]==addr) found=1; if (a[1]==peer) local_peer=1}
+		END {exit !(found && !local_peer)}'; then
+		echo "CAPTURE_TUNNEL_LOCAL must belong to this sensor and CAPTURE_TUNNEL_REMOTE to another host"
+		return 1
+	fi
+	if [[ -f "$(path_tunnel)" && "$(<"$(path_tunnel)")" != "$(tunnel_marker "$kind" "$here" "$peer" "$key")" ]]; then
+		echo "Return to local capture before changing tunnel endpoints, type or identifier"
+		return 1
+	fi
+	if net_iface_exists "$CAPTURE_TUNNEL" && ! tunnel_owned; then
+		echo "$CAPTURE_TUNNEL is already in use"
+		return 1
+	fi
+	return 0
+}
+
+tunnel_create() {
+	local marker
+	tunnel_validate "$@" || return 1
+	marker=$(tunnel_marker "$@")
+	if [[ -f "$(path_tunnel)" && "$(<"$(path_tunnel)")" != "$marker" ]]; then return 1; fi
+	if net_iface_exists "$CAPTURE_TUNNEL"; then
+		tunnel_owned && ip link set dev "$CAPTURE_TUNNEL" up
+		return
+	fi
+	tunnel_args "$@"
+	ip link add name "$CAPTURE_TUNNEL" "${TUNNEL_ARGS[@]}" || return 1
+	if ! ip link set dev "$CAPTURE_TUNNEL" alias "$marker" ||
+		! ip link set dev "$CAPTURE_TUNNEL" up ||
+		! printf '%s\n' "$marker" | atomic_write "$(path_tunnel)" 0600; then
+		ip link delete dev "$CAPTURE_TUNNEL"
+		return 1
+	fi
+}
+
+tunnel_remove() {
+	[[ -f "$(path_tunnel)" ]] || return 0
+	if net_iface_exists "$CAPTURE_TUNNEL"; then
+		tunnel_owned || return 1
+		ip link delete dev "$CAPTURE_TUNNEL" || return 1
+	fi
+	rm -f "$(path_tunnel)"
 }

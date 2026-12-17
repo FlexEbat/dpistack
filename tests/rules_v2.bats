@@ -16,6 +16,7 @@ setup() {
 [[ "$1" == "-T" ]] || exit 0
 yaml="$3"
 rules=$(sed -n 's/^default-rule-path: *//p' "$yaml")
+if [[ "$rules" == /var/lib/suricata/rules ]]; then rules="${DPISTACK_ROOT:?}$rules"; fi
 if grep -q INVALID "$rules/suricata.rules" 2>/dev/null; then
 	echo "ERROR: invalid rule in the rule set"
 	exit 1

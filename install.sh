@@ -459,7 +459,7 @@ cmd_install() {
 	panel_password_apply
 	config_generate_metrics_token_if_needed
 	validate_or_die
-	autodetect_iface
+	[[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == gateway ]] || autodetect_iface
 
 	echo "Final config:"
 	config_print_summary
@@ -500,6 +500,7 @@ cmd_install() {
 		run_apply
 		selinux_relabel_installed
 	fi
+	capture_reconcile
 	verify_final_report
 	report_dead_parts
 	panel_report_metrics
@@ -509,6 +510,19 @@ cmd_install() {
 	pending_baseline
 	pending_notice
 	return 0
+}
+
+capture_reconcile() {
+	[[ "$DRY_RUN" != 1 ]] || return 0
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == local && -f "$(path_tunnel)" ]]; then
+		tunnel_remove || die 1 "could not remove the capture tunnel"
+	fi
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == local && -f "$(path_bridge)" ]]; then
+		bridge_remove || die 1 "could not remove the capture bridge"
+	fi
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == gateway || -f "$(path_gateway)" ]]; then
+		gateway_locked gateway_apply || die 1 "could not apply capture topology, check forwarding and the rollback timer"
+	fi
 }
 
 cmd_reconfigure() {
@@ -529,6 +543,7 @@ cmd_reconfigure() {
 	config_diff_and_steps "$(path_conf)"
 
 	if [[ "$CONFIG_CHANGE_WEIGHT" == "none" ]]; then
+		capture_reconcile
 		echo "no changes"
 		return 0
 	fi
@@ -569,7 +584,6 @@ cmd_reconfigure() {
 
 	panel_password_apply
 	config_write_conf "$(path_conf)"
-	config_snapshot_applied
 	config_write_secrets "$(path_secrets)"
 
 	# A changed key can make a step install a package (nginx, a new version).
@@ -584,6 +598,9 @@ cmd_reconfigure() {
 	done
 	selinux_relabel_installed
 
+	capture_reconcile
+	# A failed apply must leave the previous snapshot so a retry still has a diff.
+	config_snapshot_applied
 	panel_report_metrics
 	echo "config applied"
 	return 0
@@ -701,7 +718,16 @@ cmd_uninstall() {
 	if [[ "$DRY_RUN" == "1" ]]; then
 		echo "dry-run: iptables: remove the jumps to DPISTACK and the chain itself, delete $(path_fw_unit)"
 	else
+		if [[ -f "$(path_gateway)" ]]; then
+			gateway_locked gateway_remove || die 1 "could not restore gateway forwarding"
+			if gateway_pending; then
+				rm -f "$(path_mode_pending)"
+				mode_cancel_timer
+			fi
+		fi
 		ips_fw_remove
+		tunnel_remove || die 1 "could not remove the capture tunnel"
+		bridge_remove || die 1 "could not remove the capture bridge"
 	fi
 	run systemctl disable dpistack-fw.service 2>/dev/null || true
 	# Suricata started by the IPS drop-in sits on the queue (-q 0). With the
@@ -931,7 +957,7 @@ require_root() {
 # The verbs that act on an installed system (section 4.5). `status` and
 # `reconfigure` also exist as installer commands: see dispatch_ctl.
 CTL_VERBS=(status start stop restart reload logs config-read config-write config-revert settings
-	reconfigure rules-update rules-sources rules-group rules-sid rules-search iface mode
+	reconfigure rules-update rules-sources rules-group rules-sid rules-search capture iface mode
 	mode-confirm mode-rollback fw panel-passwd test health runtime users backup diagnose version self-update update update-keys migrate help rules config info)
 
 # restricted_caller - the panel (and nothing else) comes through sudo as

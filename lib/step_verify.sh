@@ -9,6 +9,83 @@
 #   VERIFY_IFACES     IFACES (comma list)
 
 VERIFY_TESTS=(bittorrent https)
+
+# The window of the capture check, and the most lines of eve.json it reads.
+VERIFY_CAPTURE_MINUTES=15
+VERIFY_CAPTURE_LINES=200000
+
+# verify_test_capture - does the sensor see traffic of other hosts, or only
+# its own? A switch that does not mirror gives an interface the traffic of
+# this machine plus broadcast and multicast. The proof of more is a unicast
+# flow of which neither end is an address of this machine: counting "other
+# addresses" would not do, because every connection of the machine itself has
+# a remote end. Not in VERIFY_TESTS: it needs some minutes of real traffic,
+# which a fresh install does not have.
+verify_test_capture() {
+	local eve own res total foreign lan now="${1:-$(date +%s)}"
+	# The watchdog distinguishes an inconclusive window from own traffic.
+	VERIFY_CAPTURE_STATE=na
+	eve=$(path_suricata_eve_json)
+	if [[ ! -f "$eve" ]]; then
+		verify_set fail "$eve not found: Suricata writes no events, check that it is running and EVE_FILE is on"
+		return 0
+	fi
+	# every address of this machine, and the broadcast addresses
+	own=$(ip -o addr show 2>/dev/null |
+		awk '{ for (i = 1; i < NF; i++) if ($i == "inet" || $i == "inet6" || $i == "brd") print $i, $(i + 1) }')
+	if ! grep -q '^inet' <<<"$own"; then
+		verify_set fail "the addresses of this machine could not be read (ip addr), so its own traffic cannot be told apart"
+		return 0
+	fi
+	res=$(tail -n "$VERIFY_CAPTURE_LINES" "$eve" | jq -Rrn --arg own "$own" \
+		--argjson since "$((now - VERIFY_CAPTURE_MINUTES * 60))" --argjson now "$now" '
+		# Suricata may write an IPv6 address in full, ip writes it short
+		def norm: ascii_downcase | split("/")[0] | split("%")[0]
+			| if test(":") then
+				(if test("::") then
+					split("::") as $p
+					| (($p[0] // "") | if . == "" then [] else split(":") end) as $a
+					| (($p[1] // "") | if . == "" then [] else split(":") end) as $b
+					| $a + [range(8 - ($a | length) - ($b | length)) | "0"] + $b
+				else split(":") end)
+				| map(("0000" + .)[-4:]) | join(":")
+			  else . end;
+		def epoch: (.[0:19] + "Z" | fromdateiso8601) as $t
+			| (.[-5:] | if test("^[+-][0-9]{4}$") then
+					(if .[0:1] == "-" then -1 else 1 end) * ((.[1:3] | tonumber) * 3600 + (.[3:5] | tonumber) * 60)
+				else 0 end) as $off
+			| $t - $off;
+		def group: if test(":") then startswith("ff") or test("^[0:]+$")
+			else . == "0.0.0.0" or endswith(".255") or ((split(".")[0] | tonumber? // 0) >= 224) end;
+		def private: test("^(10\\.|192\\.168\\.|169\\.254\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|f[cd]|fe[89ab])");
+		($own | split("\n") | map(split(" ")[1] // empty | norm) | map({(.): true}) | add // {}) as $mine
+		| reduce (inputs | fromjson?
+				| objects
+				| select((.src_ip | type) == "string" and (.dest_ip | type) == "string")
+				| (.timestamp // "" | try epoch catch 0) as $ts
+				| select($ts >= $since and $ts <= $now)
+				| [(.src_ip | norm), (.dest_ip | norm)]) as [$a, $b]
+			({total: 0, foreign: 0, lan: {}};
+				.total += 1
+				| if ($a | group) or ($b | group) or $mine[$a] or $mine[$b] then .
+				  else .foreign += 1
+					| reduce ($a, $b | select(private)) as $h (.; .lan[$h] = true)
+				  end)
+		| "\(.total) \(.foreign) \(.lan | length)"' 2>/dev/null) || res=""
+	read -r total foreign lan <<<"$res"
+	if [[ -z "${lan:-}" ]]; then
+		verify_set fail "$eve could not be read (jq is needed)"
+	elif ((total == 0)); then
+		verify_set fail "no events with addresses in the last $VERIFY_CAPTURE_MINUTES minutes: check that Suricata is running and that traffic reaches the capture interface"
+	elif ((foreign == 0)); then
+		VERIFY_CAPTURE_STATE=warn
+		verify_set fail "only the traffic of this machine, broadcast and multicast in the last $VERIFY_CAPTURE_MINUTES minutes ($total events): other hosts are not seen. Use a switch mirror (SPAN) for local capture or choose gateway, bridge or tunnel in CAPTURE_TOPOLOGY"
+	else
+		# shellcheck disable=SC2034 # read by dpistack-watch
+		VERIFY_CAPTURE_STATE=ok
+		verify_set pass "traffic between other hosts is seen: $foreign of $total events in the last $VERIFY_CAPTURE_MINUTES minutes, $lan local hosts other than this machine"
+	fi
+}
 VERIFY_DATA_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../tests/data" &>/dev/null && pwd)"
 VERIFY_TEMPLATE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../templates" &>/dev/null && pwd)"
 VERIFY_FAILED_NAMES=()
@@ -293,6 +370,8 @@ step_verify_apply() {
 	VERIFY_HTTPS_URL="${CONF[TEST_HTTPS_URL]:-https://example.com}"
 	VERIFY_BT_LIVE="${CONF[TEST_BT_LIVE]:-no}"
 	VERIFY_IFACES="${CONF[IFACES]:-}"
+	[[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == bridge ]] && VERIFY_IFACES="$CAPTURE_BRIDGE"
+	[[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == tunnel ]] && VERIFY_IFACES="$CAPTURE_TUNNEL"
 	# The live BitTorrent test replays a pcap with tcpreplay: when the owner asked
 	# for it, the installer brings the tool instead of failing the test for it.
 	if [[ "$VERIFY_BT_LIVE" == "yes" ]] && ! command -v tcpreplay >/dev/null 2>&1; then

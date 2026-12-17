@@ -43,6 +43,9 @@ SCHEMA_PATTERN[EVEBOX_VERSION]='^[A-Za-z0-9][A-Za-z0-9.~+:_-]*$'
 SCHEMA_PATTERN[BIND_ADDR]='^(auto|[0-9]{1,3}(\.[0-9]{1,3}){3})$'
 SCHEMA_PATTERN[IFACES]="^${_word}(,${_word})*\$"
 SCHEMA_PATTERN[NTOPNG_IFACES]="^${_word}(,${_word})*\$"
+SCHEMA_PATTERN[CAPTURE_TUNNEL_LOCAL]='^([0-9]{1,3}\.){3}[0-9]{1,3}$'
+SCHEMA_PATTERN[CAPTURE_TUNNEL_REMOTE]="${SCHEMA_PATTERN[CAPTURE_TUNNEL_LOCAL]}"
+SCHEMA_PATTERN[CAPTURE_TUNNEL_KEY]='^(0|[1-9][0-9]{0,9})$'
 SCHEMA_PATTERN[CAPTURE_THREADS]='^(auto|[1-9][0-9]{0,2})$'
 SCHEMA_PATTERN[FLOW_MEMCAP]='^[1-9][0-9]{0,5}(kb|mb|gb)$'
 SCHEMA_PATTERN[STREAM_MEMCAP]='^[1-9][0-9]{0,5}(kb|mb|gb)$'
@@ -125,6 +128,11 @@ schema_init() {
 
 	_schema_add 'SURICATA_MODE|enum|ids|ids,ips|advanced|capture|suricata|light|no'
 	_schema_add 'IFACES|free|enp2s0||basic|capture|suricata ntopng|light|no'
+	_schema_add 'CAPTURE_TOPOLOGY|enum|local|local,gateway,bridge,tunnel|basic|capture|suricata|light|no'
+	_schema_add 'CAPTURE_TUNNEL_TYPE|enum|gretap|gre,gretap,erspan,vxlan|basic|capture|suricata|light|no'
+	_schema_add 'CAPTURE_TUNNEL_LOCAL|free|||basic|capture|suricata|light|no'
+	_schema_add 'CAPTURE_TUNNEL_REMOTE|free|||basic|capture|suricata|light|no'
+	_schema_add 'CAPTURE_TUNNEL_KEY|free|||basic|capture|suricata|light|no'
 	_schema_add 'BPF_FILTER|free|||advanced|capture|suricata|light|no'
 	_schema_add 'CAPTURE_THREADS|free|auto||advanced|capture|suricata|light|no'
 	_schema_add 'CAPTURE_TPACKET|enum|auto|auto,v2,v3|advanced|capture|suricata|light|no'
@@ -283,6 +291,7 @@ schema_depends_init() {
 	_schema_depend 'SURICATA_ENABLE=yes EVE_ROTATE=size' EVE_MAX_SIZE_MB
 	# the length of the Redis stream: only when EVE_REDIS is on (an empty value and the off words are in the list)
 	_schema_depend 'SURICATA_ENABLE=yes EVE_REDIS!=|no|No|NO|off|Off|OFF|none|None|NONE|false|False|FALSE' EVE_REDIS_MAXLEN
+	_schema_depend 'SURICATA_ENABLE=yes CAPTURE_TOPOLOGY=tunnel' 'CAPTURE_TUNNEL_*'
 	_schema_depend 'SURICATA_ENABLE=yes SURICATA_MODE=ips' 'IPS_METHOD' 'IPS_NFQ_CHAINS'
 	_schema_depend 'SURICATA_ENABLE=yes' NDPI_ENABLE RULES_ENABLE
 	_schema_depend 'SURICATA_ENABLE=yes NDPI_ENABLE=yes' 'NDPI_*'
@@ -505,6 +514,12 @@ schema_address_problem() {
 			}
 		done
 		;;
+	CAPTURE_TUNNEL_LOCAL | CAPTURE_TUNNEL_REMOTE)
+		if ! schema_ipv4_ok "$value" || [[ "$value" =~ (^|\.)0[0-9] || "$value" == 0.* || "$value" == 127.* ]] || ((${value%%.*} >= 224)); then
+			echo "$key needs a unicast IPv4 address in dotted decimal"
+			return 1
+		fi
+		;;
 	BIND_ADDR)
 		[[ "$value" == auto ]] || schema_ipv4_ok "$value" || {
 			echo "$key=$value: not an IPv4 address (octets 0..255)"
@@ -661,6 +676,8 @@ SCHEMA_SINCE_TABLE="
 0.62.0: CADDY_DOMAIN
 0.64.0: PANEL_2FA_REQUIRED
 0.68.0: PANEL_2FA_GRACE_DAYS
+0.113.0: CAPTURE_TOPOLOGY
+0.115.0: CAPTURE_TUNNEL_TYPE CAPTURE_TUNNEL_LOCAL CAPTURE_TUNNEL_REMOTE CAPTURE_TUNNEL_KEY
 "
 
 # schema_since <key> - the release that brought the key, or nothing.

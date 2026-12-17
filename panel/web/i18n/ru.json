@@ -61,6 +61,10 @@
   "The panel is reachable from the network and a second factor is not required.": "Панель доступна из сети, а второй фактор не обязателен.",
   "LAN_CIDR allows a very wide range of addresses.": "LAN_CIDR разрешает очень широкий диапазон адресов.",
   "Profile": "Профиль",
+  "My activity": "Моя активность",
+  "The last 50 entries of the audit log made by your account.": "Последние 50 записей журнала аудита, сделанных вашей учётной записью.",
+  "Nothing on record for your account.": "Для вашей учётной записи записей нет.",
+  "could not read the account": "Не удалось прочитать учётную запись",
   "Permissions": "Права",
   "No permissions": "Прав нет",
   "On": "Включён",
@@ -162,6 +166,10 @@
   "CPUs for the detection worker threads, for example 2-5,8. Empty: the system decides.": " Процессоры для рабочих потоков детектирования, например 2-5,8. Пусто: решает система.",
   "Capture": "Захват",
   "Capture chain": "Цепочка захвата",
+  "Capture visibility": "Видимость трафика",
+  "The sensor saw no traffic between other hosts in the last 15 minutes.": "За последние 15 минут датчик не видел трафика между другими узлами.",
+  "EVE_FILE=no or Suricata is not active": "EVE_FILE=no или Suricata не запущена",
+  "the addresses of this machine could not be read (ip addr), so its own traffic cannot be told apart": "Не удалось получить адреса этого узла (ip addr) и отличить его трафик от чужого",
   "Capture file": "Файл записи",
   "Capture interfaces": "Интерфейсы захвата",
   "Capture setup": "Настройка захвата",
@@ -200,6 +208,8 @@
   "Components": "Компоненты",
   "Components and installation": "Компоненты и установка",
   "Configs": "Конфигурации",
+  "Confirm gateway": "Подтвердить шлюз",
+  "Gateway forwarding confirmed": "Пересылка пакетов на шлюзе подтверждена",
   "Confirm IPS": "Подтвердить IPS",
   "Confirmation": "Подтверждение",
   "Connections": "Соединения",
@@ -373,6 +383,11 @@
   "Interface": "Интерфейс",
   "Interface name": "Имя интерфейса",
   "Interfaces": "Интерфейсы",
+  "Local captures on IFACES. Gateway forwards IPv4 and IPv6 from one LAN interface to a separate default uplink. Confirm the gateway in Components within 120 seconds. Bridge joins two dedicated ports listed in IFACES. Start with native IDS. Bridge IPS requires nft and NFQUEUE. Tunnel receives a remote mirror in IDS mode.": "В режиме local датчик слушает IFACES. В режиме gateway шлюз пересылает IPv4 и IPv6 из одного интерфейса ЛВС через отдельный интерфейс маршрута по умолчанию. Подтвердите шлюз в разделе «Компоненты» за 120 секунд. Режим bridge объединяет два выделенных порта из IFACES в мост. Начните с IDS на хосте. Для IPS на мосту нужны nft и NFQUEUE. В режиме tunnel датчик принимает копии трафика по туннелю в режиме IDS.",
+  "Tunnel receives mirrored traffic on the sensor. Choose gre for IP packets, or gretap, erspan or vxlan for Ethernet frames.": "Режим tunnel принимает копии трафика на датчике. Для пакетов IP выберите gre, для кадров Ethernet — gretap, erspan или vxlan.",
+  "IPv4 address of the receiving sensor. Required for tunnel capture.": "IPv4-адрес датчика, который принимает трафик. Обязателен для туннеля.",
+  "IPv4 address of the device sending the mirror. Required for tunnel capture.": "IPv4-адрес устройства, отправляющего копии трафика. Обязателен для туннеля.",
+  "Numeric tunnel identifier shared by both ends. Maximum 1023 for ERSPAN, 16777215 for VXLAN and 4294967295 for GRE or GRETAP.": "Числовой идентификатор туннеля, одинаковый на обоих концах. Максимум 1023 для ERSPAN, 16777215 для VXLAN и 4294967295 для GRE и GRETAP.",
   "Interfaces Suricata captures from, comma separated.": "Интерфейсы, с которых Suricata снимает трафик, через запятую.",
   "Invalid": "Недопустимо",
   "It touches": "Затрагивает",
@@ -1253,9 +1268,46 @@
   "The busiest addresses outside this network, by country.": "Самые активные адреса вне этой сети, по странам.",
   "Addresses": "Адреса",
   "No country is known for these addresses.": "Для этих адресов страна неизвестна.",
+  "Tunnel capture needs distinct CAPTURE_TUNNEL_LOCAL and CAPTURE_TUNNEL_REMOTE addresses": "Укажите разные адреса CAPTURE_TUNNEL_LOCAL и CAPTURE_TUNNEL_REMOTE.",
+  "Tunnel capture needs native Suricata in IDS mode with gateway forwarding off": "Для захвата через туннель запустите Suricata на хосте в режиме IDS и отключите пересылку через шлюз.",
+  "CAPTURE_TUNNEL_LOCAL must belong to this sensor and CAPTURE_TUNNEL_REMOTE to another host": "CAPTURE_TUNNEL_LOCAL должен принадлежать этому датчику, а CAPTURE_TUNNEL_REMOTE другому узлу.",
+  "Return to local capture before changing tunnel endpoints, type or identifier": "Перед изменением адресов, типа или идентификатора туннеля вернитесь к локальному захвату.",
+  "dpistack-tun0 is already in use": "Интерфейс dpistack-tun0 уже используется.",
   "GeoIP is off (GEOIP=off)": "GeoIP выключен (GEOIP=off)"
  },
  "patterns": [
+  {
+   "en": "CAPTURE_TUNNEL_KEY for {kind} must be a decimal number from {low_n} to {high_n}",
+   "ru": "Для {kind} укажите в CAPTURE_TUNNEL_KEY десятичное число от {low_n} до {high_n}."
+  },
+  {
+   "en": "{key} needs a unicast IPv4 address in dotted decimal",
+   "ru": "Для {key} укажите одноадресный адрес IPv4 в виде четырёх чисел через точку."
+  },
+  {
+   "en": "Last checked: {time}",
+   "ru": "Последняя проверка: {time}"
+  },
+  {
+   "en": "traffic between other hosts is seen: {foreign_n} of {total_n} events in the last {minutes_n} minutes, {hosts_n} local hosts other than this machine",
+   "ru": "Виден трафик между другими узлами: {foreign_n} из {total_n} событий за последние {minutes_n} мин. Локальных узлов без учёта этого: {hosts_n}"
+  },
+  {
+   "en": "only the traffic of this machine, broadcast and multicast in the last {minutes_n} minutes ({total_n} events): other hosts are not seen. Use a switch mirror (SPAN) for local capture or choose gateway, bridge or tunnel in CAPTURE_TOPOLOGY",
+   "ru": "За последние {minutes_n} мин. виден только трафик этого узла, широковещательный и групповой трафик (событий: {total_n}). Других узлов не видно. Для локального захвата настройте зеркалирование порта (SPAN) или выберите gateway, bridge или tunnel в CAPTURE_TOPOLOGY."
+  },
+  {
+   "en": "no events with addresses in the last {minutes_n} minutes: check that Suricata is running and that traffic reaches the capture interface",
+   "ru": "За последние {minutes_n} мин. нет событий с адресами. Проверьте, работает ли Suricata и поступает ли трафик на интерфейс захвата."
+  },
+  {
+   "en": "{path} not found: Suricata writes no events, check that it is running and EVE_FILE is on",
+   "ru": "Файл {path} не найден: Suricata не записывает события. Проверьте, работает ли она и включён ли EVE_FILE."
+  },
+  {
+   "en": "{path} could not be read (jq is needed)",
+   "ru": "Не удалось прочитать {path} (нужен jq)"
+  },
   {
    "en": "Ignored by the search, not supported yet: {a}",
    "ru": "Поиск это не учитывает, пока не поддерживается: {a}"
@@ -1657,6 +1709,10 @@
   {
    "en": "No data: {a}.",
    "ru": "Нет данных: {a}."
+  },
+  {
+   "en": "Check connectivity. Gateway forwarding reverts in {n} s unless confirmed.",
+   "ru": "Проверьте связь. Без подтверждения через {n} с шлюз вернётся к прежним настройкам."
   },
   {
    "en": "Confirm IPS: in {n} s the mode goes back to IDS.",

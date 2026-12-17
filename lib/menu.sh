@@ -795,6 +795,9 @@ menu_key_skipped() {
 		[[ "$suri" == "$n" ]] && return 0
 		redis_output_off "${CONF[EVE_REDIS]:-}" && return 0
 		;;
+	CAPTURE_TUNNEL_*)
+		[[ "$suri" == "$n" || "${CONF[CAPTURE_TOPOLOGY]:-local}" != tunnel ]] && return 0
+		;;
 	SURICATA_RUNTIME | SURICATA_SOURCE | SURICATA_VERSION | SURICATA_MODE | IFACES | BPF_FILTER | CAPTURE_* | NIC_OFFLOADS_OFF | PCAP_MAX_MB | FLOW_MEMCAP | STREAM_MEMCAP | STREAM_REASSEMBLY_MEMCAP | HOME_NET | \
 		EVE_SYSLOG | EVE_REDIS | EVE_ROTATE | EVE_KEEP | STATS_INTERVAL_SEC | TEST_*)
 		[[ "$suri" == "$n" ]] && return 0

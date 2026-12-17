@@ -18,6 +18,8 @@ setup() {
 [[ "$1" == "-T" ]] || exit 0
 yaml="$3"
 dir=$(sed -n 's/^default-rule-path: *//p' "$yaml")
+# The shipped YAML names the host path; staged checks already use a scratch directory.
+if [[ "$dir" == /var/lib/suricata/rules ]]; then dir="${DPISTACK_ROOT:?}$dir"; fi
 if grep -q INVALID "$yaml" "$dir/suricata.rules" 2>/dev/null; then
 	echo "ERROR: invalid configuration"
 	exit 1
@@ -55,6 +57,7 @@ teardown() {
 	echo "$output" | jq -e '.keys[] | select(.key=="STATS_INTERVAL_SEC") | .type=="int" and .min==5 and .max==300 and .weight=="light"' >/dev/null
 	echo "$output" | jq -e '.keys[] | select(.key=="SURICATA_SOURCE") | .options==["distro","oisf","source"] and .weight=="heavy"' >/dev/null
 	echo "$output" | jq -e '.keys[] | select(.key=="ALERT_TG_TOKEN") | .secret==true and .set==true and .value==""' >/dev/null
+	echo "$output" | jq -e '.keys[] | select(.key=="CAPTURE_TOPOLOGY") | .value=="local" and .default=="local" and .options==["local","gateway","bridge","tunnel"] and .group=="capture"' >/dev/null
 	[[ "$output" != *SECRETVALUE* ]]
 	# every key of the schema is there, none twice
 	n=$(bash -c 'source '"$REPO_DIR"'/lib/schema.sh; echo ${#SCHEMA_KEYS[@]}')

@@ -28,11 +28,15 @@ export function start(api, els, onError) {
     last = st;
     const name = st.mode === "ips" ? "IPS" : "IDS";
     els.status.textContent = `Mode: ${name}` + (st.mode === "ips" ? ` (method ${st.method})` : "");
-    els.ips.disabled = busy || (st.mode === "ips" && !st.pending);
+    const gateway = st.pending && st.mode === "ids";
+    els.confirm.textContent = gateway ? "Confirm gateway" : "Confirm IPS";
+    els.ips.disabled = busy || gateway || (st.mode === "ips" && !st.pending);
     els.ids.disabled = busy || st.mode === "ids";
     els.confirm.hidden = !st.pending;
     els.confirm.disabled = busy;
-    if (st.pending) {
+    if (gateway) {
+      els.message.textContent = `Check connectivity. Gateway forwarding reverts in ${remaining} s unless confirmed.`;
+    } else if (st.pending) {
       els.message.textContent = `Confirm IPS: in ${remaining} s the mode goes back to IDS.`;
     } else if (!els.message.dataset.keep) {
       els.message.textContent = "";

@@ -27,6 +27,8 @@ for _lib in "$SCRIPT_DIR/../lib" "$SCRIPT_DIR/../lib/dpistack/installer/lib"; do
 		source "$_lib/migrate.sh"
 		# shellcheck source=lib/history.sh
 		source "$_lib/history.sh"
+		# shellcheck source=lib/step_verify.sh
+		source "$_lib/step_verify.sh"
 		break
 	fi
 done
@@ -185,6 +187,16 @@ check_eve_fresh() {
 	else
 		record suricata.eve_fresh ok "$age" ""
 	fi
+}
+
+check_capture() {
+	if [[ "${CONF[EVE_FILE]}" != yes || "${COMP_STATE[suricata]:-}" != active ]]; then
+		record suricata.capture na "" "EVE_FILE=no or Suricata is not active"
+		return
+	fi
+	# Run the check directly: the test command would overwrite tests-last.json.
+	verify_test_capture "$(now)"
+	record suricata.capture "$VERIFY_CAPTURE_STATE" "" "$VERIFY_DETAIL"
 }
 
 check_drop_rate() {
@@ -935,9 +947,9 @@ history_devices() {
 
 # history_prune <dir> - removes the days older than HISTORY_DAYS.
 history_prune() {
-	local dir="$1" keep="${CONF[HISTORY_DAYS]:-90}" f oldest
+	local dir="$1" keep_days="${CONF[HISTORY_DAYS]:-90}" f oldest
 	oldest=$(date -u -d "@$(now)" +%Y-%m-%d 2>/dev/null) || return 0
-	oldest=$(date -u -d "$oldest - $keep days" +%Y-%m-%d 2>/dev/null) || return 0
+	oldest=$(date -u -d "$oldest - $keep_days days" +%Y-%m-%d 2>/dev/null) || return 0
 	for f in "$dir"/*.json; do
 		[[ -e "$f" ]] || continue
 		[[ "$(basename "$f" .json)" < "$oldest" ]] && rm -f "$f"
@@ -1097,6 +1109,7 @@ main() {
 		[[ "$id" == "suricata" ]] || check_port "$id"
 	done
 	check_eve_fresh
+	check_capture
 	check_drop_rate
 	check_disk_free
 	check_redis_stream

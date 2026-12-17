@@ -1,127 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v172** (2026-12-16)
-**Program version: v0.108.0**
+**Document version: v180** (2026-12-16)
+**Program version: v0.115.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
-- v0.108.0: task 93, ninth part (18.109). The details of a setting say which screens it is shown on, as links ("Shown on").
-- v0.107.0: task 93, eighth part (18.109). Every setting that is not a secret has a dot when it differs from its default and a "Reset to default" button that stages the default.
-- v0.106.0: task 93, seventh part (18.109). Account has a first tab, "Profile": the name, the role, the permissions and the state of the second factor of the signed in person, read only.
-- v0.105.0: task 93, sixth part (18.109). Settings has a health strip above its columns (settings, differ from the default, staged, risky, what the staged change restarts) and impact chips (instant, restart components, restart suricata, restart panel, rebuild) on every key and on the staged change.
-- v0.104.0: task 93, fifth part (18.109). Settings has a last category, "About and updates": the build facts, whether a newer release exists, and a button that opens the Build info window of the top bar ("Update…" when one exists). The window and the version chip stay.
-- v0.103.0: task 93, fourth part (18.109). Security shows a standing note that recommends HTTPS (the title and words of the pop-up) while the page is open over plain HTTP; the pop-up is unchanged.
-- v0.102.0: task 93, third part (18.109). Security has two tabs: the security check and, for a role that may manage users, "Users and roles" (the user list, Add a user, roles, two factor reset, Unlock) moved there from Account. The routes, the permissions and what each control does are unchanged; Account keeps only what concerns the signed in person.
-- v0.101.0: task 93, second part (18.109). Account has a Preferences tab: language, theme, start screen, time range, help tooltips and "Replay the tour". The start screen is a new preference of the account (`start`, one of the 19 screens; one the role may not use opens Overview). Each control calls the function of its switch in the top bar, and a change made in the top bar shows in the tab.
-- v0.100.0: task 93, first part (18.109). Account has tabs: Sign in (password and second factor), Sessions, Tokens and Sign in history; the sessions, the API tokens and the sign in history moved there from Security, which keeps the security check. The routes, the permissions and what each control does are unchanged.
-- v0.99.0: task 92, sixth part (18.108). One time range in the top bar (each screen, last hour, 6 hours, 24 hours, 7 days) sets the period of the Overview chart, Events and Metrics; each takes the nearest period it has and shows it in its own control. The choice is a preference of the account (`range`).
-- v0.98.0: task 92, fifth part (18.108). A guided tour of at most nine steps, shown once at the first sign in of an account and replayable from the `?` menu ("Take the tour"); it lights one menu item at a time, skips the screens the role cannot see, never blocks the page and ends with Escape or "Skip the tour". The tooltip switch and the tour state are now preferences of the account (`tips`, `tour`) and follow the person to another browser.
-- v0.97.0: task 92, fourth part (18.108). The pivot menu: the addresses, the domain, the rule number and the application of an event (open its details) and the remote addresses of the Overview are small buttons; a click opens one menu with "Search events with this ..." (it fills the filters of Events, like the search box) and "Copy".
-- v0.96.0: task 92, third part (18.108). The top bar has a search box: a line such as `10.0.0.5 sid:2001219 sev:1 "bad.com"` opens Events with those filters set, on all event types, and the line stays in the address (`#events?q=...`) so it can be shared. Words it cannot use yet are named on the screen. `/` moves the focus to the box. The box is hidden for a role that may not see Events.
-- v0.95.0: task 92, second part (18.108). Tooltips come from one dictionary (`help/en.json`, `help/ru.json`, an id for each text, at most 280 characters, a test for a missing or an unused id): an element with `data-help` gets a (?) button that opens its tip on hover, on focus and on a click and closes on Escape. The top bar has a `?` menu with the page tooltips on or off and a link to the documentation. Eight headings carry a tip as the first set.
-- v0.94.0: task 92, first part (18.108). The menu follows the work of a SIEM: Overview alone on top, then Detect (Alerts, Events, Traffic, Network), Insights (Metrics, History), Protect (Rules, Exceptions, IPS), Verify (Tests), Platform (Components, Logs, Backups, Configs) and Admin (Settings, Audit, Security, Account); the old groups Monitoring, Protection and System are gone. The screens, their addresses (`#alerts`, `#ips` and the rest) and the roles are the same.
-- v0.93.0: task 87, fifth part (18.103). `geoip update` publishes the files as `GeoLite2-Country|City|ASN.mmdb` in `/var/lib/GeoIP` (hard links, never over a file that is not its own), `geoip-database` in `suricata.yaml` is on when the database is there and Suricata has GeoIP2, a source build gets `--enable-geoip`, ntopng in a container mounts the directory, and `dpistack status` ends with `suricata_geoip`.
-- v0.92.0: task 87, fourth part, second half (18.103). The Databases card has an "Update now" button (`POST /api/geoip/update`, `components.control`, runs `dpistack geoip update`); the watchdog keeps the busiest addresses outside the network in each day file (`remotes`, up to 200) and `dpistack report` names the 50 biggest; History has a "Countries" section made from them.
-- v0.91.0: task 87, fourth part, first half (18.103). Components has a card "GeoIP databases" (the source and state of each database, the age of the set, the last error, the notices of the sources), Events shows the country, city and owner under an event with an address outside this network, and the connections of Traffic have a "Remote end" column; the helpers `fillGeo` and `creditOf` are shared in `geo.js`.
-- v0.90.0: task 87, third part (18.103). The panel reads the GeoIP databases (`internal/geoip`, `GET /api/geoip`, the flags `-geoip-dir` and `-geoip-show`), the Overview has a block of the busiest remote addresses with their country, city and the owner of the network, the latest alerts show the same under the remote end, `GEOIP_SHOW` is the default and each user chooses for themselves (the preference `geo`).
-- v0.89.0: task 87, second part (18.103). The step `geoip` fetches the databases at install and reconfigure when they are missing or a source changed (offline is a warning), a timer `dpistack-geoip.timer` renews them (`GEOIP_UPDATE`, `GEOIP_UPDATE_CALENDAR`), and the watchdog check `geoip.age` warns at 45 days or after a failed update and is critical at 90.
-- v0.88.0: task 87, first part (18.103). `GEOIP`, `GEOIP_COUNTRY_SOURCE`, `GEOIP_CITY_SOURCE`, `GEOIP_ASN_SOURCE`, `GEOIP_CUSTOM_URLS`, `GEOIP_DIR` and the secret `GEOIP_MAXMIND_KEY` in the schema, the menu, the generated docs and the example; `dpistack geoip status [--json]` and `update`, which download the country, city and ASN databases from a source chosen for each (DB-IP, IPtoASN, MaxMind or one's own address), check them and switch to them with one rename; the default needs no key.
-- v0.87.0: task 86, last part (18.102). The theme, the language and whether the system block of Overview is open are kept per user in `prefs.json` (`GET` and `PUT /api/me/prefs`, the flag `-prefs-file`, a directory of the panel user), applied after each sign-in and sent after each change; task 86 is complete.
-- v0.86.0: task 86, third part (18.102). An alert is assigned to a panel user (`alerts assign|unassign`, `list --assignee`, `assignee` in the API with the values mine, none or a name), the state does not change, the Alert Center shows who looks after each alert and has Assign to me, Take over, Unassign and a filter.
-- v0.85.0: task 86, second part (18.102). `GET /api/config/{name}` gives a `version` (and an `ETag`), a save with `If-Match` over a file that changed since is refused with 409 and `current_version`, saves are serialised, and the Configs and Rules editors send the version they opened.
-- v0.84.0: task 86, first part (18.102). Ten wrong passwords or second-factor codes lock an account for 15 minutes whatever the address, a right sign-in clears the count, a wrong current password in Account counts too, the Users table shows the lock and an Unlock button, and a manager can end a session of another account.
-- v0.83.0: task 90 (18.106). The theme button opens a small menu (System default, Light, Dark, the one that is on marked) like the language menu, and changes the theme only when one is chosen; one `choiceMenu` serves both menus.
-- v0.82.0: task 89 (18.105). The top bar holds the account menu, the GitHub link, the version, the language menu and the theme switch and nothing else (the Live, host, state, mode and alert chips are gone); the globe button opens a small menu of languages (the code of the country, the name in its own language, the one that is on marked) and changes the language only when one is chosen; "the panel speaks two languages" is worded as "is available in English and Russian" everywhere.
-- v0.81.0: task 85 (18.101). A new look on Material Design 3: a light, a dark and the system's theme with a switch in the top bar and on the sign-in page, liquid glass on the top bar, the sidebar, dialogs and menus, buttons as pills, motion with a cause (a dialog comes in, a screen cross fades), a contrast test for every text pair of both themes. The live dot no longer pulses.
-- v0.80.0: task 84 (18.100). The panel interface is in English and Russian: the globe button in the top bar and on the sign-in page switches the language and the choice is kept; the texts are translated where they meet the page, dates and numbers follow the language, and a test fails for a text with no Russian one.
-- v0.79.0: task 83 (18.99). The history of the interface counters is saved and read again after a restart, the downtime shows as a gap, and the panel waits for the traffic and interface histories to be saved when it stops.
-- v0.78.0: task 82 (18.98). The traffic history is kept per device as well, the Overview chart can be grouped by device and a device opens its applications, and the browser check no longer depends on the hour it runs.
-- v0.77.0: task 81 (18.97). The traffic history is saved in a directory of its own that the panel user owns (in v0.76.0 it was saved next to metrics.json, where the panel cannot create a file), every warning of the Overview is made through a table of kinds, and the config editor marks the line of a Suricata error only in the file the error is about.
-- v0.76.0: task 80 (18.96). Rules, Audit and Security are drawn with data in the browser fixture and their layout is fixed, the sign-in page has an example chart and names its steps, Network has a sparkline for each interface, the Overview chart reads a traffic history by application kept for 7 days, ntopng.conf has its own colouring and a YAML error from Suricata marks the right line.
-- v0.75.0: task 79 (18.95). The IPS counters are number cards, the times of the latest blocked events read as dates, the alerts of a History period say high, medium or low, and the browser fixture draws IPS and History with data.
-- v0.74.0: task 78 (18.94). Log lines are coloured by level (errors red, warnings amber), the category list of Settings lines up, ordinary submit buttons are neutral so a screen has at most one accent action, three old hard coded colours are tokens, and the browser fixture has data for Backups, Logs and the IDS/IPS state.
-- v0.73.0: task 77 (18.93). Each item of "Needs attention" on the Overview has a link to where it is dealt with, and the interface table on Network shows the state as a dot, a bar under each byte count, and drops and errors in red when they are above zero.
-- v0.72.0: task 76 (18.92). Alert Center rows carry an edge in the colour of their severity, a badge no longer wraps, the traffic chart on the Overview is drawn at the width of a phone screen so its text stays readable, and the Events time column wraps at the space.
-- v0.71.0: task 75 (18.91). Events rows carry the severity of an alert (an edge and a word), Traffic shows a bar under each byte count and the applications as tags, Metrics puts the traffic and log charts first and folds the panel's own CPU and memory, and History no longer prints "undefined" for an answer without dates.
-- v0.70.0: task 74 (18.90). The panel has a new look (graphite, one accent, colour only for severity, state and chart series), a new Overview (traffic by application, top applications, busiest devices, latest alerts by severity, "Needs attention"; the system metrics are folded behind one button), a new sign-in page, and a code editor (CodeMirror 6) on Configs with colouring, search, marks on the lines a check names and a side by side comparison.
-- v0.69.0: task 73 (18.89). The Components screen can say why a part does not run (`GET /api/diagnose/{id}`).
-- v0.68.1: 18.88. The browser check in CI now draws every setting and visits all 19 screens (its fixture had 86 of 120 keys), the Account screen no longer scrolls sideways on a phone, the Configs screen lists the saved versions of a file with a comparison, and a settings category with only advanced keys is listed.
-- v0.68.0: task 72 (18.87). `PANEL_2FA_GRACE_DAYS`: with `PANEL_2FA_REQUIRED` on, an account without a second factor signs in with its password alone until that many days after it was created, and Account tells it the date.
-- v0.67.1: 18.86. Every `dpistack users` verb that changes users.json (and the admin password writer) takes a lock first, so a recovery code used by several sign-ins at once is accepted once and no change of an account is lost to a parallel one.
-- v0.67.0: task 71 (18.85). A pop-up recommends HTTPS when the dashboard page was not opened over https: blurred background, a button that works after a three second countdown, shown at each load of the page.
-- v0.66.0: task 70 (18.83). The security check has a `two-factor` item: the accounts that may change the system and sign in with a password alone are named while `PANEL_2FA_REQUIRED` is `no`.
-- v0.65.0: 18.82. `PANEL_2FA_REQUIRED=privileged` asks for a second factor only the accounts that may change the system; `-require-2fa` takes yes, privileged or no (bare means yes).
+- v0.115.0: task 88, final part (18.104). Receive GRE, GRETAP, ERSPAN and VXLAN mirrors and print a Linux sender script.
+- v0.114.0: task 88, fourth part (18.104). Bridge capture joins two dedicated ports and supports timed NFQUEUE IPS.
+- v0.113.0: task 88, third part (18.104). Added the capture topology setting. Gateway forwarding uses the shared rollback timer.
+- v0.112.0: task 88, second part (18.104). The watchdog checks capture visibility and Network shows the result.
+- v0.111.0: task 88, first part (18.104). `dpistack test capture` says whether the sensor sees traffic of other hosts or only its own.
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
-- v172: v0.108.0. Task 93 ninth part, 18.109 with decision D443. `dev` holds v0.107.0 and v0.108.0, to be merged and released together.
-- v171: v0.107.0. Task 93 eighth part, 18.109 with decision D442. The owner asked for two more parts on `dev` before the next merge and release; nothing is merged yet.
-- v170: v0.106.0. Task 93 seventh part, 18.109 with decision D441 (D433 revised). v0.105.0 was merged (PR 161, `ff668cc`) and released; one bats shard failed once on `main` and passed on a re-run of the failed jobs, no code changed.
-- v169: v0.105.0. Task 93 sixth part, 18.109 with decisions D438 and D439. Pre-releases: the release workflow publishes only a tag on `main` that equals `DPISTACK_VERSION`, so a pre-release is not possible without a change to it; none was needed (D440).
-- v168: v0.104.0. Task 93 fifth part, 18.109 with decision D437. v0.103.0 was merged into `main` (PR 160, `f4c6a88`) on the owner's word; `dev` goes on at v0.104.0.
-- v167: v0.103.0. Task 93 fourth part, 18.109: the HTTPS note on Security, D435 revised and D436 added; the Russian texts are the pop-up's. `dev` is at v0.103.0; nothing is merged into `main`.
-- v166: v0.102.0. Task 93 third part, 18.109 with decisions D434 to D436. `docs/dashboard.md` and `.ru.md` say where the user list is. State of the branches: `dev` is at v0.102.0; `main` and the last release are v0.94.0, nothing is merged into `main` on the owner's request.
-- v165: v0.101.0. Task 93 second part, 18.109 with decisions D431 to D433. The headings and the index of tasks 92 and 93 are brought up to date. `docs/dashboard.md` and `docs/dashboard.ru.md` describe the groups of the menu, the top bar (search, range, help), "Finding your way" and the Security and Account screens. State of the branches: `dev` is at v0.101.0 with CI green; `main` and the last release are v0.94.0, because the owner asked not to merge `dev` into `main` yet.
-- v164: v0.100.0. Task 93 first part, 18.109 with decisions D428 to D430; the references to "task 93" in D419, D421, D424 and D427 are corrected (Events is task 101, Alerts v2 task 96, Traffic v2 task 102, Network v2 task 103; there is no task for a tour on narrow screens).
-- v163: v0.99.0. Task 92 sixth part, 18.108 with decisions D425 to D427. Task 92 is done except the further items of the pivot menu.
-- v162: v0.98.0. Task 92 fifth part, 18.108 with decisions D422 to D424; D413 is replaced by D422.
-- v161: v0.97.0. Task 92 fourth part, 18.108 with decisions D419 to D421.
-- v160: v0.96.0. Task 92 third part, 18.108 with decisions D416 to D418. The tooltips branch was merged into `dev` (fast forward, CI green); `main` is untouched since v0.94.0 on the owner's request.
-- v159: v0.95.0. Task 92 second part, 18.108 with decisions D413 to D415. The work is on the branch `task-92-help`, not merged into `dev` or `main` yet.
-- v158: v0.94.0 is released (PR 158 merged `dev` into `main` as `f25a65b`, CI of `main` green, tag on `f25a65b`, release workflow green, 8 assets; the installer matches its .sha256 and the bundle in main). No code change.
-- v157: v0.94.0. Task 92 first part, 18.108 with decisions D411 and D412. Task 91 stays as designed; the index has a row for task 92.
-- v156: the header line "Program version" is only the number. Task 91 (18.107): the assumptions were checked on a real Suricata 7.0.3, a replayed capture, a Go benchmark and the specifications (section 14); the first draft was corrected where the checks disagreed (an exception never touches the engine, the editor already colours rules, MCP on 2026-07-28); the owner's answers are recorded; AI is on by default; ntopng and EveBox stay optional; bypass and offloads keep their defaults; every setting explains itself (section 18). Superseded drafts removed. No code.
-- v155: task 91 (18.107) revised by the owner: full AI, full migration and removal of ntopng and EveBox, no compatibility constraint, an IDS that sees everything, ATT&CK, a suppressed log, small screens last. Sections 13 to 17, decisions D389 to D402, tasks 92 to 108, the assumptions listed. No code.
-- v154: task 91 (18.107): the design of panel v2 as wireframes, decisions D370 to D388, tasks 92 to 104 proposed. The index row of task 87 now says done. No code.
-- v153: v0.93.0 is released (PR 156 merged `dev` into `main` as `86fa1e4`, CI of `main` green, tag on `86fa1e4`). Two things were red on the way and are fixed: `shfmt` on `lib/ctl.sh`, and `tests/families.bats` (the pinned `dnf install` list needed `libmaxminddb-devel`). Lesson: a parallel local run (`bats -j`) lost a `not ok`; run a suspect file on its own. No code change in this entry.
-- v152: v0.93.0. Task 87 fifth part, decisions D366 to D369.
-- v151: v0.92.0 is released (PR 155 merged `dev` into `main` as `cf47343`, CI of `main` green, tag on `cf47343`, release workflow green, 8 assets). PR 152 (Dependabot, `actions/setup-node` 7.1.0 to 7.2.0) was red only because its branch was cut from an old `main`; it was rebased by Dependabot, passed and was merged. No code change.
-- v150: v0.92.0. Task 87 fourth part, second half, decisions D362 to D365.
-- v149: v0.91.0 is released (PR 154 merged `dev` into `main` as `a2f4fb2`, CI of `main` green, tag on `a2f4fb2`, release workflow green, 8 assets). No code change.
-- v148: v0.91.0. Task 87 fourth part, first half, decisions D359 to D361.
-- v147: v0.90.0 is released (PR 153 merged `dev` into `main` as `152a127`, CI of `main` green, tag on `152a127`, release workflow green, 8 assets). v0.89.0 has no tag of its own: it shipped inside v0.90.0. No code change.
-- v146: v0.90.0. Task 87 third part, decisions D354 to D358.
-- v145: v0.89.0. Task 87 second part, decisions D351 to D353.
-- v144: v0.88.0. Task 87 first part, 18.103 gets its status and decisions D342 to D350.
-- v143: v0.87.0 is released (PR 150 merged dev into main as `5a1dfc1`, CI of main green, tag on `5a1dfc1`, release workflow green, 8 assets; the installer matches its .sha256 and the bundle in main). No code change.
-- v142: v0.87.0. Task 86 complete: candidate 6 of 18.102 and decisions D338 to D341.
-- v141: v0.86.0 is released (PR 149 merged `dev` into `main` as `959bbec`, CI of `main` green, tag on `959bbec`, release workflow green, 8 assets; the installer matches its .sha256 and the bundle in main). v0.85.0 has no tag of its own: it shipped inside v0.86.0. No code change.
-- v140: v0.86.0. Task 86 third part, candidates 2 and 3 of 18.102 and decisions D335 to D337.
-- v139: v0.85.0. Task 86 second part, candidate 7 of 18.102 and decisions D332 to D334.
-- v138: v0.84.0 is released (tag pushed on `e9ba063` after the merge of PR 148, CI of `main` green, release workflow green, 8 assets; the installer matches its .sha256 and the bundle in main). No code change.
-- v137: v0.84.0. Task 86 first part, 18.102 gets the audit of the seven candidates and decisions D329 to D331.
-- v136: v0.83.0. Task 90 done, 18.106 written (decisions D326 to D328); section 13 and the note of 18.101 say that the theme is chosen in a menu.
-- v135: v0.82.0. Task 89 done, 18.105 written (decisions D321 to D325); 9.1 layout line, section 13 and the notes of 18.49 and 18.100 say that the top bar has five controls and a language menu.
-- v134: v0.81.0. Task 85 done, 18.101 rewritten as done (decisions D305 and D307 revised, D317 to D320 new); 9.1 and the interface paragraph say that the panel has two themes; D65 and D120 are replaced by D305.
-- v133: v0.80.0. 18.100: the loop of the observer (writing equal text) and the lowercase words of states found by the browser check; the test of the scanner reads lowercase phrases.
-- v132: v0.80.0. Task 84 done, 18.100 rewritten as done (decisions D302 to D304 revised, D313 to D316 new); rule 13 and section 13 name the dictionary; AGENTS.md rule 8 and CONTRIBUTING.md changed.
-- v131: tasks 84 to 88 planned (18.100 to 18.104, decisions D302 to D312); rule 13 and section 13 changed by the owner's decision of 2026-12-05.
-- v130: v0.79.0. Task 83 done, 18.99 written (decisions D298 to D301); D284 is replaced by D298.
-- v129: v0.78.0. Task 82 done, 18.98 written (decisions D292 to D297).
-- v128: v0.77.0. Task 81 done, 18.97 written (decisions D288 to D291); D286 is replaced by D288.
-- v127: v0.76.0. Task 80 done, 18.96 written (decisions D280 to D287).
-- v126: v0.75.0. Task 79 done, 18.95 written (decisions D278 and D279).
-- v125: v0.74.0. Task 78 done, 18.94 written (decisions D275 to D277).
-- v124: v0.73.0. Task 77 done, 18.93 written (decisions D273 and D274).
-- v123: v0.72.0. Task 76 done, 18.92 written (decisions D271 and D272).
-- v122: v0.71.0. Task 75 done, 18.91 written (decisions D267 to D270).
-- v121: v0.70.0. Task 74 done, 18.90 written (decisions D258 to D266), 9.1 rewritten for the new design.
-- v120: v0.69.0. Task 73 done, 18.89 written (decisions D255 to D257), one route in 4.7.
-- v119: v0.68.1. 18.88 written (decisions D252 to D254).
-- v118: v0.68.0 and v0.67.1 are released (tags pushed from main, release workflow green, 8 assets each; the installer of v0.68.0 matches its .sha256 and the bundle in main). No code change.
-- v117: v0.68.0. Task 72 done, 18.87 written (decisions D249 to D251), one key in 4.3 (the contract gap was answered by the owner).
-- v116: v0.67.1. 18.86 written (decisions D247, D248).
-- v115: v0.67.0. Task 71 done, 18.85 written (decisions D242 to D246).
-- v114: v0.66.0. 18.84 written, a decision only (D241), no code.
-- v113: v0.66.0. Task 70 done, 18.83 written (decision D240).
-- v112: v0.65.0. 18.82 written (decisions D237 to D239), the value `privileged` in 4.3.
-- v111: v0.64.1. 18.81 second pass (decisions D235, D236).
-- v99: v0.54.0. Task 59 done (decision D191), keys in 4.3, the Capture bullet of the Suricata section.
-- v98: v0.53.1. 18.74 written (decision D190).
-- v97: v0.53.0. Task 58 done (D187 to D189), the API rows of 5 and the verbs of 4.5 name the lists.
-- v96: v0.52.0. Task 57 done, tasks 58 to 65 written as 18.73 (decisions D183 to D186); 4.3 and section 8 name the new keys and channels.
-- v95: v0.51.12. 18.72 written (decision D182).
-- v94: v0.51.11. 18.71 written (decision D181).
+- v180: v0.115.0. Recorded the approved tunnel keys, remote script, real traffic checks and retry behavior (D451, D452).
+- v179: v0.114.0. Recorded bridge setup, boot recovery, the capture interface and the IPS queue in 18.104 (D450).
+- v178: v0.113.0. Recorded CAPTURE_TOPOLOGY and the gateway confirmation and recovery in 18.104 (D448, D449).
+- v177: v0.112.0. Added `suricata.capture` and the Network card (18.104, D447). Workflow package installs use only the Ubuntu runner archive to avoid failures in unrelated vendor feeds.
+- v176: v0.111.0. Task 88 started, 18.104 with decision D446. `dev` holds v0.109.0 to v0.111.0, nothing is merged.
 
 ---
 
@@ -351,6 +247,11 @@ The format is `KEY=value`, one per line, no quotes and no substitutions. The che
 | `PIN_VERSIONS` | `no` | `yes` `no`; `yes` = `apt-mark hold` / `dnf versionlock` |
 | `SURICATA_MODE` | `ids` | `ids` `ips` |
 | `IFACES` | `enp2s0` | names, comma separated; if the value is still the default and there is no such interface, `install` takes the default-route interface (else the first non-`lo`) and says so; a value you typed is not replaced |
+| `CAPTURE_TOPOLOGY` | `local` | `local` captures on existing interfaces. `gateway` forwards between a LAN and a distinct uplink (D449). `bridge` joins two dedicated ports as `dpistack-br0` (D450). `tunnel` receives mirrored traffic as `dpistack-tun0` (D451). |
+| `CAPTURE_TUNNEL_TYPE` | `gretap` | `gre`, `gretap`, `erspan` or `vxlan` |
+| `CAPTURE_TUNNEL_LOCAL` | empty | unicast IPv4 address on the sensor, required in tunnel mode |
+| `CAPTURE_TUNNEL_REMOTE` | empty | distinct unicast IPv4 address of the sender, required in tunnel mode |
+| `CAPTURE_TUNNEL_KEY` | empty | decimal identifier required in tunnel mode. GRE and GRETAP 0 to 4294967295, ERSPAN 1 to 1023, VXLAN VNI 0 to 16777215 |
 | `BPF_FILTER` | empty | a BPF expression |
 | `CAPTURE_THREADS` | `auto` | `auto` or 1 to 999: `threads` of every `af-packet` block (task 59; `auto` writes no line, Suricata's own default) |
 | `CAPTURE_TPACKET` | `auto` | `auto` (no line), `v2` (`tpacket-v3: no`), `v3` (`tpacket-v3: yes`); IPS over af-packet is always `v2`, and `v3` there is refused |
@@ -534,9 +435,10 @@ The only place of the privileged actions of the panel and the watchdog. It works
 | `rules-facets` | `{classes:[{name,count}], sources:[name]}`: what the filters of `rules-find` offer (the 200 largest categories) |
 | `rules-local check` | the candidate `local.rules` on stdin (1 MiB at most); `{ok,rules,problems:[{line,kind,text}],warnings:[{line,text}],suricata:{run,ok,output}}`; kinds `not_a_rule`, `no_sid`, `duplicate`, `conflict`; a sid outside 9000000 to 9999999 is a warning; writes nothing |
 | `config-history <name> [<version>]` | `{name,versions:[{id,time,size,lines}]}` newest first (the backups of every change), or the content of one version; ids look like `20261108T101010Z` |
-| `iface list\|add\|remove <name>` | edits `IFACES`, calls `reconfigure` |
+| `capture remote-script` | prints a POSIX shell script for the sender from the configured tunnel. Takes no further arguments. Runs no remote commands |
+| `iface list\|add\|remove <name>` | lists capture devices (the managed device for bridge and tunnel). Add and remove edit `IFACES` and call `reconfigure` |
 | `mode ids\|ips [--confirm-timeout SEC]` | switches the mode; for `ips` it rolls back by itself if `mode-confirm` does not come within `SEC` (10-3600, 120 by default); `mode status [--json]` shows the mode, the method and the seconds left |
-| `mode-confirm` | confirms the switch to IPS; with no pending switch, or after the time is over, code 3 |
+| `mode-confirm` | confirms the switch to IPS or gateway forwarding; with no pending switch, or after the time is over, code 3 |
 | `ips status [--json]` | `{mode,method,chains,backend,pending,remaining_sec,drop_rules:{enabled,disabled,local_enabled,local_disabled},counters:{time,accepted,blocked,rejected,replaced}\|null,blocked:[{time,src,dest,proto,sid,msg}],checks:[{id,state,text}],ready}`; read only; `checks` are `mode`, `suricata`, `firewall`, `queue`, `confirm` with the state `ok`, `warn`, `fail` or `na`; `ready` is true in IPS mode when no check fails (18.42) |
 | `ips test [--sid N,...] [--pcap NAME] [--json]` | replays a shipped pcap (`tests/data/NAME.pcap`, now `bittorrent`) through Suricata offline with `--simulate-ips` and the active drop rules (or up to 20 sids); `{ran,pcap,simulate_ips,loaded,matched:[{sid,msg,would_drop}],would_drop,requested:[{sid,state}],reason}`; a sid state is `would_drop`, `alert_only`, `no_match`, `disabled`, `not_found` or `needs_ndpi`; a Suricata in a container or none gives `ran:false` and a `reason`, exit 0; a bad argument gives 5; never touches the capture or the main `eve.json` |
 | `ips block\|allow list [--json]` `add <addr[/prefix]> [--days N\|--never] [--note T] [--by NAME]` `remove <addr\|sid>` `prune` | the block and allow lists of hosts (task 58, v0.53.0): each entry is two lines in `local.rules` (a comment `# dpistack-block\|allow: added= expires= by= note=` and `drop ip ADDR any <> any any (msg:"dpistack block ADDR"; sid:N; rev:1;)`, `pass ip` for `allow`), sids from 9100000 to 9199999. `add` checks the address (`exc_valid_ip`; loopback, the unspecified address, an IPv4 prefix shorter than /8 and an IPv6 one shorter than /16 are exit 5), the note and `--days` (1 to 3650; no expiry by default, D187), runs `suricata -T` on the candidate (exit 3, file unchanged), commits through `config_commit` and applies like any change of `local.rules` (`rules-update`). The same address again replaces its entry; a sid of the range already in the file is never reused. In IDS mode `add` says that a drop rule only alerts. `remove` takes an address or a sid of that list (exit 5 when there is none). `prune` drops the expired entries of that list. Every change is audited (`cli ips`), a list is read only. Lines that are not entries are kept as they are |
@@ -605,7 +507,7 @@ Exit codes: `0` success, `1` error, `2` misuse, `3` the check failed or the acti
 
 `status` is only `ok`, `warn`, `crit`, `na`. `overall` takes the worst status, `na` does not count. `since` changes only when the status changes.
 
-The ids of the checks: `<id>.process` and `<id>.port` for `suricata` (there is no port, only the process), `evebox`, `ntopng`, `redis`, `panel`, and, when installed, `victoriametrics` or `prometheus`, `node_exporter` and `grafana`; `suricata.eve_fresh`, `suricata.drop_rate`, `disk.free`, `redis.eve_stream`, `migrate.pending`, `rules.age`, `watch.status`.
+The ids of the checks: `<id>.process` and `<id>.port` for `suricata` (there is no port, only the process), `evebox`, `ntopng`, `redis`, `panel`, and, when installed, `victoriametrics` or `prometheus`, `node_exporter` and `grafana`; `suricata.eve_fresh`, `suricata.capture`, `suricata.drop_rate`, `disk.free`, `redis.eve_stream`, `migrate.pending`, `rules.age`, `watch.status`.
 
 `/var/lib/dpistack/events.jsonl`: a line per status change of a check, the `panel` channel:
 
@@ -1032,6 +934,7 @@ Root, Bash 4.4+, a distribution and an architecture from the supported ones, `sy
 | `<id>.process` | the state through the runtime | `active` / no / `failed` or `inactive` |
 | `<id>.port` | `ss -ltn` on the port from the config | listening / no / missing for more than two runs in a row |
 | `suricata.eve_fresh` | the age of the last event in `eve.json` | younger than `WATCH_EVE_STALE_SEC` / no / older |
+| `suricata.capture` | visibility over the last 15 minutes (18.104) | traffic between other hosts / only own, broadcast or multicast traffic / never |
 | `suricata.drop_rate` | by the last two `stats` | below `WARN` / from `WARN` / from `CRIT` |
 | `disk.free` | the minimum of free space over the partitions of the Suricata logs, of the EveBox data (with `sqlite`) and of the metrics backend; `detail` names the worst path | above `WARN` / below `WARN` / below `CRIT` |
 | `rules.age` | the age of `suricata.rules` | younger than `WARN_DAYS` / from `WARN_DAYS` / from `CRIT_DAYS` |
@@ -1197,6 +1100,8 @@ The tests are derived from the acceptance criteria of a task, not from the finis
 ---
 
 ## 12. Checks and the gate
+
+On Ubuntu 24.04, `scripts/ci-install.sh` uses only `ubuntu.sources` for both the index refresh and tool installation. A failure to refresh that archive stops the job; the failure reporter needs a gate run and skips setup failures. The bundle records executables as 755 and other files as 644 so the checkout umask cannot change the gate result.
 
 `scripts/gate.sh`:
 
@@ -1479,10 +1384,10 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 85 | A new design: Material Design 3 and liquid glass | **done** (v0.81.0) (18.101) | v0.81.0 | 18.101 |
 | 86 | Multi-user panel: the gaps of task 34 | **done** (18.102): candidates 1 (ending another account's session) and 5 (lock) done in v0.84.0, 7 (concurrent edits) in v0.85.0, 3 (assigning) in v0.86.0, 6 (preferences) in v0.87.0 | v0.87.0 | 18.102 |
 | 87 | GeoIP | **done** (v0.93.0) (18.103): the keys and sources in v0.88.0, the step, timer and watchdog in v0.89.0, the lookup and the Overview in v0.90.0, the databases card, Events and Traffic in v0.91.0, Update now, Countries in History and the day file `remotes` in v0.92.0, the files for ntopng and Suricata and `suricata_geoip` in v0.93.0 | v0.93.0 | 18.103 |
-| 88 | Capture of a whole network: capture modes | **planned** (18.104) | | 18.104 |
+| 88 | Capture of a whole network: capture modes | **done** (18.104): visibility checks, gateway, bridge, tunnels and sender | v0.115.0 | 18.104 |
 | 89 | The top bar with five controls and a menu of languages | **done** (v0.82.0) (18.105) | v0.82.0 | 18.105 |
 | 90 | A menu of themes, like the menu of languages | **done** (v0.83.0) (18.106) | v0.83.0 | 18.106 |
-| 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | **in progress** (18.109): the sessions, tokens and sign ins are tabs of Account (v0.100.0) and so are the preferences (v0.101.0); Users and roles is a tab of Security (v0.102.0) Security has a standing HTTPS note (v0.103.0), Settings has About and updates (v0.104.0), a health strip and impact chips (v0.105.0), Account has a Profile tab (v0.106.0), Settings keys have a changed dot and Reset to default (v0.107.0) and links to the screens (v0.108.0) | | 18.109 |
+| 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | **done** (18.109): the sessions, tokens and sign ins are tabs of Account (v0.100.0) and so are the preferences (v0.101.0); Users and roles is a tab of Security (v0.102.0) Security has a standing HTTPS note (v0.103.0), Settings has About and updates (v0.104.0), a health strip and impact chips (v0.105.0), Account has a Profile tab (v0.106.0), Settings keys have a changed dot and Reset to default (v0.107.0), links to the screens (v0.108.0), category icons (v0.109.0) and the My activity tab (v0.110.0) | | 18.109 |
 | 92 | Panel v2, the shell: the menu groups, the top bar, the pivot menu, the tooltip dictionary, the guided tour | **in progress** (18.108): the menu groups are done (v0.94.0), the tooltips and the help menu (v0.95.0), the search box (v0.96.0) and the first pivot menu (v0.97.0), the guided tour with the account preferences `tips` and `tour` (v0.98.0) and the one time range (v0.99.0) are done on `dev`; `main` stays at v0.94.0 for now | | 18.108 |
 | 91 | Panel v2: a SIEM layout, tooltips, a tour, AI access, the migration of ntopng and EveBox | **planned** (18.107): wireframes and decisions D370 to D410; the work is proposed as tasks 92 to 108 | | 18.107 |
 
@@ -3576,7 +3481,7 @@ Not in this task: a high contrast theme, colours from the wallpaper (dynamic col
 
 **Built in v0.88.0.** The schema has `GEOIP` (`on`, `off`), `GEOIP_COUNTRY_SOURCE`, `GEOIP_CITY_SOURCE` and `GEOIP_ASN_SOURCE` (`dbip`, `open`, `maxmind`, `custom`, `off`; `open` is not offered for the city database), `GEOIP_CUSTOM_URLS` (`kind=https://...` pairs), `GEOIP_DIR` (`auto` or an absolute path) and the secret `GEOIP_MAXMIND_KEY`, in the group `components`; all of them are hidden while `GEOIP=off`. The sources: `dbip` is DB-IP Lite (`dbip-<kind>-lite-<yyyy-mm>.mmdb.gz`, the month before when this month's file is not out yet; CC BY 4.0, attribution); `open` is IPtoASN through the `latest` release of `sapics/ip-location-db` (`iptoasn-country.mmdb`, `iptoasn-asn.mmdb`, public domain, renewed daily, no attribution, GitHub release assets, which an installer already reaches); `maxmind` is the `geoip_download` permalink of GeoLite2 with the key; `custom` is an address of the user's own. `lib/geoip.sh` has `geoip status [--json]` and `geoip update`. An update checks the configuration before it downloads anything (a source that has no such database, a custom source without an address, every source off, a MaxMind source without a key: exit 5), takes a lock, downloads each kind that is on, unpacks it by what the file is and not by its name (a plain `.mmdb`, a gzip of one, or a `.tar.gz` with an `.mmdb` in it), checks that the gzip is whole and that the file ends with the MaxMind DB marker, puts the files in `db-<epoch>/`, moves the `current` symlink with a rename, removes the older set and writes `geoip.json` (the source of each kind, time, sizes, last attempt, last error). Any failure removes the work directory, keeps `current`, records the error and exits 1. The URL, with a licence key inside it, goes to curl on its standard input (`-K -`), so it is not in the argument list; no message and no file written holds the key. `status` says, for each kind, its source and size or that it is off or not downloaded, the age, the sources changed since the last update, the last error and the notices the sources in use ask for (DB-IP, MaxMind). `update` is written in the audit log, `status` is not. Tests: `tests/geoip.bats` (14 cases with a stub curl that serves fixture files: the default, the month before, the open set, mixed sources, a database of one's own in the three forms, refusals before a download, MaxMind archives with the key kept out of every argument and file, a failed update, damaged files, changed sources).
 
-### 18.104 Task 88: capture of a whole network, capture modes (planned)
+### 18.104 Task 88: capture of a whole network, capture modes (done, v0.115.0)
 
 **The gap.** A sensor sees the packets that reach its interface and no others. On a switched network that is the sensor's own traffic, plus broadcast, unless the network sends it a copy. The out-of-scope line said "capturing the traffic of a whole network without a suitable topology". Taken literally, the only way that needs no help from the network is ARP or NDP spoofing, which turns the sensor into a man in the middle and disturbs every host; it is not built (D306). What can be built is a set of ways to get the traffic to the sensor from topologies where a mirror port is not available, and a check that tells the owner which case they are in.
 
@@ -3590,6 +3495,22 @@ Not in this task: a high contrast theme, colours from the wallpaper (dynamic col
 6. `dpistack test capture` and a card on the Network screen count the distinct hosts seen in a window. When only the host's own addresses and broadcast are seen, it says so and names the modes above; the same check is a watchdog warning.
 7. Tests: the generated `ip`, `nft` and `tc` command lines for each mode and the refusal paths (a missing interface, a clash with the management interface, a missing key) with stubs, as the firewall tests do; and, where the environment gives a root shell with network namespaces, a run on `veth` pairs that checks the check itself.
 
+**Built in v0.111.0 (criterion 6, the command only).** `dpistack test capture [--json]` reads the events of the last 15 minutes of `eve.json` (at most 200000 lines) and passes when at least one unicast event has neither end at an address of this machine; it says how many such events and how many local hosts. It fails when only own, broadcast and multicast traffic is there, when there are no events, and when the addresses of the machine cannot be read. It is not part of `test all`. Tests are in `test_cmd.bats` on stubs.
+
+**Built in v0.112.0 (criterion 6).** The watchdog reports `suricata.capture` and the Network screen shows it under Capture visibility (D447). Tests: `watch.bats` covers warning and recovery, `network.test.mjs` covers all three states and loss of data, and `ui-check` checks the count and time at three widths. The warning now lists local capture with SPAN, gateway, bridge and tunnel.
+
+**Built in v0.113.0 (criterion 1, selector).** The menu, Settings and both configuration references list the four modes. Existing configurations default to local capture.
+
+**Gateway (criterion 2, v0.113.0).** Native IDS captures on one LAN interface in `IFACES`. An unambiguous default route selects a separate uplink. Both IP families use the same pair. The shared timer starts before any change to forwarding. In `mode status`, pending IDS means gateway confirmation, pending IPS means an IPS switch. Components uses the existing confirmation endpoint. The root-only file `/var/lib/dpistack/gateway.state` records the interface pair, firewall backend and prior forwarding values. Unconfirmed changes roll back on timeout or boot. Confirmed settings return at boot via `fw restore`. Switching back to local or uninstalling removes the dedicated rules and restores the original values. Tests in `ips.bats` exercise the commands on stubs.
+
+**Bridge (criterion 3, v0.114.0).** `IFACES` holds two distinct Ethernet ports. A missing port, an existing master, a non-link-local address, a default route or a known SSH management route prevents attachment. Only IPv6 link-local addresses are allowed. The installer stores the pair and originally down ports in `/var/lib/dpistack/bridge.state` and marks the kernel bridge with the pair in its alias. The boot unit waits for the devices and restores the bridge. Local capture and uninstall remove the owned bridge and return previously down ports to their original state. The Network screen and `iface list` report the capture device. Tests cover refusal, rollback, boot, setup failure and private veth pairs in `ips.bats`.
+
+**Tunnel (criteria 4, 5 and 7, v0.115.0).** Native IDS reads the kernel device. Suricata and the Network screen use its name while `IFACES` stays available for local capture. The installer records its alias in `/var/lib/dpistack/tunnel.state`. Boot restores it before Suricata starts. Local mode and uninstall delete only a matching device. The owner approved the four keys above. `ips.bats` covers commands, reversed endpoints, input validation, setup failure, retry and cleanup. Tested with a client, a sender and a sensor in separate network namespaces. Suricata recorded ICMP in both directions for each type.
+
+**Criterion 7, visibility integration test.** On hosts with network namespaces and veth support, `test_cmd.bats` runs the command twice against the same EVE fixture in a private network namespace. The first run sees the peer's address on this machine. Removing that address makes the same unicast event count as traffic between two other hosts. The /25 broadcast event never counts. The namespace and its links disappear when the test exits.
+
+**Overview.** A `suricata.capture` warning appears under Needs attention with a short summary and a Capture visibility link to Network. The full explanation stays on Network. An inconclusive window (`na`) and recovery (`ok`) both clear the warning.
+
 **Decisions taken now.**
 
 | id | decision |
@@ -3597,6 +3518,13 @@ Not in this task: a high contrast theme, colours from the wallpaper (dynamic col
 | D306 | **ARP and NDP spoofing is not built.** It is an attack technique: it breaks the network for every host when the sensor is slow or stops, it defeats the guarantees of the switch, and it cannot be told apart from an attacker by anyone looking at the network. The modes above reach the same goal with the cooperation of the network |
 | D311 | **Flow collectors (NetFlow, IPFIX, sFlow) are not added.** nDPI and Suricata need packets, and the ready-made collector for ntopng (nProbe) is commercial |
 | D312 | **Tunnels are kernel devices, not a userspace decapsulator.** `iproute2` and the kernel are ready-made, and Suricata also decodes GRE, ERSPAN and VXLAN inside a capture |
+| D446 | **Proof of visibility is a flow between two other hosts, not a count of addresses.** Every connection of the sensor itself has a remote address, so counting hosts would pass on any machine with internet access. The command is kept out of `test all`, which runs at install, when there is no traffic to judge yet. Chosen by the developer |
+| D447 | **Network reads the watchdog result.** The watchdog runs the same check without writing manual test history. An inactive sensor, disabled EVE file, missing data or unreadable addresses give `na`, not a warning about the topology. Network shows the verdict, detail and sample time (`health.ts`, not the last state change) from `/api/status`. It omits the card until the check is present. Opening the page never starts an extra scan. |
+| D448 | **Enable each topology with its implementation.** Until its setup and rollback are ready, each reserved mode is disabled in Settings and rejected by schema validation. Local capture leaves the network unchanged. |
+| D449 | **Gateway scope.** Use a single LAN and default uplink with native IDS. Refuse missing, ambiguous or overlapping interfaces, including the SSH route when available. Change back to local before switching interfaces, backend or protection mode. Reuse the 120 second mode timer and confirmation. Keep foreign chains, routes and NAT unchanged. The dedicated iptables chain is `DPISTACK_GW`, the nft table is `inet dpistack_gateway`. |
+| D450 | **Bridge capture uses native Suricata on `dpistack-br0`.** Start in IDS. Change to IPS through `mode ips` with confirmation. Require nft and an NFQUEUE-capable build. The `bridge dpistack` table queues forwarded IPv4 and IPv6 frames only on this bridge with bypass. It replaces the host chain selection for this topology. Pending IPS at boot returns to IDS before Suricata starts. Change back to IDS and local capture before replacing the pair. |
+| D451 | **Kernel mirrors.** Use an IPv4 transport. ERSPAN version 1 uses the session identifier as the index with sequence numbers. VXLAN uses UDP 4789 without learning. Return to local capture before changing an active tunnel. Record a reconfigure snapshot after successful application so a failed tunnel setup can be retried. |
+| D452 | **Explicit sender setup.** The script takes the source port and optional `remove`. It refuses the transport port, creates `dpistack-tx0`, and mirrors ingress and egress using a new clsact qdisc. A FIFO on the new tunnel keeps mirrored ingress timestamps from causing losses observed with fq. No remote login or execution is part of the command. |
 
 Not in tasks 84 to 88: a third interface language, an external identity provider, a flow collector.
 
@@ -4701,7 +4629,7 @@ Rules, each with a test:
 | D427 | **Only screens that have a period are covered.** Overview, Events and Metrics. History is counted in days, and Alerts, Traffic and Network have no period today; they take the range when their rework (Alerts v2 is task 96, Traffic v2 task 102, Network v2 task 103) gives them one, with `SUPPORTED` as the only place to change |
 
 
-### 18.109 Task 93: Account, Security and Settings (in progress, parts one to nine: v0.100.0 to v0.108.0)
+### 18.109 Task 93: Account, Security and Settings (done, parts one to eleven: v0.100.0 to v0.110.0)
 
 **The gap.** Point 10 of 18.107 says Account is about the signed in person only: their sign in, sessions, tokens and preferences. Until now the sessions, the API tokens and the sign in history sat on Security, next to the check of the panel, and Account held the user list.
 
@@ -4734,7 +4662,11 @@ Rules, each with a test:
 
 9. **Shown on (v0.108.0).** The details column of a setting ends with the screens the setting shows its effect on, as buttons that open the screen (`go` of `app.js` clicks the menu button, so the history and the permissions of the menu apply). The list is one per group (`SHOWN_ON` in `settings-model.js`), the label of each screen is the one of its menu button, and tests check that every group has a list and every label is the menu\'s. Without `els.go` the row is not drawn, and a screen whose menu button is hidden for the role (`canGo`) gets no link.
 
-**Not in this part (still task 93).** The My activity tab; the HTTPS notice moves nowhere (a pop-up of the page; Security gets a standing note of its own, D435 and D436); the category icons of Settings.
+10. **Category icons (v0.109.0).** `modules/settings-icons.js` holds one stroke drawing per category (`PATHS`) and `icon(id)` builds it with `createElementNS`; `catName` in `settings.js` puts it before the name in every button of the list, About and updates included. The drawings are hidden from readers (`aria-hidden`), carry no text, and use only the colour of the text. Tests: one drawing for each category and none spare, path commands only, the icon first in every button; `ui-check` counts them.
+
+11. **My activity (v0.110.0).** The last tab of Account, `#account-activity`. `GET /api/me/activity` returns the newest 50 audit entries of the signed in account and whether the log is on; it takes no parameter and needs no permission, so a viewer has it too. `modules/activity.js` draws When, Action, From and Result, words the action as the Audit screen does, and reads the list again each time the tab is clicked. Tests: `activity_test.go` (own lines only, a parameter is ignored, 401 signed out, 50 at most, nothing from before the account), `activity.test.mjs` and a step of `ui-check`.
+
+The HTTPS notice moves nowhere (a pop-up of the page); Security has a standing note of its own (D435, D436).
 
 **Decisions.**
 
@@ -4756,3 +4688,5 @@ Rules, each with a test:
 | D441 | **Profile is a read only summary, and it is the first tab.** D433 left it out because there is no profile to edit. It is added anyway as what the design shows first: who you are and what you may do, from `/api/me`, with no new route. The last sign in and the failed attempts of the design mock stay in the Sign in history tab, which already has them, so the data is not read twice. Permissions are shown by their ids, sorted, because the roles are custom and no plain label table exists. "My activity" still waits as in D433 (it needs a Go route that returns only the caller's own audit records, and the Go toolchain of this repository, 1.26, could not be installed in the session that wrote this). Chosen by the developer |
 | D442 | **Reset stages the default, it does not delete the line.** For a key whose default is empty the staged value is empty ("not set"); for any other key it is the default text, written to `dpistack.conf` like any value. Writing the default keeps a reset visible in the staged table and the history, and a later change of the default in a new version does not move a setting that was reset on purpose. A secret has no dot and no reset: it has no default to compare with and its value is never shown. Chosen by the developer |
 | D443 | **"Shown on", not "Used by", and one list per group.** The design says "Used by" links, which suggests a list per key; the schema has none and a list written by hand for about 130 keys would go stale at the next key. A list per group (eight lists) is true for every key of the group and is checked by a test against the menu. The words are "Shown on" because the screens are where the setting is seen, not what reads it (that is "It touches"). A screen the role may not open gets no link: the menu hides its button, and a click on a hidden button still fires, so `canGo` of `app.js` asks the menu (`hidden`) before a link is drawn. Chosen by the developer |
+| D444 | **Icons are built in code, not written as markup.** The panel puts no HTML from strings into the page (tests forbid `innerHTML` in the modules that show data, and the menu rule is the same everywhere), so the drawings are lists of path commands and `icon()` makes the elements with `createElementNS`, as `charts.js` does. They are a plain list, so a new category needs one entry, and a test fails if a category has none or a drawing has none to go with. Chosen by the developer |
+| D445 | **A route of its own for My activity, not a wider `GET /api/audit`.** `audit.view` stays the only way to read other people's lines. The route also leaves out two kinds of line that carry the name without being the person: verbs run by hand (`cli ...`, named after the system user, who may not be the panel account of that name) and lines older than the account (a removed account that had the name). Failed sign ins with the name stay, as in Sign in history. Chosen by the developer |

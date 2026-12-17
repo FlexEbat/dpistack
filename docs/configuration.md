@@ -14,6 +14,11 @@ The file is made by `scripts/gen-config-doc.sh` from the key schema; do not edit
 | --- | --- | --- | --- | --- |
 | `SURICATA_MODE` | ids \| ips | `ids` | light | ids only watches, ips can block. Switching is best done on the Components screen. (advanced) |
 | `IFACES` | string | `enp2s0` | light | Interfaces Suricata captures from, comma separated. |
+| `CAPTURE_TOPOLOGY` | local \| gateway \| bridge \| tunnel | `local` | light | Local captures on IFACES. Gateway forwards IPv4 and IPv6 from one LAN interface to a separate default uplink. Confirm the gateway in Components within 120 seconds. Bridge joins two dedicated ports listed in IFACES. Start with native IDS. Bridge IPS requires nft and NFQUEUE. Tunnel receives a remote mirror in IDS mode. |
+| `CAPTURE_TUNNEL_TYPE` | gre \| gretap \| erspan \| vxlan | `gretap` | light | Tunnel receives mirrored traffic on the sensor. Choose gre for IP packets, or gretap, erspan or vxlan for Ethernet frames. |
+| `CAPTURE_TUNNEL_LOCAL` | string | empty | light | IPv4 address of the receiving sensor. Required for tunnel capture. |
+| `CAPTURE_TUNNEL_REMOTE` | string | empty | light | IPv4 address of the device sending the mirror. Required for tunnel capture. |
+| `CAPTURE_TUNNEL_KEY` | string | empty | light | Numeric tunnel identifier shared by both ends. Maximum 1023 for ERSPAN, 16777215 for VXLAN and 4294967295 for GRE or GRETAP. |
 | `BPF_FILTER` | string | empty | light | BPF filter: which traffic to skip or to analyze. Examples: not port 22, host 10.0.0.5, net 192.168.0.0/16 and not port 53. Empty: all the traffic. (advanced) |
 | `CAPTURE_THREADS` | string | `auto` | light | Capture threads per interface: auto (one per receive queue) or a number. Raise it when the drop rate is high and CPUs are idle. (advanced) |
 | `CAPTURE_TPACKET` | auto \| v2 \| v3 | `auto` | light | AF_PACKET ring version: auto (Suricata decides), v2 or v3. v3 is faster on busy links; IPS over AF_PACKET needs v2. (advanced) |

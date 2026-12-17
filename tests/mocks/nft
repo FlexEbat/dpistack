@@ -9,11 +9,24 @@ if [[ -n "${MOCK_CALLS_LOG:-}" ]]; then
 	printf '%s %s\n' "$(basename "$0")" "$*" >>"$MOCK_CALLS_LOG"
 fi
 case "$*" in
+"list chain bridge dpistack dpistack_forward")
+	[[ -s "$state.bridge" ]] || exit 1
+	cat "$state.bridge"
+	exit 0
+	;;
+"delete table bridge dpistack")
+	rm -f "$state.bridge"
+	exit 0
+	;;
 "-f -")
 	script=$(cat)
 	[[ "${MOCK_EXIT:-0}" == 0 ]] || exit "$MOCK_EXIT"
+	if [[ "$script" == "create table bridge dpistack"* ]]; then
+		printf '%s\n' "$script" >"$state.bridge"
+		exit 0
+	fi
 	# the table block is what stays; add/delete lines are the rebuild idiom
-	grep -q '^table inet dpistack {' <<<"$script" && printf '%s\n' "$script" | sed -n '/^table inet dpistack {/,$p' >"$state"
+	grep -Eq '^table inet dpistack(_gateway)? {' <<<"$script" && printf '%s\n' "$script" | sed -n '/^table inet dpistack\(_gateway\)\? {/,$p' >"$state"
 	exit 0
 	;;
 "list table inet dpistack")

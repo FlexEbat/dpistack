@@ -74,10 +74,11 @@ test("Backups: a list that cannot be read leaves no loading placeholder behind",
 });
 
 test("Network: a speed the host did not report says so, the other parts sit in a card", () => {
-  const areas = { topology: node(), others: node(), ifaces: node() };
+  const areas = { topology: node(), visibility: node(), others: node(), ifaces: node() };
   const status = { components: [{ id: "ntopng", runtime: "host", state: "active", enabled: true, version: "" }] };
   const system = { hostname: "h", interfaces: [{ name: "eth0", state: "up", rx_bytes: 1, tx_bytes: 1 }] };
   renderNetwork({ status, system, mode: null }, areas);
+  assert.equal(areas.visibility.hidden, true);
   assert.match(textOf(areas.ifaces), /not reported/);
   const card = areas.others.children.find((c) => /\bcard\b/.test(c.className));
   assert.ok(card, "the parts are in a card");

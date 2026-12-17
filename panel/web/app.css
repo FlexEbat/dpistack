@@ -321,7 +321,9 @@ pre:empty, .result:empty { display: none; }
 .settings-cats, .settings-side { display: grid; gap: var(--s3); position: sticky; top: 92px; align-content: start; }
 .cat-list { display: grid; gap: 2px; }
 .cat-btn { justify-content: space-between; gap: var(--s3); text-align: left; background: transparent; border-color: transparent; }
-.cat-name { min-width: 0; }
+.cat-name { min-width: 0; display: inline-flex; align-items: center; gap: var(--s2); }
+.cat-icon { display: inline-flex; flex: none; color: var(--text-2); }
+.cat-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .cat-meta { display: inline-flex; align-items: center; gap: var(--s2); flex: none; white-space: nowrap; font-size: var(--t-xs); }
 .cat-btn[aria-pressed="true"], .cat-btn[aria-current="true"] { background: color-mix(in srgb, var(--text) 10.8%, transparent); border-color: var(--accent); }
 .settings-main { display: grid; gap: var(--s4); }
@@ -552,6 +554,8 @@ tr.sev-1 .sev-text { --tone: var(--sev-1); } tr.sev-2 .sev-text { --tone: var(--
    must not scroll) */
 @media (max-width: 640px) {
   #overview > header { position: static; }
+  #glance-warnings .row { display: grid; grid-template-columns: auto minmax(0, 1fr); row-gap: var(--s2); }
+  #glance-warnings .link { grid-column: 2; justify-self: start; }
   .chip { min-height: 30px; padding: 2px var(--s3); }
 }
 #audit-list { overflow-x: auto; }

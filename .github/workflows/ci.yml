@@ -30,11 +30,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install tools
-        run: |
-          echo 'Acquire::Retries "3";' | sudo tee /etc/apt/apt.conf.d/80retries >/dev/null
-          sudo apt-get update
-          sudo apt-get install -y bats shellcheck shfmt jq age caddy util-linux
+        run: bash scripts/ci-install.sh bats shellcheck shfmt jq age caddy util-linux
       - name: Bats shard
+        id: gate
         # The installer refuses to run without root (preflight), so the suite
         # that exercises it must run as root too; the runner user is not.
         run: |
@@ -42,7 +40,7 @@ jobs:
           set -o pipefail
           sudo -E env "PATH=$PATH" bash scripts/gate.sh --bats-shard "${{ matrix.shard }}/4" 2>&1 | tee "$RUNNER_TEMP/gate.log"
       - name: Report failing checks
-        if: failure()
+        if: failure() && steps.gate.outcome == 'failure'
         env:
           GH_TOKEN: ${{ github.token }}
           SHARD: ${{ matrix.shard }}
@@ -64,17 +62,15 @@ jobs:
           check-latest: true
           cache: false
       - name: Install tools
-        run: |
-          echo 'Acquire::Retries "3";' | sudo tee /etc/apt/apt.conf.d/80retries >/dev/null
-          sudo apt-get update
-          sudo apt-get install -y bats shellcheck shfmt jq age caddy util-linux
+        run: bash scripts/ci-install.sh bats shellcheck shfmt jq age caddy util-linux
       - name: Checks (shfmt, shellcheck, security, bundle, docs, Go, panel JS)
+        id: gate
         run: |
           sudo git config --global --add safe.directory "$GITHUB_WORKSPACE"
           set -o pipefail
           sudo -E env "PATH=$PATH" bash scripts/gate.sh --no-bats 2>&1 | tee "$RUNNER_TEMP/gate.log"
       - name: Report failing checks
-        if: failure()
+        if: failure() && steps.gate.outcome == 'failure'
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci-report.sh "$RUNNER_TEMP/gate.log" checks
@@ -124,10 +120,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install tools
-        run: |
-          echo 'Acquire::Retries "3";' | sudo tee /etc/apt/apt.conf.d/80retries >/dev/null
-          sudo apt-get update
-          sudo apt-get install -y bats jq age caddy util-linux
+        run: bash scripts/ci-install.sh bats jq age caddy util-linux
       - name: Install the last release, then upgrade it with this tree
         env:
           GH_TOKEN: ${{ github.token }}

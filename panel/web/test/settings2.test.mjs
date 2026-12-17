@@ -132,7 +132,7 @@ function find(n, pred, out = []) {
 const text = (n) => [n.textContent, ...(n.children || []).map(text)].join(" ");
 
 function screen(over = {}) {
-  globalThis.document = { createElement: node, createDocumentFragment: () => node("frag") };
+  globalThis.document = { createElement: node, createElementNS: (ns, tag) => ({ ...node(tag), ns }), createDocumentFragment: () => node("frag") };
   const confirms = [];
   globalThis.window = { confirm: (m) => (confirms.push(m), over.confirm ?? true) };
   const els = { root: node("div") };
@@ -703,4 +703,41 @@ test("the page gives Settings a way to open a screen, and Russian has the label"
   assert.match(app, /go: \(view\) => document\.querySelector\(`#nav button\[data-view="\$\{view\}"\]`\)\.click\(\)/);
   assert.match(app, /canGo: \(view\) => !document\.querySelector\(`#nav button\[data-view="\$\{view\}"\]`\)\?\.hidden/);
   assert.ok(here("i18n/ru.json").includes('"Shown on":'));
+});
+
+// ---- the category icons ----
+
+import { icon, PATHS } from "../modules/settings-icons.js";
+
+test("every category and About and updates has an icon, drawn with plain path commands and hidden from readers", () => {
+  const ids = [...GROUPS.map((g) => g[0]), "about"];
+  assert.deepEqual(Object.keys(PATHS).sort(), ids.sort(), "one drawing per category, none spare");
+  for (const [id, paths] of Object.entries(PATHS)) {
+    assert.ok(paths.length > 0, id);
+    for (const d of paths) assert.match(d, /^[MmLlHhVvCcSsAaZz0-9 .,-]+$/, `${id}: only path commands and numbers`);
+  }
+  globalThis.document = { createElementNS: (ns, tag) => ({ ns, tag, attrs: {}, children: [], setAttribute(k, v) { this.attrs[k] = v; }, append(...c) { this.children.push(...c); } }) };
+  const svg = icon("rules");
+  assert.equal(svg.ns, "http://www.w3.org/2000/svg");
+  assert.equal(svg.tag, "svg");
+  assert.equal(svg.attrs["aria-hidden"], "true");
+  assert.equal(svg.attrs.viewBox, "0 0 24 24");
+  assert.equal(svg.children.length, PATHS.rules.length);
+  assert.equal(svg.children[0].attrs.d, PATHS.rules[0]);
+  assert.equal(icon("nothing"), null);
+});
+
+test("each button of the category list starts with its icon, then the name", async () => {
+  const { els } = screen();
+  const stop = start(apiFor([]), els, () => assert.fail());
+  await wait();
+  const buttons = find(els.cats, (n) => n.tag === "button");
+  assert.ok(buttons.length > 2);
+  for (const b of buttons) {
+    const name = find(b, (n) => n.className === "cat-name")[0];
+    assert.equal(name.children[0].className, "cat-icon", "the icon comes first");
+    assert.equal(name.children[0].children[0].tag, "svg");
+    assert.ok(text(name).trim().length > 0, "and the name follows");
+  }
+  stop();
 });

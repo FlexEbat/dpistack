@@ -70,9 +70,13 @@ strip_times() { sed 's/^[0-9T:-]*Z //'; }
 	[[ "$output" == *"does not exist"* ]]
 }
 
-@test "the build is the same twice: no times, no paths" {
+@test "the build is the same twice: no times, paths or checkout umask" {
 	copy_sources "$WORK/a"
 	copy_sources "$WORK/b"
+	chmod 755 "$WORK/a/install.sh"
+	chmod 644 "$WORK/a/lib/common.sh"
+	chmod 775 "$WORK/b/install.sh"
+	chmod 664 "$WORK/b/lib/common.sh"
 	bash "$WORK/a/scripts/bundle.sh" >/dev/null
 	bash "$WORK/b/scripts/bundle.sh" >/dev/null
 	cmp "$WORK/a/dpistack-install.sh" "$WORK/b/dpistack-install.sh"

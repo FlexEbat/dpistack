@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { actionsFor, assignActions, query, summaryLine, stateDetail, seenText, decisions, bodyFor, stateWord, severityLevel, stateLevel, sourceWord, actionWord } from "../modules/alertcenter-model.js";
 import { start } from "../modules/alertcenter.js";
+import { dateLocale } from "../modules/i18n.js";
 
 const here = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 
@@ -46,7 +47,9 @@ test("seen text says how many times for a Suricata alert and reads its time zone
   assert.match(seenText({ count: 3, last_seen: "2026-01-01T00:00:30.000000+0000" }), /^3 times, last /);
   assert.match(seenText({ count: 1, last_seen: "2026-01-01T00:00:30.000000+0000" }), /^1 time, last /);
   assert.doesNotMatch(seenText({ count: 1, last_seen: "2026-01-01T00:00:30.000000+0000" }), /Invalid/);
-  assert.match(seenText({ count: null, last_seen: "2026-01-01T00:00:00Z" }), /2026|01/);
+  // Midnight UTC is still December in time zones west of Greenwich.
+  const midnight = new Date(Date.UTC(2026, 0, 1));
+  assert.equal(seenText({ count: null, last_seen: "2026-01-01T00:00:00Z" }), midnight.toLocaleString(dateLocale()));
 });
 
 test("decisions keep what people did and drop the watchdog's status changes", () => {

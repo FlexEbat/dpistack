@@ -27,6 +27,7 @@ import * as range from "./modules/range.js";
 import * as preferences from "./modules/preferences.js";
 import { start as startSettings } from "./modules/settings.js";
 import * as account from "./modules/account.js";
+import * as activity from "./modules/activity.js";
 import * as login from "./modules/login.js";
 import * as httpsNotice from "./modules/httpsnotice.js";
 import * as security from "./modules/security.js";
@@ -272,7 +273,7 @@ const SCREENS = {
       showLogin,
     ),
   network: () =>
-    startNetwork(api, { error: $("network-error"), topology: $("network-topology"), others: $("network-others"), ifaces: $("network-ifaces") }, showLogin),
+    startNetwork(api, { error: $("network-error"), topology: $("network-topology"), visibility: $("network-visibility"), others: $("network-others"), ifaces: $("network-ifaces") }, showLogin),
   history: () =>
     startHistory(
       api,
@@ -455,6 +456,7 @@ const SCREENS = {
       onLang: i18n.onChange,
       onRange: range.subscribe,
     });
+    const stopActivity = activity.start(api, { list: $("account-activity"), tab: $("account-tab-activity") }, showLogin);
     const showPrefs = () => prefView.show();
     $("account-tab-prefs").addEventListener("click", showPrefs);
     const stopAccount = account.start(
@@ -492,6 +494,7 @@ const SCREENS = {
       stopAccount();
       stopPersonal();
       stopTabs();
+      stopActivity();
       $("account-tab-prefs").removeEventListener("click", showPrefs);
       prefView.stop();
     };
