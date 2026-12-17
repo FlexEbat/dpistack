@@ -10,6 +10,36 @@ if [[ -n "${MOCK_CALLS_LOG:-}" ]]; then
 	printf '%s %s\n' "$(basename "$0")" "$*" >>"$MOCK_CALLS_LOG"
 fi
 
+if [[ -n "${MOCK_TUNNEL_STATE:-}" ]]; then
+	case "$*" in
+	"link show dpistack-tun0")
+		[[ -f "$MOCK_TUNNEL_STATE" ]]
+		exit $?
+		;;
+	"link add name dpistack-tun0 "*)
+		touch "$MOCK_TUNNEL_STATE"
+		exit $?
+		;;
+	"link set dev dpistack-tun0 alias "*)
+		echo "$6" >"$MOCK_TUNNEL_STATE" || exit 1
+		exit 0
+		;;
+	"link set dev dpistack-tun0 up") exit "${MOCK_TUNNEL_UP_EXIT:-0}" ;;
+	"-j -d link show dev dpistack-tun0")
+		printf '[{"ifalias":"%s"}]\n' "$(cat "$MOCK_TUNNEL_STATE")"
+		exit 0
+		;;
+	"link delete dev dpistack-tun0")
+		rm -f "$MOCK_TUNNEL_STATE"
+		exit $?
+		;;
+	"-4 route get "*)
+		echo "$4 dev ${MOCK_IP_DEFAULT_IFACE:-eth0}"
+		exit 0
+		;;
+	esac
+fi
+
 if [[ -n "${MOCK_BRIDGE_LINKS:-}" ]]; then
 	if [[ "$*" == "${MOCK_BRIDGE_FAIL:-}" ]]; then exit 1; fi
 	# shellcheck disable=SC2016 # jq variables
@@ -35,6 +65,7 @@ fi
 
 if [[ "$1" == "link" && "$2" == "show" && -n "${3:-}" ]]; then
 	iface="$3"
+	[[ "$iface" == dev ]] && iface="$4"
 	IFS=',' read -ra existing <<<"${MOCK_IP_EXISTING_IFACES:-}"
 	for e in "${existing[@]}"; do
 		[[ "$e" == "$iface" ]] && exit 0

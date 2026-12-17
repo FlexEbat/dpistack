@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v179** (2026-12-16)
-**Program version: v0.114.0**
+**Document version: v180** (2026-12-16)
+**Program version: v0.115.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
+- v0.115.0: task 88, final part (18.104). Receive GRE, GRETAP, ERSPAN and VXLAN mirrors and print a Linux sender script.
 - v0.114.0: task 88, fourth part (18.104). Bridge capture joins two dedicated ports and supports timed NFQUEUE IPS.
 - v0.113.0: task 88, third part (18.104). Added the capture topology setting. Gateway forwarding uses the shared rollback timer.
 - v0.112.0: task 88, second part (18.104). The watchdog checks capture visibility and Network shows the result.
 - v0.111.0: task 88, first part (18.104). `dpistack test capture` says whether the sensor sees traffic of other hosts or only its own.
-- v0.110.0: task 93, eleventh and last part (18.109). Account has a tab "My activity": the own last 50 entries of the audit log, for every role (`GET /api/me/activity`).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v180: v0.115.0. Recorded the approved tunnel keys, remote script, real traffic checks and retry behavior (D451, D452).
 - v179: v0.114.0. Recorded bridge setup, boot recovery, the capture interface and the IPS queue in 18.104 (D450).
 - v178: v0.113.0. Recorded CAPTURE_TOPOLOGY and the gateway confirmation and recovery in 18.104 (D448, D449).
 - v177: v0.112.0. Added `suricata.capture` and the Network card (18.104, D447). Workflow package installs use only the Ubuntu runner archive to avoid failures in unrelated vendor feeds.
 - v176: v0.111.0. Task 88 started, 18.104 with decision D446. `dev` holds v0.109.0 to v0.111.0, nothing is merged.
-- v175: v0.110.0. Task 93 is done, 18.109 with decision D445. v0.109.0 and v0.110.0 are on `dev`; nothing is merged, at the owner's word.
 
 ---
 
@@ -247,7 +247,11 @@ The format is `KEY=value`, one per line, no quotes and no substitutions. The che
 | `PIN_VERSIONS` | `no` | `yes` `no`; `yes` = `apt-mark hold` / `dnf versionlock` |
 | `SURICATA_MODE` | `ids` | `ids` `ips` |
 | `IFACES` | `enp2s0` | names, comma separated; if the value is still the default and there is no such interface, `install` takes the default-route interface (else the first non-`lo`) and says so; a value you typed is not replaced |
-| `CAPTURE_TOPOLOGY` | `local` | `local` captures on existing interfaces. `gateway` forwards between a LAN and a distinct uplink (D449). `bridge` joins two dedicated ports as `dpistack-br0` (D450). `tunnel` is reserved (D448). |
+| `CAPTURE_TOPOLOGY` | `local` | `local` captures on existing interfaces. `gateway` forwards between a LAN and a distinct uplink (D449). `bridge` joins two dedicated ports as `dpistack-br0` (D450). `tunnel` receives mirrored traffic as `dpistack-tun0` (D451). |
+| `CAPTURE_TUNNEL_TYPE` | `gretap` | `gre`, `gretap`, `erspan` or `vxlan` |
+| `CAPTURE_TUNNEL_LOCAL` | empty | unicast IPv4 address on the sensor, required in tunnel mode |
+| `CAPTURE_TUNNEL_REMOTE` | empty | distinct unicast IPv4 address of the sender, required in tunnel mode |
+| `CAPTURE_TUNNEL_KEY` | empty | decimal identifier required in tunnel mode. GRE and GRETAP 0 to 4294967295, ERSPAN 1 to 1023, VXLAN VNI 0 to 16777215 |
 | `BPF_FILTER` | empty | a BPF expression |
 | `CAPTURE_THREADS` | `auto` | `auto` or 1 to 999: `threads` of every `af-packet` block (task 59; `auto` writes no line, Suricata's own default) |
 | `CAPTURE_TPACKET` | `auto` | `auto` (no line), `v2` (`tpacket-v3: no`), `v3` (`tpacket-v3: yes`); IPS over af-packet is always `v2`, and `v3` there is refused |
@@ -431,7 +435,8 @@ The only place of the privileged actions of the panel and the watchdog. It works
 | `rules-facets` | `{classes:[{name,count}], sources:[name]}`: what the filters of `rules-find` offer (the 200 largest categories) |
 | `rules-local check` | the candidate `local.rules` on stdin (1 MiB at most); `{ok,rules,problems:[{line,kind,text}],warnings:[{line,text}],suricata:{run,ok,output}}`; kinds `not_a_rule`, `no_sid`, `duplicate`, `conflict`; a sid outside 9000000 to 9999999 is a warning; writes nothing |
 | `config-history <name> [<version>]` | `{name,versions:[{id,time,size,lines}]}` newest first (the backups of every change), or the content of one version; ids look like `20261108T101010Z` |
-| `iface list\|add\|remove <name>` | lists capture devices (the bridge in bridge mode). Add and remove edit `IFACES` and call `reconfigure` |
+| `capture remote-script` | prints a POSIX shell script for the sender from the configured tunnel. Takes no further arguments. Runs no remote commands |
+| `iface list\|add\|remove <name>` | lists capture devices (the managed device for bridge and tunnel). Add and remove edit `IFACES` and call `reconfigure` |
 | `mode ids\|ips [--confirm-timeout SEC]` | switches the mode; for `ips` it rolls back by itself if `mode-confirm` does not come within `SEC` (10-3600, 120 by default); `mode status [--json]` shows the mode, the method and the seconds left |
 | `mode-confirm` | confirms the switch to IPS or gateway forwarding; with no pending switch, or after the time is over, code 3 |
 | `ips status [--json]` | `{mode,method,chains,backend,pending,remaining_sec,drop_rules:{enabled,disabled,local_enabled,local_disabled},counters:{time,accepted,blocked,rejected,replaced}\|null,blocked:[{time,src,dest,proto,sid,msg}],checks:[{id,state,text}],ready}`; read only; `checks` are `mode`, `suricata`, `firewall`, `queue`, `confirm` with the state `ok`, `warn`, `fail` or `na`; `ready` is true in IPS mode when no check fails (18.42) |
@@ -1379,7 +1384,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 85 | A new design: Material Design 3 and liquid glass | **done** (v0.81.0) (18.101) | v0.81.0 | 18.101 |
 | 86 | Multi-user panel: the gaps of task 34 | **done** (18.102): candidates 1 (ending another account's session) and 5 (lock) done in v0.84.0, 7 (concurrent edits) in v0.85.0, 3 (assigning) in v0.86.0, 6 (preferences) in v0.87.0 | v0.87.0 | 18.102 |
 | 87 | GeoIP | **done** (v0.93.0) (18.103): the keys and sources in v0.88.0, the step, timer and watchdog in v0.89.0, the lookup and the Overview in v0.90.0, the databases card, Events and Traffic in v0.91.0, Update now, Countries in History and the day file `remotes` in v0.92.0, the files for ntopng and Suricata and `suricata_geoip` in v0.93.0 | v0.93.0 | 18.103 |
-| 88 | Capture of a whole network: capture modes | **in progress** (18.104): visibility checks, gateway and bridge (v0.114.0) | | 18.104 |
+| 88 | Capture of a whole network: capture modes | **done** (18.104): visibility checks, gateway, bridge, tunnels and sender | v0.115.0 | 18.104 |
 | 89 | The top bar with five controls and a menu of languages | **done** (v0.82.0) (18.105) | v0.82.0 | 18.105 |
 | 90 | A menu of themes, like the menu of languages | **done** (v0.83.0) (18.106) | v0.83.0 | 18.106 |
 | 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | **done** (18.109): the sessions, tokens and sign ins are tabs of Account (v0.100.0) and so are the preferences (v0.101.0); Users and roles is a tab of Security (v0.102.0) Security has a standing HTTPS note (v0.103.0), Settings has About and updates (v0.104.0), a health strip and impact chips (v0.105.0), Account has a Profile tab (v0.106.0), Settings keys have a changed dot and Reset to default (v0.107.0), links to the screens (v0.108.0), category icons (v0.109.0) and the My activity tab (v0.110.0) | | 18.109 |
@@ -3476,7 +3481,7 @@ Not in this task: a high contrast theme, colours from the wallpaper (dynamic col
 
 **Built in v0.88.0.** The schema has `GEOIP` (`on`, `off`), `GEOIP_COUNTRY_SOURCE`, `GEOIP_CITY_SOURCE` and `GEOIP_ASN_SOURCE` (`dbip`, `open`, `maxmind`, `custom`, `off`; `open` is not offered for the city database), `GEOIP_CUSTOM_URLS` (`kind=https://...` pairs), `GEOIP_DIR` (`auto` or an absolute path) and the secret `GEOIP_MAXMIND_KEY`, in the group `components`; all of them are hidden while `GEOIP=off`. The sources: `dbip` is DB-IP Lite (`dbip-<kind>-lite-<yyyy-mm>.mmdb.gz`, the month before when this month's file is not out yet; CC BY 4.0, attribution); `open` is IPtoASN through the `latest` release of `sapics/ip-location-db` (`iptoasn-country.mmdb`, `iptoasn-asn.mmdb`, public domain, renewed daily, no attribution, GitHub release assets, which an installer already reaches); `maxmind` is the `geoip_download` permalink of GeoLite2 with the key; `custom` is an address of the user's own. `lib/geoip.sh` has `geoip status [--json]` and `geoip update`. An update checks the configuration before it downloads anything (a source that has no such database, a custom source without an address, every source off, a MaxMind source without a key: exit 5), takes a lock, downloads each kind that is on, unpacks it by what the file is and not by its name (a plain `.mmdb`, a gzip of one, or a `.tar.gz` with an `.mmdb` in it), checks that the gzip is whole and that the file ends with the MaxMind DB marker, puts the files in `db-<epoch>/`, moves the `current` symlink with a rename, removes the older set and writes `geoip.json` (the source of each kind, time, sizes, last attempt, last error). Any failure removes the work directory, keeps `current`, records the error and exits 1. The URL, with a licence key inside it, goes to curl on its standard input (`-K -`), so it is not in the argument list; no message and no file written holds the key. `status` says, for each kind, its source and size or that it is off or not downloaded, the age, the sources changed since the last update, the last error and the notices the sources in use ask for (DB-IP, MaxMind). `update` is written in the audit log, `status` is not. Tests: `tests/geoip.bats` (14 cases with a stub curl that serves fixture files: the default, the month before, the open set, mixed sources, a database of one's own in the three forms, refusals before a download, MaxMind archives with the key kept out of every argument and file, a failed update, damaged files, changed sources).
 
-### 18.104 Task 88: capture of a whole network, capture modes (in progress)
+### 18.104 Task 88: capture of a whole network, capture modes (done, v0.115.0)
 
 **The gap.** A sensor sees the packets that reach its interface and no others. On a switched network that is the sensor's own traffic, plus broadcast, unless the network sends it a copy. The out-of-scope line said "capturing the traffic of a whole network without a suitable topology". Taken literally, the only way that needs no help from the network is ARP or NDP spoofing, which turns the sensor into a man in the middle and disturbs every host; it is not built (D306). What can be built is a set of ways to get the traffic to the sensor from topologies where a mirror port is not available, and a check that tells the owner which case they are in.
 
@@ -3492,13 +3497,15 @@ Not in this task: a high contrast theme, colours from the wallpaper (dynamic col
 
 **Built in v0.111.0 (criterion 6, the command only).** `dpistack test capture [--json]` reads the events of the last 15 minutes of `eve.json` (at most 200000 lines) and passes when at least one unicast event has neither end at an address of this machine; it says how many such events and how many local hosts. It fails when only own, broadcast and multicast traffic is there, when there are no events, and when the addresses of the machine cannot be read. It is not part of `test all`. Tests are in `test_cmd.bats` on stubs.
 
-**Built in v0.112.0 (criterion 6).** The watchdog reports `suricata.capture` and the Network screen shows it under Capture visibility (D447). Tests: `watch.bats` covers warning and recovery, `network.test.mjs` covers all three states and loss of data, and `ui-check` checks the count and time at three widths. **Still to do:** criteria 1 to 5 and the rest of 7. Until the modes exist, the failure names a mirror port, a gateway or a bridge in words and no config key.
+**Built in v0.112.0 (criterion 6).** The watchdog reports `suricata.capture` and the Network screen shows it under Capture visibility (D447). Tests: `watch.bats` covers warning and recovery, `network.test.mjs` covers all three states and loss of data, and `ui-check` checks the count and time at three widths. The warning now lists local capture with SPAN, gateway, bridge and tunnel.
 
-**Built in v0.113.0 (criterion 1, selector).** The menu, Settings and both configuration references list the four modes. Existing configurations default to local capture. Criteria 4 and 5 and their tests in 7 remain open.
+**Built in v0.113.0 (criterion 1, selector).** The menu, Settings and both configuration references list the four modes. Existing configurations default to local capture.
 
 **Gateway (criterion 2, v0.113.0).** Native IDS captures on one LAN interface in `IFACES`. An unambiguous default route selects a separate uplink. Both IP families use the same pair. The shared timer starts before any change to forwarding. In `mode status`, pending IDS means gateway confirmation, pending IPS means an IPS switch. Components uses the existing confirmation endpoint. The root-only file `/var/lib/dpistack/gateway.state` records the interface pair, firewall backend and prior forwarding values. Unconfirmed changes roll back on timeout or boot. Confirmed settings return at boot via `fw restore`. Switching back to local or uninstalling removes the dedicated rules and restores the original values. Tests in `ips.bats` exercise the commands on stubs.
 
 **Bridge (criterion 3, v0.114.0).** `IFACES` holds two distinct Ethernet ports. A missing port, an existing master, a non-link-local address, a default route or a known SSH management route prevents attachment. Only IPv6 link-local addresses are allowed. The installer stores the pair and originally down ports in `/var/lib/dpistack/bridge.state` and marks the kernel bridge with the pair in its alias. The boot unit waits for the devices and restores the bridge. Local capture and uninstall remove the owned bridge and return previously down ports to their original state. The Network screen and `iface list` report the capture device. Tests cover refusal, rollback, boot, setup failure and private veth pairs in `ips.bats`.
+
+**Tunnel (criteria 4, 5 and 7, v0.115.0).** Native IDS reads the kernel device. Suricata and the Network screen use its name while `IFACES` stays available for local capture. The installer records its alias in `/var/lib/dpistack/tunnel.state`. Boot restores it before Suricata starts. Local mode and uninstall delete only a matching device. The owner approved the four keys above. `ips.bats` covers commands, reversed endpoints, input validation, setup failure, retry and cleanup. Tested with a client, a sender and a sensor in separate network namespaces. Suricata recorded ICMP in both directions for each type.
 
 **Criterion 7, visibility integration test.** On hosts with network namespaces and veth support, `test_cmd.bats` runs the command twice against the same EVE fixture in a private network namespace. The first run sees the peer's address on this machine. Removing that address makes the same unicast event count as traffic between two other hosts. The /25 broadcast event never counts. The namespace and its links disappear when the test exits.
 
@@ -3516,6 +3523,8 @@ Not in this task: a high contrast theme, colours from the wallpaper (dynamic col
 | D448 | **Enable each topology with its implementation.** Until its setup and rollback are ready, each reserved mode is disabled in Settings and rejected by schema validation. Local capture leaves the network unchanged. |
 | D449 | **Gateway scope.** Use a single LAN and default uplink with native IDS. Refuse missing, ambiguous or overlapping interfaces, including the SSH route when available. Change back to local before switching interfaces, backend or protection mode. Reuse the 120 second mode timer and confirmation. Keep foreign chains, routes and NAT unchanged. The dedicated iptables chain is `DPISTACK_GW`, the nft table is `inet dpistack_gateway`. |
 | D450 | **Bridge capture uses native Suricata on `dpistack-br0`.** Start in IDS. Change to IPS through `mode ips` with confirmation. Require nft and an NFQUEUE-capable build. The `bridge dpistack` table queues forwarded IPv4 and IPv6 frames only on this bridge with bypass. It replaces the host chain selection for this topology. Pending IPS at boot returns to IDS before Suricata starts. Change back to IDS and local capture before replacing the pair. |
+| D451 | **Kernel mirrors.** Use an IPv4 transport. ERSPAN version 1 uses the session identifier as the index with sequence numbers. VXLAN uses UDP 4789 without learning. Return to local capture before changing an active tunnel. Record a reconfigure snapshot after successful application so a failed tunnel setup can be retried. |
+| D452 | **Explicit sender setup.** The script takes the source port and optional `remove`. It refuses the transport port, creates `dpistack-tx0`, and mirrors ingress and egress using a new clsact qdisc. A FIFO on the new tunnel keeps mirrored ingress timestamps from causing losses observed with fq. No remote login or execution is part of the command. |
 
 Not in tasks 84 to 88: a third interface language, an external identity provider, a flow collector.
 

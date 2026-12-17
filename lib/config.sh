@@ -106,8 +106,17 @@ config_validate() {
 		errors=$((errors + 1))
 	fi
 
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == tunnel ]]; then
+		if ! tunnel_check; then
+			errors=$((errors + 1))
+		fi
+	elif [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" != local && -f "$(path_tunnel)" ]]; then
+		echo "Return to local capture before switching from the tunnel"
+		errors=$((errors + 1))
+	fi
+
 	# An address that cannot exist breaks Suricata or the firewall rule at run time.
-	for key in HOME_NET LAN_CIDR BIND_ADDR; do
+	for key in HOME_NET LAN_CIDR BIND_ADDR CAPTURE_TUNNEL_LOCAL CAPTURE_TUNNEL_REMOTE; do
 		if ! msg=$(schema_address_problem "$key" "${CONF[$key]:-}"); then
 			echo "$msg"
 			errors=$((errors + 1))

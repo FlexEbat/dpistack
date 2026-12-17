@@ -129,7 +129,6 @@ export function start(api, els, onError) {
       for (const o of k.options) {
         const opt = el("option", "", o);
         opt.value = o;
-        if (k.key === "CAPTURE_TOPOLOGY" && o === "tunnel") opt.disabled = true;
         input.append(opt);
       }
     } else {

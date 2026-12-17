@@ -277,6 +277,7 @@ own_addresses() {
 	run "$CTL" test capture
 	[ "$status" -eq 1 ]
 	[[ "$output" == *"capture: fail"*"(7 events): other hosts are not seen"* ]]
+	[[ "$output" == *"gateway, bridge or tunnel in CAPTURE_TOPOLOGY"* ]]
 }
 
 @test "capture: a flow between two other hosts passes and counts the local ones" {

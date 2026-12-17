@@ -79,7 +79,7 @@ verify_test_capture() {
 		verify_set fail "no events with addresses in the last $VERIFY_CAPTURE_MINUTES minutes: check that Suricata is running and that traffic reaches the capture interface"
 	elif ((foreign == 0)); then
 		VERIFY_CAPTURE_STATE=warn
-		verify_set fail "only the traffic of this machine, broadcast and multicast in the last $VERIFY_CAPTURE_MINUTES minutes ($total events): other hosts are not seen. Mirror a switch port (SPAN) to the capture interface, or place this machine where the traffic passes through it (a gateway or a bridge)"
+		verify_set fail "only the traffic of this machine, broadcast and multicast in the last $VERIFY_CAPTURE_MINUTES minutes ($total events): other hosts are not seen. Use a switch mirror (SPAN) for local capture or choose gateway, bridge or tunnel in CAPTURE_TOPOLOGY"
 	else
 		# shellcheck disable=SC2034 # read by dpistack-watch
 		VERIFY_CAPTURE_STATE=ok
@@ -371,6 +371,7 @@ step_verify_apply() {
 	VERIFY_BT_LIVE="${CONF[TEST_BT_LIVE]:-no}"
 	VERIFY_IFACES="${CONF[IFACES]:-}"
 	[[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == bridge ]] && VERIFY_IFACES="$CAPTURE_BRIDGE"
+	[[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == tunnel ]] && VERIFY_IFACES="$CAPTURE_TUNNEL"
 	# The live BitTorrent test replays a pcap with tcpreplay: when the owner asked
 	# for it, the installer brings the tool instead of failing the test for it.
 	if [[ "$VERIFY_BT_LIVE" == "yes" ]] && ! command -v tcpreplay >/dev/null 2>&1; then

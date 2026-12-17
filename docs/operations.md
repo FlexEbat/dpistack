@@ -21,6 +21,21 @@ Use two dedicated Ethernet ports and a separate management connection. Leave bot
 3. For IPS, use a Suricata build with NFQUEUE support and install nftables. Choose NFQUEUE, then enable IPS in Components. Check connectivity and confirm before the timer expires. The bridge queue handles forwarded IPv4 and IPv6 traffic on this bridge and leaves host traffic alone. If Suricata stops, traffic continues through the bridge.
 4. To change the pair, return to IDS and apply `CAPTURE_TOPOLOGY=local` first. Removing the bridge breaks the inline path. Arrange an alternate connection before removal.
 
+## Tunnel capture
+
+Use this mode when a switch, router or Linux host can send a copy to the sensor over a trusted network. Keep the transport separate from the monitored port. A tunnel identifier does not authenticate or encrypt a mirror. Restrict incoming tunnel traffic to the approved sender. Allow room for the outer headers in the transport MTU.
+
+1. In native IDS mode open Settings → Traffic capture, choose `tunnel` and enter the receiver and sender IPv4 addresses. For example, on a sensor that owns `192.0.2.1`, apply the following together.
+
+   ```sh
+   sudo dpistack settings set --apply CAPTURE_TOPOLOGY=tunnel CAPTURE_TUNNEL_TYPE=gretap CAPTURE_TUNNEL_LOCAL=192.0.2.1 CAPTURE_TUNNEL_REMOTE=192.0.2.2 CAPTURE_TUNNEL_KEY=42
+   ```
+
+2. Match the sender to the receiver. GRE carries IP packets. GRETAP and ERSPAN carry Ethernet over IP protocol 47. ERSPAN uses version 1 with sequence numbers and the same session ID and index. VXLAN carries Ethernet over UDP 4789. See the [settings reference](configuration.md) for identifier ranges.
+3. For an authorized Linux sender run `sudo dpistack capture remote-script > mirror.sh` on the sensor. Review the script and transfer it to the sender. With full iproute2 and kernel support for the selected tunnel, clsact, matchall and mirred, run `sudo sh mirror.sh lan0` **on the sender**. Replace `lan0` with the port you administer. The script mirrors both directions and refuses a port with an existing clsact qdisc. It makes no persistent changes. Reapply after a sender reboot if needed.
+4. Check `dpistack-tun0` on Network and run `sudo dpistack test capture` after traffic passes between other hosts. A tunnel can report link state `unknown` even while receiving. Check the counters and Capture visibility.
+5. To stop the mirror run `sudo sh mirror.sh lan0 remove` on the sender. On the sensor apply `CAPTURE_TOPOLOGY=local` before changing the tunnel type, addresses or identifier.
+
 ## Getting help
 
 - `dpistack help` the commands grouped by task, with the exit codes; `dpistack help --all` the flat reference with every option; `dpistack help settings` which of `settings set`, `reconfigure` and `config write` to use; `dpistack help ids` the component and config names.

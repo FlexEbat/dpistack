@@ -810,3 +810,106 @@ bridge_queue_remove() {
 	fi
 	return 0
 }
+
+# Task 88: the receiver and the printed sender use the same encapsulation,
+# with the two addresses reversed. Never evaluate text from dpistack.conf.
+CAPTURE_TUNNEL=dpistack-tun0
+
+tunnel_validate() {
+	local kind="$1" here="$2" peer="$3" key="$4" min=0 max
+	case "$kind" in
+	gre | gretap) max=4294967295 ;;
+	erspan)
+		min=1
+		max=1023
+		;;
+	vxlan) max=16777215 ;;
+	*)
+		echo "Unknown CAPTURE_TUNNEL_TYPE"
+		return 1
+		;;
+	esac
+	if [[ -z "$here" || -z "$peer" || "$here" == "$peer" ]]; then
+		echo "Tunnel capture needs distinct CAPTURE_TUNNEL_LOCAL and CAPTURE_TUNNEL_REMOTE addresses"
+		return 1
+	fi
+	schema_address_problem CAPTURE_TUNNEL_LOCAL "$here" || return 1
+	schema_address_problem CAPTURE_TUNNEL_REMOTE "$peer" || return 1
+	if [[ ! "$key" =~ ^(0|[1-9][0-9]{0,9})$ ]] || ((key < min || key > max)); then
+		echo "CAPTURE_TUNNEL_KEY for $kind must be a decimal number from $min to $max"
+		return 1
+	fi
+}
+
+tunnel_args() {
+	local kind="$1" here="$2" peer="$3" key="$4"
+	TUNNEL_ARGS=(type "$kind" local "$here" remote "$peer")
+	case "$kind" in
+	gre | gretap) TUNNEL_ARGS+=(key "$key") ;;
+	erspan) TUNNEL_ARGS+=(key "$key" seq erspan_ver 1 erspan "$key") ;;
+	vxlan) TUNNEL_ARGS+=(id "$key" dstport 4789 nolearning) ;;
+	esac
+}
+
+tunnel_marker() {
+	echo "dpistack:rx:$1:$2:$3:$4"
+}
+
+tunnel_owned() {
+	[[ -s "$(path_tunnel)" ]] || return 1
+	ip -j -d link show dev "$CAPTURE_TUNNEL" 2>/dev/null |
+		jq -e --arg marker "$(<"$(path_tunnel)")" '.[0].ifalias == $marker' >/dev/null
+}
+
+tunnel_check() {
+	local kind="${CONF[CAPTURE_TUNNEL_TYPE]:-gretap}" here="${CONF[CAPTURE_TUNNEL_LOCAL]:-}" peer="${CONF[CAPTURE_TUNNEL_REMOTE]:-}" key="${CONF[CAPTURE_TUNNEL_KEY]:-}"
+	if [[ "${CONF[SURICATA_ENABLE]:-yes}" != yes || "${CONF[SURICATA_RUNTIME]:-native}" != native || "${CONF[SURICATA_MODE]:-ids}" != ids ||
+		-f "$(path_gateway)" || "$(state_read_value applied.SURICATA_MODE)" == ips ]]; then
+		echo "Tunnel capture needs native Suricata in IDS mode with gateway forwarding off"
+		return 1
+	fi
+	tunnel_validate "$kind" "$here" "$peer" "$key" || return 1
+	if ! ip -4 -o addr show scope global | awk -v addr="$here" -v peer="$peer" '
+		{split($4, a, "/"); if (a[1]==addr) found=1; if (a[1]==peer) local_peer=1}
+		END {exit !(found && !local_peer)}'; then
+		echo "CAPTURE_TUNNEL_LOCAL must belong to this sensor and CAPTURE_TUNNEL_REMOTE to another host"
+		return 1
+	fi
+	if [[ -f "$(path_tunnel)" && "$(<"$(path_tunnel)")" != "$(tunnel_marker "$kind" "$here" "$peer" "$key")" ]]; then
+		echo "Return to local capture before changing tunnel endpoints, type or identifier"
+		return 1
+	fi
+	if net_iface_exists "$CAPTURE_TUNNEL" && ! tunnel_owned; then
+		echo "$CAPTURE_TUNNEL is already in use"
+		return 1
+	fi
+	return 0
+}
+
+tunnel_create() {
+	local marker
+	tunnel_validate "$@" || return 1
+	marker=$(tunnel_marker "$@")
+	if [[ -f "$(path_tunnel)" && "$(<"$(path_tunnel)")" != "$marker" ]]; then return 1; fi
+	if net_iface_exists "$CAPTURE_TUNNEL"; then
+		tunnel_owned && ip link set dev "$CAPTURE_TUNNEL" up
+		return
+	fi
+	tunnel_args "$@"
+	ip link add name "$CAPTURE_TUNNEL" "${TUNNEL_ARGS[@]}" || return 1
+	if ! ip link set dev "$CAPTURE_TUNNEL" alias "$marker" ||
+		! ip link set dev "$CAPTURE_TUNNEL" up ||
+		! printf '%s\n' "$marker" | atomic_write "$(path_tunnel)" 0600; then
+		ip link delete dev "$CAPTURE_TUNNEL"
+		return 1
+	fi
+}
+
+tunnel_remove() {
+	[[ -f "$(path_tunnel)" ]] || return 0
+	if net_iface_exists "$CAPTURE_TUNNEL"; then
+		tunnel_owned || return 1
+		ip link delete dev "$CAPTURE_TUNNEL" || return 1
+	fi
+	rm -f "$(path_tunnel)"
+}

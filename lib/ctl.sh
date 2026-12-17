@@ -22,7 +22,7 @@ RULES_SEARCH_MAX=50
 # Every verb that ctl_dispatch knows, for "did you mean" and for completion.
 CTL_ALL_VERBS=(status start stop restart reload logs config-read config-write config-revert config-history
 	settings self-update update migrate reconfigure rules-update rules-sources rules-group rules-sid rules-search rules-stats
-	rules-history rules-describe rules-find rules-facets rules-local exceptions alerts geoip tokens security iface mode
+	rules-history rules-describe rules-find rules-facets rules-local exceptions alerts geoip tokens security capture iface mode
 	mode-confirm ips fw panel-passwd test health diagnose runtime users backup version help rules config info)
 
 ctl_usage() {
@@ -69,6 +69,7 @@ Usage: dpistack <command> [arguments]
                                      say who looks after an alert; the state does not change
   exceptions list [--json] | add suppress|limit <sid> [--track src|dst] [--ip ADDR] [--count N --seconds S] [--days N|--never] [--note TEXT] | remove <id> | prune
                                      what Suricata stays silent about or reports less often; expiry is optional
+  capture remote-script              print a mirror script for the sender
   iface list|add|remove [name]        capture interfaces
   mode ids|ips [--confirm-timeout S] Suricata mode; ips rolls back by itself without mode-confirm (default 120 s)
   mode status [--json]               mode, method and countdown
@@ -1742,6 +1743,12 @@ cmd_fw() {
 		;;
 	remove) ips_fw_remove ;;
 	restore)
+		if [[ -f "$(path_tunnel)" && "$(conf_get CAPTURE_TOPOLOGY local)" == tunnel ]]; then
+			tunnel_create "$(conf_get CAPTURE_TUNNEL_TYPE gretap)" "$(conf_get CAPTURE_TUNNEL_LOCAL '')" \
+				"$(conf_get CAPTURE_TUNNEL_REMOTE '')" "$(conf_get CAPTURE_TUNNEL_KEY '')" ||
+				fail 1 "could not restore the capture tunnel"
+			return 0
+		fi
 		if [[ -f "$(path_bridge)" && "$(conf_get CAPTURE_TOPOLOGY local)" == bridge ]]; then
 			bridge_create "$(conf_get IFACES '')" || fail 1 "could not restore the capture bridge"
 			# The boot unit runs before Suricata. A synchronous restart here
@@ -1783,11 +1790,11 @@ cmd_iface() {
 	case "$sub" in
 	list)
 		[[ $# -eq 0 ]] || fail 2 "iface list: no arguments"
-		if [[ "$(conf_get CAPTURE_TOPOLOGY local)" == bridge ]]; then
-			echo "$CAPTURE_BRIDGE"
-		else
-			printf '%s\n' "${current[@]}"
-		fi
+		case "$(conf_get CAPTURE_TOPOLOGY local)" in
+		bridge) echo "$CAPTURE_BRIDGE" ;;
+		tunnel) echo "$CAPTURE_TUNNEL" ;;
+		*) printf '%s\n' "${current[@]}" ;;
+		esac
 		;;
 	add)
 		[[ $# -eq 1 ]] || fail 2 "iface add: an interface name is needed"
@@ -3398,6 +3405,7 @@ Control it
   start|stop|restart <id>         one component (ids: ${prog} help ids)
   reload suricata                 reload the rules without stopping
   mode ids|ips | mode status      Suricata mode; ips rolls back by itself unless you run: mode confirm
+  capture remote-script          print a mirror script for the sender
   iface list|add|remove [name]    capture interfaces
 
 Rules and alerts
@@ -3554,6 +3562,7 @@ ctl_dispatch() {
 	rules-facets) rules_facets "$@" ;;
 	rules-local) cmd_rules_local "$@" ;;
 	config-history) config_history "$@" ;;
+	capture) cmd_capture "$@" ;;
 	iface) cmd_iface "$@" ;;
 	mode) cmd_mode "$@" ;;
 	mode-confirm) cmd_mode_confirm "$@" ;;
@@ -3604,4 +3613,77 @@ ctl_main() {
 		ctl_verb_help "${CTL_ARGS[0]}" && exit 0
 	fi
 	audit_run "${CTL_ARGS[@]}"
+}
+
+# Print a script only. The operator chooses a dedicated mirror source on
+# the sending host. Refuse existing qdiscs instead of replacing their rules.
+cmd_capture() {
+	[[ $# == 1 && "$1" == remote-script ]] || fail 2 "capture: remote-script"
+	[[ "$(conf_get CAPTURE_TOPOLOGY local)" == tunnel ]] || fail 3 "capture remote-script needs CAPTURE_TOPOLOGY=tunnel"
+	local kind here peer key message
+	kind=$(conf_get CAPTURE_TUNNEL_TYPE gretap)
+	here=$(conf_get CAPTURE_TUNNEL_LOCAL "")
+	peer=$(conf_get CAPTURE_TUNNEL_REMOTE "")
+	key=$(conf_get CAPTURE_TUNNEL_KEY "")
+	message=$(tunnel_validate "$kind" "$here" "$peer" "$key") || fail 3 "$message"
+	tunnel_args "$kind" "$peer" "$here" "$key"
+	cat <<'HEADER'
+#!/bin/sh
+# dpistack mirror sender. Run as root on the authorized source host.
+# Usage: sh mirror.sh PORT [remove]
+set -eu
+HEADER
+	printf "sensor='%s'\nsender='%s'\n" "$here" "$peer"
+	cat <<'SOURCE'
+port=${1:-}
+dev=dpistack-tx0
+case "$port" in
+    ""|lo|"$dev"|-*|*[!a-zA-Z0-9_.-]*) echo "Supply a dedicated source port" >&2; exit 2 ;;
+esac
+[ "$#" -le 2 ] && [ "${2:-remove}" = remove ] || exit 2
+marker="dpistack:tx:$port:$sensor:$sender"
+if [ "${2:-}" = remove ]; then
+    ip -d -o link show dev "$dev" | awk -v m="$marker" '$NF == m {found=1} END {exit !found}' || exit 1
+    for direction in ingress egress; do
+        tc filter del dev "$port" "$direction" pref 49150 protocol all handle 1 matchall
+    done
+    if [ -z "$(tc filter show dev "$port" ingress)" ] && [ -z "$(tc filter show dev "$port" egress)" ]; then
+        tc qdisc del dev "$port" clsact
+    fi
+    ip link delete dev "$dev"
+    exit 0
+fi
+ip link show dev "$port" >/dev/null
+route=$(ip -4 route get "$sensor" from "$sender")
+uplink=$(printf '%s\n' "$route" | awk '{for(i=1;i<NF;i++) if($i=="dev") print $(i+1); exit}')
+if [ -z "$uplink" ] || [ "$uplink" = "$port" ] || [ "$uplink" = lo ]; then
+    echo "Use a source port separate from the route to the sensor" >&2
+    exit 1
+fi
+# Never replace a tunnel, a clsact qdisc or existing filters.
+SOURCE
+	# shellcheck disable=SC2016 # the sender expands dev
+	printf 'ip link add name "$dev"'
+	printf ' %s' "${TUNNEL_ARGS[@]}"
+	printf '\n'
+	cat <<'SOURCE'
+created=0
+cleanup() {
+    if [ "$created" = 1 ]; then tc qdisc del dev "$port" clsact || true; fi
+    ip link delete dev "$dev" || true
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+ip link set dev "$dev" alias "$marker"
+# Only change the queue on the new tunnel. Some default fq queues
+# discard mirrored ingress frames carrying receive timestamps.
+tc qdisc replace dev "$dev" root pfifo limit 1000
+ip link set dev "$dev" up
+tc qdisc add dev "$port" clsact
+created=1
+for direction in ingress egress; do
+    tc filter add dev "$port" "$direction" pref 49150 protocol all handle 1 matchall action mirred egress mirror dev "$dev"
+done
+trap - EXIT HUP INT TERM
+SOURCE
 }

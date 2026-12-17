@@ -514,6 +514,9 @@ cmd_install() {
 
 capture_reconcile() {
 	[[ "$DRY_RUN" != 1 ]] || return 0
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == local && -f "$(path_tunnel)" ]]; then
+		tunnel_remove || die 1 "could not remove the capture tunnel"
+	fi
 	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == local && -f "$(path_bridge)" ]]; then
 		bridge_remove || die 1 "could not remove the capture bridge"
 	fi
@@ -581,7 +584,6 @@ cmd_reconfigure() {
 
 	panel_password_apply
 	config_write_conf "$(path_conf)"
-	config_snapshot_applied
 	config_write_secrets "$(path_secrets)"
 
 	# A changed key can make a step install a package (nginx, a new version).
@@ -597,6 +599,8 @@ cmd_reconfigure() {
 	selinux_relabel_installed
 
 	capture_reconcile
+	# A failed apply must leave the previous snapshot so a retry still has a diff.
+	config_snapshot_applied
 	panel_report_metrics
 	echo "config applied"
 	return 0
@@ -722,6 +726,7 @@ cmd_uninstall() {
 			fi
 		fi
 		ips_fw_remove
+		tunnel_remove || die 1 "could not remove the capture tunnel"
 		bridge_remove || die 1 "could not remove the capture bridge"
 	fi
 	run systemctl disable dpistack-fw.service 2>/dev/null || true
@@ -952,7 +957,7 @@ require_root() {
 # The verbs that act on an installed system (section 4.5). `status` and
 # `reconfigure` also exist as installer commands: see dispatch_ctl.
 CTL_VERBS=(status start stop restart reload logs config-read config-write config-revert settings
-	reconfigure rules-update rules-sources rules-group rules-sid rules-search iface mode
+	reconfigure rules-update rules-sources rules-group rules-sid rules-search capture iface mode
 	mode-confirm mode-rollback fw panel-passwd test health runtime users backup diagnose version self-update update update-keys migrate help rules config info)
 
 # restricted_caller - the panel (and nothing else) comes through sudo as

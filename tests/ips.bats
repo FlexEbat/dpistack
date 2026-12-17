@@ -572,3 +572,92 @@ NET
 	[ "$status" -ne 77 ] || skip "kernel veth or bridge support is unavailable"
 	[ "$status" -eq 0 ]
 }
+
+tunnel_fixture() {
+	export MOCK_TUNNEL_STATE="$DPISTACK_ROOT/tunnel"
+	export MOCK_IP_ADDRS="enp2s0=192.0.2.1/24"
+	cat >"$CLOCK_BIN/tc" <<'STUB'
+#!/bin/sh
+echo "tc $*" >>"$MOCK_CALLS_LOG"
+if [ "$*" = "${MOCK_TC_FAIL:-}" ]; then exit 1; fi
+STUB
+	chmod +x "$CLOCK_BIN/tc"
+	export PATH="$CLOCK_BIN:$PATH"
+}
+
+@test "tunnel: all four device types, reversed sender endpoints, two mirror directions and no automatic execution" {
+	tunnel_fixture
+	mkdir -p "$(dirname "$CONF_FILE")"
+	cd "$REPO_DIR"
+	tunnel_call() {
+		bash -c 'source lib/paths.sh; source lib/common.sh; source lib/schema.sh; source lib/os.sh; source lib/ips.sh; "$@"' _ "$@"
+	}
+	for kind in gre gretap erspan vxlan; do
+		case "$kind" in
+		gre | gretap) tail_args="key 42" ;;
+		erspan) tail_args="key 42 seq erspan_ver 1 erspan 42" ;;
+		vxlan) tail_args="id 42 dstport 4789 nolearning" ;;
+		esac
+		: >"$MOCK_CALLS_LOG"
+		printf '%s\n' CAPTURE_TOPOLOGY=tunnel CAPTURE_TUNNEL_TYPE="$kind" CAPTURE_TUNNEL_LOCAL=192.0.2.1 CAPTURE_TUNNEL_REMOTE=192.0.2.2 CAPTURE_TUNNEL_KEY=42 >"$CONF_FILE"
+		tunnel_call tunnel_create "$kind" 192.0.2.1 192.0.2.2 42
+		grep -Fxq "ip link add name dpistack-tun0 type $kind local 192.0.2.1 remote 192.0.2.2 $tail_args" "$MOCK_CALLS_LOG"
+		"$CTL" capture remote-script >"$DPISTACK_ROOT/send"
+		run grep '^tc ' "$MOCK_CALLS_LOG"
+		[ "$status" -eq 1 ]
+		sh "$DPISTACK_ROOT/send" eth1
+		grep -Fxq "ip link add name dpistack-tx0 type $kind local 192.0.2.2 remote 192.0.2.1 $tail_args" "$MOCK_CALLS_LOG"
+		for direction in ingress egress; do
+			grep -Fq "tc filter add dev eth1 $direction pref 49150 protocol all handle 1 matchall action mirred egress mirror dev dpistack-tx0" "$MOCK_CALLS_LOG"
+		done
+		tunnel_call tunnel_remove
+	done
+	run sh "$DPISTACK_ROOT/send" enp2s0
+	[ "$status" -ne 0 ]
+	run sh "$DPISTACK_ROOT/send" missing
+	[ "$status" -ne 0 ]
+	MOCK_TC_FAIL="qdisc add dev eth1 clsact" run sh "$DPISTACK_ROOT/send" eth1
+	[ "$status" -ne 0 ]
+	grep -q 'ip link delete dev dpistack-tx0' "$MOCK_CALLS_LOG"
+	! grep -q 'tc qdisc del' "$MOCK_CALLS_LOG"
+}
+
+@test "tunnel: validation refuses missing or unsafe keys and invalid endpoints, with no network changes" {
+	tunnel_fixture
+	mkdir -p "$(dirname "$CONF_FILE")"
+	for spec in 'gre:' 'gre:4294967296' 'erspan:0' 'erspan:1024' 'vxlan:16777216' 'gretap:1;exit' 'unknown:42'; do
+		printf '%s\n' CAPTURE_TOPOLOGY=tunnel CAPTURE_TUNNEL_TYPE="${spec%:*}" CAPTURE_TUNNEL_LOCAL=192.0.2.1 CAPTURE_TUNNEL_REMOTE=192.0.2.2 CAPTURE_TUNNEL_KEY="${spec#*:}" >"$CONF_FILE"
+		run "$CTL" capture remote-script
+		[ "$status" -eq 3 ]
+	done
+	for peer in 192.0.2.1 127.0.0.1 225.0.0.1 192.0.2.999 192.0.02.2; do
+		printf '%s\n' CAPTURE_TOPOLOGY=tunnel CAPTURE_TUNNEL_LOCAL=192.0.2.1 CAPTURE_TUNNEL_REMOTE="$peer" CAPTURE_TUNNEL_KEY=42 >"$CONF_FILE"
+		run "$CTL" capture remote-script
+		[ "$status" -eq 3 ]
+	done
+	! grep -Eq '^ip link add|^tc ' "$MOCK_CALLS_LOG"
+}
+
+@test "tunnel: apply from settings, boot recovery, no takeover and return to local" {
+	tunnel_fixture
+	installed
+	local args=(CAPTURE_TOPOLOGY=tunnel CAPTURE_TUNNEL_LOCAL=192.0.2.1 CAPTURE_TUNNEL_REMOTE=192.0.2.2 CAPTURE_TUNNEL_KEY=42)
+	echo foreign >"$MOCK_TUNNEL_STATE"
+	run "$CTL" settings check "${args[@]}"
+	[ "$status" -eq 3 ]
+	[ "$(cat "$MOCK_TUNNEL_STATE")" = foreign ]
+	rm "$MOCK_TUNNEL_STATE"
+	MOCK_TUNNEL_UP_EXIT=1 run "$CTL" settings set --apply "${args[@]}"
+	[ "$status" -ne 0 ]
+	[ ! -e "$MOCK_TUNNEL_STATE" ]
+	"$CTL" settings set --apply "${args[@]}"
+	grep -q 'interface: dpistack-tun0' "$YAML"
+	[ "$("$CTL" iface list)" = dpistack-tun0 ]
+	rm "$MOCK_TUNNEL_STATE"
+	"$CTL" fw restore
+	"$CTL" fw restore
+	grep -q '^dpistack:rx:gretap' "$MOCK_TUNNEL_STATE"
+	"$CTL" settings set --apply CAPTURE_TOPOLOGY=local
+	[ ! -e "$MOCK_TUNNEL_STATE" ]
+	grep -q 'interface: enp2s0' "$YAML"
+}

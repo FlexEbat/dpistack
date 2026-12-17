@@ -19,6 +19,7 @@ suricata_home_net_value() {
 suricata_render_af_packet_block() {
 	local ifaces="${CONF[IFACES]:-}"
 	[[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == bridge ]] && ifaces="$CAPTURE_BRIDGE"
+	[[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == tunnel ]] && ifaces="$CAPTURE_TUNNEL"
 	local bpf="${CONF[BPF_FILTER]:-}"
 	local iface cluster_id=99 idx=0
 	local -a all=()
@@ -509,6 +510,7 @@ DROPIN
 }
 
 suricata_render_fw_unit() {
+	[[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == tunnel ]] && printf '[Unit]\nBefore=suricata.service\n'
 	# At early boot the bridge must wait for both device names to exist.
 	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == bridge ]]; then
 		local port device
@@ -591,6 +593,9 @@ suricata_mode_files_apply() {
 }
 
 step_suricata_check() {
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == tunnel ]]; then
+		tunnel_owned || return 1
+	fi
 	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == bridge ]]; then
 		[[ -f "$(path_bridge)" ]] && bridge_owned "$(ip -j -d addr show)" "${CONF[IFACES]}" || return 1
 	fi
@@ -728,11 +733,15 @@ suricata_ensure_threshold() {
 }
 
 step_suricata_apply() {
-	local new_bridge=0
+	local new_bridge=0 new_tunnel=0
+	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == tunnel && ! -f "$(path_tunnel)" ]]; then
+		new_tunnel=1
+	fi
 	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == bridge && ! -f "$(path_bridge)" ]]; then
 		new_bridge=1
 	fi
 	if ! suricata_apply_config; then
+		if ((new_tunnel)); then tunnel_remove || return 1; fi
 		if ((new_bridge)); then bridge_remove || return 1; fi
 		return 1
 	fi
@@ -790,6 +799,9 @@ suricata_apply_config() {
 	fi
 	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == bridge && "${DRY_RUN:-0}" != 1 ]]; then
 		bridge_create "${CONF[IFACES]}" || return 1
+	elif [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == tunnel && "${DRY_RUN:-0}" != 1 ]]; then
+		tunnel_create "${CONF[CAPTURE_TUNNEL_TYPE]}" "${CONF[CAPTURE_TUNNEL_LOCAL]}" \
+			"${CONF[CAPTURE_TUNNEL_REMOTE]}" "${CONF[CAPTURE_TUNNEL_KEY]}" || return 1
 	fi
 	write_rendered_file "$yaml_path" "$rendered_yaml" || return 1
 	write_rendered_file "$logrotate_path" "$(suricata_render_logrotate)"
