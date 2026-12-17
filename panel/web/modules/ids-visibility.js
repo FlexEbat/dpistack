@@ -1,5 +1,7 @@
 // Saved configuration is distinct from observed traffic. Missing settings
 // and counters must not imply that filtering or bypass is off.
+import { dropInterval, hourLoss } from "./ids-drops.js";
+import { homePairs } from "./ids-pairs.js";
 import { dateLocale, numberLocale } from "./i18n.js";
 
 export function capturePolicy(settings) {
@@ -65,6 +67,34 @@ export function renderBypass(area, res) {
   area.replaceChildren(flow, section("Queue bypass", "In IPS with NFQUEUE, traffic passes unchecked if no process is listening on the queue. This does not apply to IDS."));
 }
 
+// Policy and flows can arrive in either order. Retain only the addresses
+// and counts required to recompute the pair count after a settings refresh.
+export function pairPanel(area) {
+  let home;
+  let sample;
+  let endpoints = [];
+  function paint() {
+    if (sample) renderFlows(area, sample, homePairs(home, endpoints));
+  }
+  return {
+    settings(res) {
+      const row = Array.isArray(res?.keys) ? res.keys.find((key) => key?.key === "HOME_NET" && !key.secret) : null;
+      home = typeof row?.value === "string" ? row.value : null;
+      paint();
+    },
+    flows(res, now) {
+      endpoints = [];
+      sample = flowSample(res, now, endpoints);
+      paint();
+    },
+    clear() {
+      home = sample = null;
+      endpoints = [];
+      area.replaceChildren();
+    },
+  };
+}
+
 // Work with retained flow records, not bytes or packets. Only records with
 // both counters and some traffic have a known direction.
 const DAY = 86400000;
@@ -72,7 +102,7 @@ export function flowURL(now) {
   return "/api/eve?type=flow&limit=500&since=" + encodeURIComponent(new Date(now - DAY).toISOString());
 }
 
-export function flowSample(res, now) {
+export function flowSample(res, now, endpoints = []) {
   if (res?.available === false) return { error: "The event view is off." };
   if (res?.file_present === false) return { error: "eve.json does not exist yet: Suricata has not created it." };
   if (!Array.isArray(res?.events)) return { error: "No data" };
@@ -82,6 +112,7 @@ export function flowSample(res, now) {
     const flow = row?.event?.flow;
     if (row?.type !== "flow" || !flow || !(time >= now - DAY && time <= now)) continue;
     sample.total++;
+    endpoints.push([row.event.src_ip, row.event.dest_ip]);
     const app = String(row.event.app_proto || "").toLowerCase();
     if (app === "tls") sample.tls++;
     if (app === "quic") sample.quic++;
@@ -100,7 +131,7 @@ export function fraction(count, total) {
   return count + " / " + total + " · " + percent;
 }
 
-export function renderFlows(area, sample) {
+export function renderFlows(area, sample, pairs = null) {
   if (!sample.total) {
     area.replaceChildren(el("p", sample.error || "No flow records in this sample."));
     return;
@@ -110,5 +141,24 @@ export function renderFlows(area, sample) {
   const encrypted = section("Flows identified as TLS or QUIC", fraction(sample.tls + sample.quic, sample.total),
     "The sensor can observe timing and sizes but cannot decrypt the payload. Other encrypted protocols may also be present.");
   encrypted.append(el("small", "TLS " + sample.tls + " · QUIC " + sample.quic));
-  area.replaceChildren(direction, encrypted);
+  const local = section("Host pairs inside HOME_NET", pairs === null ? "No data" : pairs.toLocaleString(numberLocale()),
+    "Each pair of addresses inside the saved home networks counts once, including replies. If expected pairs are missing, check the mirror or capture mode.");
+  area.replaceChildren(direction, encrypted, local);
+}
+
+export function renderLoss(area, counters, metrics) {
+  const interval = dropInterval(counters);
+  const hour = hourLoss(metrics);
+  const pct = (share) => share.toLocaleString(numberLocale(), { style: "percent", maximumSignificantDigits: 3 });
+  const latest = section("Kernel drops in the latest interval", interval ? pct(interval.drops / interval.packets) : "No data");
+  if (interval) {
+    const time = (ms) => new Date(ms).toLocaleString(dateLocale());
+    latest.append(el("span", interval.drops.toLocaleString(numberLocale()) + " / " + interval.packets.toLocaleString(numberLocale())),
+      el("small", time(interval.start) + " – " + time(interval.end)));
+  }
+  const estimate = section("Estimated kernel drops over the last hour", hour ? pct(hour.share) : "No data",
+    "The estimate uses only intervals with both packet and drop rates.");
+  if (hour) estimate.append(el("small", "Intervals with both rates"), el("span", hour.matched + " / " + hour.total));
+  area.replaceChildren(latest, estimate, section("If capture drops persist",
+    "Check CAPTURE_THREADS and CAPTURE_RING_SIZE in Settings. Increase the ring size only if memory allows."));
 }

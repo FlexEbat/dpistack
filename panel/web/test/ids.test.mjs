@@ -25,7 +25,7 @@ test("missing counters, a gap in the current sample and unavailable rules are no
 function fixture() {
   const el = () => ({ children: [], append(...xs) { this.children.push(...xs); }, replaceChildren(...xs) { this.children = xs; } });
   globalThis.document = { createElement: el };
-  return { flows: el(), policy: el(), bypass: el(), cards: el(), rankings: el(), visibility: el(), coverage: el(), ports: el(), charts: el(), root: { hidden: true } };
+  return { flows: el(), policy: el(), bypass: el(), loss: el(), cards: el(), rankings: el(), visibility: el(), coverage: el(), ports: el(), charts: el(), root: { hidden: true } };
 }
 
 test("a partial failure leaves other readings, a manual check refreshes, and IPS clears the cards", async () => {
