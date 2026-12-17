@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v183** (2026-12-16)
-**Program version: v0.117.0**
+**Document version: v184** (2026-12-16)
+**Program version: v0.118.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
+- v0.118.0: Task 94 (18.110). Mode shows detection coverage by rule source.
 - v0.117.0: Task 94 (18.110). Added IDS capture, detection and visibility readings to Mode.
 - v0.116.0: Task 94 (18.110). Mode shows the active mode and shares the confirmed switch with Components.
 - v0.115.1: Fixed automatic certificate renewal through the installed command (18.77).
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
-- v0.115.0: task 88, final part (18.104). Receive GRE, GRETAP, ERSPAN and VXLAN mirrors and print a Linux sender script.
 - v0.111.0: task 88, first part (18.104). `dpistack test capture` says whether the sensor sees traffic of other hosts or only its own.
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v184: v0.118.0. Mode shows detection coverage by rule source. (18.110, D456)
 - v183: v0.117.0. Added IDS capture, detection and visibility readings to Mode. (18.110, D455)
 - v182: v0.116.0. Mode shows the active mode and shares the confirmed switch with Components. (18.110, D454)
 - v181: v0.115.1. Documented how the watchdog reaches certificate renewal and how the installed command is tested (D453).
 - v180: v0.115.0. Recorded the approved tunnel keys, remote script, real traffic checks and retry behavior (D451, D452).
-- v179: v0.114.0. Recorded bridge setup, boot recovery, the capture interface and the IPS queue in 18.104 (D450).
 
 ---
 
@@ -4702,7 +4702,8 @@ The HTTPS notice moves nowhere (a pop-up of the page); Security has a standing n
 | --- | --- |
 | D454 | **One switch for two screens.** Move the same controls between Components and Mode. Only users with `ips.manage` see the actions. One controller keeps the countdown running across navigation. Poll every five seconds on these screens and once a minute for the menu badge elsewhere. Keep the saved preference `ips` and redirect `#ips` to `#mode` without an extra history entry. |
 | D455 | **IDS readings (slice 2, v0.117.0).** Use the capture ports from `/api/system`, the current packet and kernel drop rates from `/api/metrics`, the enabled, disabled and local counts from `/api/rules/stats` and the existing visibility report from `/api/status`. Refresh every 30 seconds or with Check again. A gap in the current sample shows as missing. Hide IPS packet counters and recent blocks in IDS and keep the readiness checks, drop rule counts and offline tools available. |
+| D456 | **Detection coverage (slice 3, v0.118.0).** Show the merged set, local rules and each configured source from `/api/rules/stats` separately. A source may overlap another. The bar uses enabled, disabled and missing counts in that order. Show the last update or fetch time and age when known. A source without a download has no bar. Source names do not identify rule categories. |
 
 **Tests for slice 2.** The panel tests cover unavailable readings, zero rates, partial failures, manual refresh and a late reply after leaving IDS. A development panel with a simulated sensor was checked at 1440, 768 and 390 pixels.
 
-**Remaining in task 94.** Alert summaries, the seven day review of drop rules, detailed coverage and capture history, intentional exclusions and the IDS defaults of D393.
+**Remaining in task 94.** Alert summaries, the seven day review of drop rules, coverage by rule category and capture history, intentional exclusions and the IDS defaults of D393.

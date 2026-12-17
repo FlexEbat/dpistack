@@ -165,6 +165,7 @@
   "CPU, memory, disk, interfaces and the panel itself": "Процессор, память, диск, интерфейсы и сама панель",
   "CPUs for the detection worker threads, for example 2-5,8. Empty: the system decides.": " Процессоры для рабочих потоков детектирования, например 2-5,8. Пусто: решает система.",
   "Detection": "Обнаружение",
+  "Detection coverage": "Охват правилами обнаружения",
   "Enabled rules": "Включённые правила",
   "Enabled local rules": "Включённые локальные правила",
   "Check again": "Проверить ещё раз",

@@ -3,6 +3,7 @@
 import { numberLocale } from "./i18n.js";
 import { renderVisibility } from "./network.js";
 import { tickets } from "./poll.js";
+import { renderCoverage } from "./ids-coverage.js";
 
 function rate(series) {
   const value = series?.available && series.values?.at(-1);
@@ -62,6 +63,7 @@ export function draw(areas, [system, metrics, stats, status]) {
     ]),
   );
   renderVisibility(status, areas.visibility);
+  renderCoverage(areas.coverage, stats);
 }
 
 // The parent already polls readiness. Read the slower sources only on entry,
@@ -77,6 +79,7 @@ export function idsPanel(api, areas, onError) {
       areas.root.hidden = true;
       areas.cards.replaceChildren();
       areas.visibility.replaceChildren();
+      areas.coverage.replaceChildren();
       return;
     }
     if (!force && active && Date.now() < next) return;

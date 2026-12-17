@@ -256,7 +256,7 @@ const SCREENS = {
   ips: () =>
     startIps(
       api,
-      { ids: { root: $("ids-panel"), cards: $("ids-cards"), visibility: $("ids-visibility") },
+      { ids: { root: $("ids-panel"), cards: $("ids-cards"), visibility: $("ids-visibility"), coverage: $("ids-coverage") },
         ipsOnly: [$("ips-live"), $("ips-latest")], refresh: $("ips-refresh"),
         error: $("ips-error"), summary: $("ips-summary"), checks: $("ips-checks"), counters: $("ips-counters"), rules: $("ips-rules"), blocked: $("ips-blocked"), sids: $("ips-sids"), run: $("ips-run"), note: $("ips-test-note"), result: $("ips-test-result"), pcap: { file: $("ips-pcap-file"), run: $("ips-pcap-run"), msg: $("ips-pcap-msg"), result: $("ips-pcap-result") }, hosts: { block: $("ips-block"), allow: $("ips-allow"), address: $("ips-host-address"), days: $("ips-host-days"), note: $("ips-host-note"), addBlock: $("ips-host-block"), addAllow: $("ips-host-allow"), msg: $("ips-host-msg") } },
       showLogin,
