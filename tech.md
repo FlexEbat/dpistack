@@ -4713,6 +4713,8 @@ The HTTPS notice moves nowhere (a pop-up of the page); Security has a standing n
 
 **Tests for slices 5 and 6.** Check severity counts, age boundaries, missing and capped samples, duplicate addresses, ties and the five item limit. The development panel used seven sample alerts at 390, 768 and 1440 pixels. Choosing a rule and an address opened Events with each corresponding filter.
 
+**Navigation regression (v0.123.0).** During browser checks a second navigation interrupted an animation and rejected its ready promise. A superseded transition skips screen startup and handles only its expected AbortError. A rapid navigation test checks that the final menu choice and URL agree and that the browser reports no script errors.
+
 **Tests for slices 7 and 8.** Check saved and missing settings, disabled file logging, delayed replies after leaving IDS, zero and absent bypass counts, time boundaries, incomplete packet counters and an unclassified connection on port 443. The development panel displayed 71 TLS and 24 QUIC records among 180 flows at 390, 768 and 1440 pixels.
 
 **Remaining in task 94.** The seven day review of drop rules, coverage by rule category, historical packet rates for individual interfaces, further visibility checks and the IDS defaults of D393.
