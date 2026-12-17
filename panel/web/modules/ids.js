@@ -4,6 +4,7 @@ import { numberLocale } from "./i18n.js";
 import { renderVisibility } from "./network.js";
 import { portRates, portTable, captureCharts } from "./ids-quality.js";
 import { alertURL, recentAlerts, renderRankings } from "./ids-alerts.js";
+import { renderPolicy, renderBypass } from "./ids-visibility.js";
 import { tickets } from "./poll.js";
 import { renderCoverage } from "./ids-coverage.js";
 
@@ -90,12 +91,28 @@ export function draw(areas, [system, metrics, stats, status, summary]) {
 // on manual refresh and once per sampling interval while in IDS.
 export function idsPanel(api, areas, onError) {
   const seq = tickets();
+  // Reading all settings can be slow. It must not delay the live readings.
+  const policy = tickets();
+  async function loadPolicy() {
+    const ticket = policy.next();
+    try {
+      const settings = await api("/api/settings");
+      if (policy.current(ticket)) renderPolicy(areas.policy, settings);
+    } catch (err) {
+      if (!policy.current(ticket)) return;
+      if (err.status === 401) return onError(err);
+      renderPolicy(areas.policy, null);
+    }
+  }
   let previous;
   let active = false;
   let next = 0;
   async function update(ids, force = false) {
     if (!ids) {
       seq.next();
+      policy.next();
+      areas.policy.replaceChildren();
+      areas.bypass.replaceChildren();
       active = false;
       areas.root.hidden = true;
       areas.cards.replaceChildren();
@@ -108,6 +125,7 @@ export function idsPanel(api, areas, onError) {
       return;
     }
     if (!force && active && Date.now() < next) return;
+    if (!active || force) loadPolicy();
     active = true;
     const now = Date.now();
     next = now + 30000;
@@ -120,12 +138,14 @@ export function idsPanel(api, areas, onError) {
       api("/api/status"),
       api("/api/metrics?range=24h"),
       api(alertURL(now)),
+      api("/api/eve?type=stats&limit=1"),
     ]);
     if (!seq.current(ticket)) return;
     const denied = results.find((r) => r.status === "rejected" && r.reason?.status === 401);
     if (denied) return onError(denied.reason);
-    const [sample, metrics, stats, status, history, eve] = results.map((r) => r.value);
+    const [sample, metrics, stats, status, history, eve, counters] = results.map((r) => r.value);
     draw(areas, [sample?.system, metrics, stats, status, recentAlerts(eve, now)]);
+    renderBypass(areas.bypass, counters);
     previous = portRates(sample?.system?.interfaces, previous, sample?.time);
     areas.ports.replaceChildren(portTable(previous.rows));
     areas.charts.replaceChildren(...captureCharts(history));

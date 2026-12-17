@@ -119,6 +119,8 @@ In IDS, **Capture** lists monitored interfaces and packet rates. Capture drops m
 
 The two lists rank up to five rules and five addresses by alert count. Each address counts once per alert, whether it sent or received traffic. Select a rule number or address to copy it or search Events.
 
+**Inspection limits** shows the saved packet filter, event file settings and offload policy. A blank filter admits all packets that reach the capture interface. The latest bypass counter appears with its sample time when available. Choose **Check again** after saving settings.
+
 **Capture quality** shows packet and drop rates across the sensor for the last 24 hours. The interface table tracks incoming packets separately. Leave Mode open for two readings to see rates. A dash means no rate can be calculated yet. If losses continue, check interface errors and CPU load before increasing capture buffers.
 
 By default Suricata works as IDS: it watches traffic and blocks nothing. `dpistack mode ips` turns it into IPS: through NFQUEUE (`IPS_METHOD=nfq`, rules in a separate `DPISTACK` chain that is restored at boot) or with pairs of interfaces (`afpacket`). The rules use `--queue-bypass`, so stopping Suricata does not cut the network. The switch must be confirmed with `dpistack mode-confirm` within 120 seconds (`--confirm-timeout`, 10 to 3600): otherwise the mode goes back to IDS by itself and the rules are removed. `dpistack mode status [--json]` shows the mode, the method and the countdown. Other people's chains and rules are not touched; traffic is blocked by your rules with the `drop` action (`drop.conf`), none are created for you.

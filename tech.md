@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v188** (2026-12-17)
-**Program version: v0.121.0**
+**Document version: v189** (2026-12-17)
+**Program version: v0.122.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Keep the five most recent entries. Older versions are in the Git history.
+- v0.122.0: Task 94 (18.110). Mode shows saved capture settings and explains inspection limits.
 - v0.121.0: Task 94 (18.110). Mode links the most frequent alert rules and hosts to Events.
 - v0.120.0: Task 94 (18.110). Mode counts recent IDS alerts by severity.
 - v0.119.0: Task 94 (18.110). Mode shows capture quality over 24 hours and rates by interface.
 - v0.118.0: Task 94 (18.110). Mode shows detection coverage by rule source.
-- v0.117.0: Task 94 (18.110). Added IDS capture, detection and visibility readings to Mode.
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v189: v0.122.0. Mode shows saved capture settings and explains inspection limits. (18.110, D461)
 - v188: v0.121.0. Mode links the most frequent alert rules and hosts to Events. (18.110, D460)
 - v187: v0.120.0. Mode counts recent IDS alerts by severity. (18.110, D459)
 - v186: Task branches can merge directly into main through a tested pull request (12.3, D458).
 - v185: v0.119.0. Mode shows capture quality over 24 hours and rates by interface. (18.110, D457)
-- v184: v0.118.0. Mode shows detection coverage by rule source. (18.110, D456)
 
 ---
 
@@ -4704,6 +4704,7 @@ The HTTPS notice moves nowhere (a pop-up of the page); Security has a standing n
 | D457 | **Capture quality (slice 4, v0.119.0).** Show sensor packet and kernel drop rates from `/api/metrics?range=24h`, using Unix seconds for the time grid. Show incoming packet and drop totals for capture ports from `/api/system`. Compute rates by interface name over consecutive observations in the open screen. Leave gaps on reset, missing data or intervals over 90 seconds. The interface totals and the sensor series measure different things. |
 | D459 | **IDS alerts (slice 5, v0.120.0).** Request the last 24 hours from `/api/eve?type=alert` with the existing limit of 500. Count retained alerts by severity. Distinguish an unavailable reader, a missing log, an empty window and a full buffer. Do not infer rule actions from alert text. |
 | D460 | **Alert rankings (slice 6, v0.121.0).** Rank five rule numbers and five addresses from the same 24 hour sample as the severity card. Count each address once per alert even if it is both endpoints. Ties favor the most recent occurrence. Use the existing pivot menu to copy the value or search Events. |
+| D461 | **Inspection limits (slice 7, v0.122.0).** Show saved BPF, event file and offload settings from `/api/settings` on entry and manual refresh. Read the newest `flow.bypassed` scalar from EVE stats with its sample time. Missing counts remain unknown. Explain queue bypass separately. Interface and capture counters have different scopes, so their difference cannot establish the fraction removed by the filter. |
 
 **Tests for slice 2.** The panel tests cover unavailable readings, zero rates, partial failures, manual refresh and a late reply after leaving IDS. A development panel with a simulated sensor was checked at 1440, 768 and 390 pixels.
 
@@ -4711,4 +4712,4 @@ The HTTPS notice moves nowhere (a pop-up of the page); Security has a standing n
 
 **Tests for slices 5 and 6.** Check severity counts, age boundaries, missing and capped samples, duplicate addresses, ties and the five item limit. The development panel used seven sample alerts at 390, 768 and 1440 pixels. Choosing a rule and an address opened Events with each corresponding filter.
 
-**Remaining in task 94.** The seven day review of drop rules, coverage by rule category, historical packet rates for individual interfaces, intentional exclusions and the IDS defaults of D393.
+**Remaining in task 94.** The seven day review of drop rules, coverage by rule category, historical packet rates for individual interfaces, further visibility checks and the IDS defaults of D393.
