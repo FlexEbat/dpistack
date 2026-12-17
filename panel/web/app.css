@@ -697,3 +697,10 @@ body[data-tour] #nav button[data-view]:not(.tour-lit) { opacity: 0.5; }
 .prefs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s4); margin: var(--s4) 0; }
 .prefs-grid label { display: grid; gap: var(--s1); }
 .prefs-grid label.switch { display: flex; align-items: center; gap: var(--s2); }
+
+/* Mode shares the switching controls with Components. */
+#page-mode .card { display: grid; gap: var(--s3); }
+#ids-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--s4); }
+.ids-card dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2) var(--s3); }
+.ids-card dt { color: var(--text-2); overflow-wrap: anywhere; }
+.ids-card dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }

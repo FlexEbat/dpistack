@@ -3,6 +3,7 @@
 // capture offline. The separate mode controller handles confirmation
 // and the countdown on both Mode and Components. Only a 401 signs the user out.
 
+import { idsPanel } from "./ids.js";
 import { dateLocale } from "./i18n.js";
 import { headline, checkRows, counterRows, NO_COUNTERS, ruleLines, parseSids, requestedText, testSummary, hostRows, hostBody, pcapFileProblem, pcapSummary, pcapAlertRows, pcapProtocolRows } from "./ips-model.js";
 
@@ -124,18 +125,30 @@ export function start(api, areas, onError) {
     areas.error.textContent = err.message;
   }
 
-  async function once() {
+  const updateIds = areas.ids && idsPanel(api, areas.ids, onError);
+  const refresh = () => once(true);
+  if (areas.refresh) areas.refresh.onclick = refresh;
+
+  async function once(force = false) {
     if (busy) return;
     busy = true;
+    if (areas.refresh) areas.refresh.disabled = true;
     try {
       const st = await api("/api/ips");
       if (!running) return;
       areas.error.textContent = "";
       render(st, areas);
+      const ids = st.mode === "ids";
+      if (areas.ipsOnly) for (const section of areas.ipsOnly) section.hidden = ids;
+      updateIds?.(ids, force);
     } catch (err) {
-      if (running) fail(err);
+      if (running) {
+        updateIds?.(false);
+        fail(err);
+      }
     } finally {
       busy = false;
+      if (running && areas.refresh) areas.refresh.disabled = false;
     }
   }
 
@@ -275,6 +288,8 @@ export function start(api, areas, onError) {
   timer = setInterval(once, POLL_MS);
   return () => {
     running = false;
+    updateIds?.(false);
+    if (areas.refresh) areas.refresh.onclick = null;
     if (hosts) {
       hosts.addBlock.removeEventListener("click", onBlock);
       hosts.addAllow.removeEventListener("click", onAllow);

@@ -44,7 +44,7 @@ function renderTopology(stages, area) {
   area.replaceChildren(flow);
 }
 
-function renderVisibility(status, area) {
+export function renderVisibility(status, area) {
   const check = watchdogCheck(status, "suricata.capture");
   area.hidden = !check;
   if (!check) return area.replaceChildren();
