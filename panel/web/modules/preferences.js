@@ -9,7 +9,7 @@ export const START_STORE_KEY = "dpistack.start";
 // The screens of the menu, in its order, with the names the menu shows.
 export const SCREENS = [
   ["overview", "Overview"], ["alerts", "Alerts"], ["events", "Events"], ["traffic", "Traffic"], ["network", "Network"],
-  ["metrics", "Metrics"], ["history", "History"], ["rules", "Rules"], ["exceptions", "Exceptions"], ["ips", "IPS"],
+  ["metrics", "Metrics"], ["history", "History"], ["rules", "Rules"], ["exceptions", "Exceptions"], ["ips", "Mode"],
   ["tests", "Tests"], ["components", "Components"], ["logs", "Logs"], ["backups", "Backups"], ["configs", "Configs"],
   ["settings", "Settings"], ["audit", "Audit"], ["security", "Security"], ["account", "Account"],
 ];

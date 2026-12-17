@@ -1,0 +1,94 @@
+// Passive capture on Mode. A gap at the end of a series is not zero, and
+// an old measurement must not be presented as a current rate.
+import { numberLocale } from "./i18n.js";
+import { renderVisibility } from "./network.js";
+import { tickets } from "./poll.js";
+
+function rate(series) {
+  const value = series?.available && series.values?.at(-1);
+  return Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+export function readings(system, metrics, stats) {
+  const interfaces = system?.interfaces || [];
+  const selected = interfaces.filter((item) => item.capture === true);
+  const set = stats?.ruleset;
+  return {
+    interfaces: interfaces.some((item) => typeof item.capture === "boolean") ? selected : null,
+    packets: rate(metrics?.series?.pps),
+    drops: rate(metrics?.series?.drops),
+    enabled: set?.present ? set.enabled : null,
+    disabled: set?.present ? set.disabled : null,
+    local: stats?.local?.enabled,
+  };
+}
+
+function value(n) {
+  if (!Number.isFinite(n)) return "No data";
+  if (n > 0 && n < 0.01) return "< " + (0.01).toLocaleString(numberLocale());
+  return n.toLocaleString(numberLocale(), { maximumFractionDigits: 2 });
+}
+
+function card(title, rows) {
+  const box = document.createElement("section");
+  box.className = "card ids-card";
+  const heading = document.createElement("h3");
+  heading.textContent = title;
+  const list = document.createElement("dl");
+  for (const [label, text] of rows) {
+    const term = document.createElement("dt");
+    term.textContent = label;
+    const data = document.createElement("dd");
+    data.textContent = text;
+    list.append(term, data);
+  }
+  box.append(heading, list);
+  return box;
+}
+
+export function draw(areas, [system, metrics, stats, status]) {
+  const r = readings(system, metrics, stats);
+  const ports = r.interfaces?.map((item) => [item.name, item.state || "unknown"]);
+  areas.cards.replaceChildren(
+    card("Capture", [
+      ...(ports?.length ? ports : [["Interfaces", ports ? "no interface is captured" : "No data"]]),
+      ["Packets per second", value(r.packets)],
+      ["Packet drops per second", value(r.drops)],
+    ]),
+    card("Detection", [
+      ["Enabled rules", value(r.enabled)],
+      ["Disabled rules", value(r.disabled)],
+      ["Enabled local rules", value(r.local)],
+    ]),
+  );
+  renderVisibility(status, areas.visibility);
+}
+
+// The parent already polls readiness. Read the slower sources only on entry,
+// on manual refresh and once per sampling interval while in IDS.
+export function idsPanel(api, areas, onError) {
+  const seq = tickets();
+  let active = false;
+  let next = 0;
+  async function update(ids, force = false) {
+    if (!ids) {
+      seq.next();
+      active = false;
+      areas.root.hidden = true;
+      areas.cards.replaceChildren();
+      areas.visibility.replaceChildren();
+      return;
+    }
+    if (!force && active && Date.now() < next) return;
+    active = true;
+    next = Date.now() + 30000;
+    const ticket = seq.next();
+    const results = await Promise.allSettled(["/api/system", "/api/metrics?range=1h", "/api/rules/stats", "/api/status"].map((url) => api(url)));
+    if (!seq.current(ticket)) return;
+    const denied = results.find((r) => r.status === "rejected" && r.reason?.status === 401);
+    if (denied) return onError(denied.reason);
+    draw(areas, results.map((r) => r.value));
+    areas.root.hidden = false;
+  }
+  return update;
+}

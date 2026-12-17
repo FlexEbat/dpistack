@@ -58,6 +58,23 @@ afterEach(() => {
 const ids = { mode: "ids", method: "nfq", pending: false, remaining_sec: 0 };
 const pending = (n) => ({ mode: "ips", method: "nfq", pending: true, remaining_sec: n });
 
+test("the menu follows the live mode and a rollback without a second controller", async () => {
+  responses = [ids, pending(2), ids];
+  const els = { ...makeEls(), badge: el(), active: () => false };
+  stop = start(api, els, () => {});
+  await settle();
+  assert.equal(els.badge.textContent, "IDS");
+  mock.timers.tick(55000);
+  assert.equal(calls.length, 1);
+  mock.timers.tick(5000);
+  await settle();
+  assert.equal(els.badge.textContent, "IPS");
+  mock.timers.tick(2000);
+  mock.timers.tick(3000);
+  await settle();
+  assert.equal(els.badge.textContent, "IDS");
+});
+
 test("idle IDS: IPS button on, IDS button off, no confirm button", async () => {
   responses = [ids];
   const els = makeEls();
