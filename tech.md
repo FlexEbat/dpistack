@@ -4731,4 +4731,6 @@ The HTTPS notice moves nowhere (a pop-up of the page); Security has a standing n
 
 **Tests for slices 11 and 12.** Check unequal flow sizes, missing and unsafe counters, empty TLS records, repeated names and time boundaries. Check the development panel with 95 of 180 flows identified as TLS or QUIC, 91.2% of the bytes and two TLS events, then remove one server name.
 
+**Compatibility check.** The distribution replay caught missing arp and ldap EVE loggers on Suricata 7.0.3. Render the preset without those two types on 7.x, retaining the requested list for 8.x. Both templates and offline decoding were also checked locally with 7.0.10 and 8.0.8.
+
 **Completion checks.** Verify default precedence, action parsing, class counts, SID batching, missing readings, duplicate flows, rate gaps, resets, persistence and explicit configuration changes. Replay two synthetic UDP datagrams offline in GRE and ERSPAN II through Suricata 8.0.8. The engine accepted the production, analysis and test templates and logged both inner source addresses with action allowed for a drop rule. GitHub CI repeats the replay using the distribution engine. Verify the panel with an isolated development sensor at 390, 768 and 1440 pixels. The simulation stages changes without applying them to a live network.
