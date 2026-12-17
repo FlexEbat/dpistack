@@ -17,6 +17,8 @@ setup() {
 	mkdir -p "$E"
 	printf 'ID=ubuntu\nID_LIKE=debian\n' >"$E/os-release"
 	TLS="$E/dpistack/tls"
+	# The watchdog uses the installed CLI. The verbs helper skips dispatch_ctl.
+	INSTALLED_CTL="$DPISTACK_ROOT/usr/local/sbin/dpistack"
 }
 
 teardown() {
@@ -105,11 +107,11 @@ unit() { cat "$E/systemd/system/dpistack-panel.service"; }
 @test "renew leaves a fresh certificate and --force makes a new one" {
 	install_base --set PANEL_TLS=selfsigned
 	a=$(openssl x509 -in "$TLS/panel.crt" -noout -fingerprint -sha256)
-	run "$CTL" tls renew
+	run "$INSTALLED_CTL" tls renew
 	[ "$status" -eq 0 ]
 	[[ "$output" == *"nothing to renew"* ]]
 	[ "$a" = "$(openssl x509 -in "$TLS/panel.crt" -noout -fingerprint -sha256)" ]
-	run "$CTL" tls renew --force
+	run "$INSTALLED_CTL" tls renew --force
 	[ "$status" -eq 0 ]
 	[[ "$output" == *"renewed panel"* ]]
 	[ "$a" != "$(openssl x509 -in "$TLS/panel.crt" -noout -fingerprint -sha256)" ]
@@ -120,7 +122,7 @@ unit() { cat "$E/systemd/system/dpistack-panel.service"; }
 	openssl req -x509 -nodes -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -days 10 \
 		-keyout "$TLS/panel.key" -out "$TLS/panel.crt" -subj "/CN=old" 2>/dev/null
 	a=$(openssl x509 -in "$TLS/panel.crt" -noout -fingerprint -sha256)
-	run "$CTL" tls renew
+	run "$INSTALLED_CTL" tls renew
 	[ "$status" -eq 0 ]
 	[[ "$output" == *"renewed panel"* ]]
 	[ "$a" != "$(openssl x509 -in "$TLS/panel.crt" -noout -fingerprint -sha256)" ]
@@ -131,7 +133,7 @@ unit() { cat "$E/systemd/system/dpistack-panel.service"; }
 @test "renew makes a missing certificate" {
 	install_base --set PANEL_TLS=selfsigned
 	rm -f "$TLS/panel.crt" "$TLS/panel.key"
-	run "$CTL" tls renew
+	run "$INSTALLED_CTL" tls renew
 	[ "$status" -eq 0 ]
 	[ -f "$TLS/panel.crt" ]
 	[ -f "$TLS/panel.key" ]
@@ -146,7 +148,7 @@ unit() { cat "$E/systemd/system/dpistack-panel.service"; }
 	[ "$status" -eq 0 ]
 	unit | grep -q -- "-tls-cert $DPISTACK_ROOT/srv/my.crt -tls-key $DPISTACK_ROOT/srv/my.key"
 	[ ! -e "$TLS/panel.crt" ]
-	run "$CTL" tls renew --force
+	run "$INSTALLED_CTL" tls renew --force
 	[ "$status" -eq 0 ]
 	[[ "$output" == *"nothing to renew"* ]]
 	[ "$a" = "$(openssl x509 -in "$DPISTACK_ROOT/srv/my.crt" -noout -fingerprint -sha256)" ]

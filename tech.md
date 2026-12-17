@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v180** (2026-12-16)
-**Program version: v0.115.0**
+**Document version: v181** (2026-12-16)
+**Program version: v0.115.1**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
+- v0.115.1: Fixed automatic certificate renewal through the installed command (18.77).
 Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
 - v0.115.0: task 88, final part (18.104). Receive GRE, GRETAP, ERSPAN and VXLAN mirrors and print a Linux sender script.
 - v0.114.0: task 88, fourth part (18.104). Bridge capture joins two dedicated ports and supports timed NFQUEUE IPS.
 - v0.113.0: task 88, third part (18.104). Added the capture topology setting. Gateway forwarding uses the shared rollback timer.
-- v0.112.0: task 88, second part (18.104). The watchdog checks capture visibility and Network shows the result.
 - v0.111.0: task 88, first part (18.104). `dpistack test capture` says whether the sensor sees traffic of other hosts or only its own.
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v181: v0.115.1. Documented how the watchdog reaches certificate renewal and how the installed command is tested (D453).
 - v180: v0.115.0. Recorded the approved tunnel keys, remote script, real traffic checks and retry behavior (D451, D452).
 - v179: v0.114.0. Recorded bridge setup, boot recovery, the capture interface and the IPS queue in 18.104 (D450).
 - v178: v0.113.0. Recorded CAPTURE_TOPOLOGY and the gateway confirmation and recovery in 18.104 (D448, D449).
 - v177: v0.112.0. Added `suricata.capture` and the Network card (18.104, D447). Workflow package installs use only the Ubuntu runner archive to avoid failures in unrelated vendor feeds.
-- v176: v0.111.0. Task 88 started, 18.104 with decision D446. `dev` holds v0.109.0 to v0.111.0, nothing is merged.
 
 ---
 
@@ -2884,6 +2884,7 @@ Open: the state of triage (acknowledged, snoozed) does not silence a delivery (d
 | D205 | **The key is replaced first, then the certificate.** Both are written as `.new` files and moved; a reader that loads between the two moves sees a pair that does not match and keeps what it had |
 | D206 | **The panel reloads by file time, not by a signal.** No restart of the panel (and no dropped sessions) at a renewal; the check costs two `stat` calls per handshake |
 | D207 | **The scrape does not check the name.** The collector reaches the panel at `127.0.0.1`, which a certificate for the host name never carries as the name asked for; the traffic does not leave the host. The token is still required |
+| D453 | **Renewal through the installed command (v0.115.1).** Register `tls` in the installer dispatcher, command list and shell completion. The watchdog runs `dpistack tls renew` as root. The panel remains barred from certificate management. Exercise the installed command with fresh, expiring, missing and externally supplied certificates because the verbs test helper bypasses the installer dispatcher. |
 
 ### 18.78 Task 66: a certificate is mandatory (v0.61.0)
 

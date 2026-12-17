@@ -23,7 +23,7 @@ RULES_SEARCH_MAX=50
 CTL_ALL_VERBS=(status start stop restart reload logs config-read config-write config-revert config-history
 	settings self-update update migrate reconfigure rules-update rules-sources rules-group rules-sid rules-search rules-stats
 	rules-history rules-describe rules-find rules-facets rules-local exceptions alerts geoip tokens security capture iface mode
-	mode-confirm ips fw panel-passwd test health diagnose runtime users backup version help rules config info)
+	mode-confirm ips fw panel-passwd test health diagnose runtime users backup tls version help rules config info)
 
 ctl_usage() {
 	cat <<'USAGE'

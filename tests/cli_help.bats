@@ -138,9 +138,11 @@ teardown() {
 		COMP_WORDS=(dpistack restart sur); COMP_CWORD=2; _dpistack; printf "%s\n" "${COMPREPLY[@]}"
 		COMP_WORDS=(dpistack config read thr); COMP_CWORD=3; _dpistack; printf "%s\n" "${COMPREPLY[@]}"
 		COMP_WORDS=(dpistack rules fi); COMP_CWORD=2; _dpistack; printf "%s\n" "${COMPREPLY[@]}"
+		COMP_WORDS=(dpistack tls re); COMP_CWORD=2; _dpistack; printf "%s\n" "${COMPREPLY[@]}"
 	' _ "$REPO_DIR"
 	[ "$status" -eq 0 ]
 	[[ "$output" == *"restart"* && "$output" == *"suricata"* && "$output" == *"threshold.config"* && "$output" == *"find"* ]]
+	[[ "$output" == *"renew"* ]]
 }
 
 @test "the install puts the completion file in place and uninstall takes it away" {
