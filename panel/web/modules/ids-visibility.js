@@ -95,40 +95,80 @@ export function pairPanel(area) {
   };
 }
 
-// Work with retained flow records, not bytes or packets. Only records with
-// both counters and some traffic have a known direction.
 const DAY = 86400000;
-export function flowURL(now) {
-  return "/api/eve?type=flow&limit=500&since=" + encodeURIComponent(new Date(now - DAY).toISOString());
+export function sampleURL(type, now) {
+  return `/api/eve?type=${type}&limit=500&since=${encodeURIComponent(new Date(now - DAY).toISOString())}`;
 }
 
-export function flowSample(res, now, endpoints = []) {
-  if (res?.available === false) return { error: "The event view is off." };
-  if (res?.file_present === false) return { error: "eve.json does not exist yet: Suricata has not created it." };
-  if (!Array.isArray(res?.events)) return { error: "No data" };
-  const sample = { total: 0, known: 0, oneWay: 0, tls: 0, quic: 0 };
+function sampleError(res) {
+  if (res?.available === false) return "The event view is off.";
+  if (res?.file_present === false) return "eve.json does not exist yet: Suricata has not created it.";
+  return Array.isArray(res?.events) ? null : "No data";
+}
+
+function recent(row, type, now) {
+  const time = Date.parse(row?.time);
+  return row?.type === type && time >= now - DAY && time <= now;
+}
+
+// A TLS event can have an empty tls object. It still belongs in the
+// denominator. Do not retain server names or correlate events with flows.
+export function tlsSample(res, now) {
+  const error = sampleError(res);
+  if (error) return { error };
+  let total = 0, named = 0;
   for (const row of res.events) {
-    const time = Date.parse(row?.time);
+    if (!recent(row, "tls", now)) continue;
+    const tls = row.event?.tls;
+    if (!tls || typeof tls !== "object" || Array.isArray(tls)) continue;
+    total++;
+    if (typeof tls.sni === "string" && tls.sni.trim()) named++;
+  }
+  return { total, named };
+}
+
+export function renderTLS(area, sample) {
+  const value = sample.error || (sample.total ? fraction(sample.named, sample.total) : "No TLS events in this sample.");
+  area.replaceChildren(section("TLS events with a server name", value,
+    "Up to 500 TLS events from the last 24 hours. The server name (SNI) may be absent from the log even when TLS traffic is present."),
+    section("What remains visible",
+      "Timing, sizes and sometimes a server name or a JA3 client fingerprint can be logged. The panel cannot read encrypted content or confirm DNS over HTTPS from a server name alone."));
+}
+
+// Only records with both counters and some traffic have a known direction.
+export function flowSample(res, now, endpoints = []) {
+  const error = sampleError(res);
+  if (error) return { error };
+  const sample = { total: 0, known: 0, oneWay: 0, tls: 0, quic: 0, bytes: 0, encryptedBytes: 0, measured: 0 };
+  for (const row of res.events) {
     const flow = row?.event?.flow;
-    if (row?.type !== "flow" || !flow || !(time >= now - DAY && time <= now)) continue;
+    if (!flow || !recent(row, "flow", now)) continue;
     sample.total++;
     endpoints.push([row.event.src_ip, row.event.dest_ip]);
     const app = String(row.event.app_proto || "").toLowerCase();
     if (app === "tls") sample.tls++;
     if (app === "quic") sample.quic++;
+    const counts = [flow.bytes_toserver, flow.bytes_toclient];
+    if (counts.every((n) => Number.isSafeInteger(n) && n >= 0)) {
+      const size = counts[0] + counts[1];
+      sample.measured++;
+      sample.bytes += size;
+      if (app === "tls" || app === "quic") sample.encryptedBytes += size;
+    }
     const up = flow.pkts_toserver;
     const down = flow.pkts_toclient;
     if (![up, down].every((v) => Number.isSafeInteger(v) && v >= 0) || up + down === 0) continue;
     sample.known++;
     if (up === 0 || down === 0) sample.oneWay++;
   }
+  if (!Number.isSafeInteger(sample.bytes)) sample.bytes = sample.encryptedBytes = null;
   return sample;
 }
 
 export function fraction(count, total) {
   if (!total) return "No data";
   const percent = (count / total).toLocaleString(numberLocale(), { style: "percent", maximumFractionDigits: 1 });
-  return count + " / " + total + " · " + percent;
+  return count.toLocaleString(numberLocale()) + " / " + total.toLocaleString(numberLocale()) + " · " + percent;
 }
 
 export function renderFlows(area, sample, pairs = null) {
@@ -141,9 +181,12 @@ export function renderFlows(area, sample, pairs = null) {
   const encrypted = section("Flows identified as TLS or QUIC", fraction(sample.tls + sample.quic, sample.total),
     "The sensor can observe timing and sizes but cannot decrypt the payload. Other encrypted protocols may also be present.");
   encrypted.append(el("small", "TLS " + sample.tls + " · QUIC " + sample.quic));
+  const volume = section("Bytes in TLS or QUIC flows", fraction(sample.encryptedBytes, sample.bytes),
+    "Both directions count. Only flows with both byte counters contribute to this share.");
+  volume.append(el("small", "Flows with both byte counters"), el("span", sample.measured + " / " + sample.total));
   const local = section("Host pairs inside HOME_NET", pairs === null ? "No data" : pairs.toLocaleString(numberLocale()),
     "Each pair of addresses inside the saved home networks counts once, including replies. If expected pairs are missing, check the mirror or capture mode.");
-  area.replaceChildren(direction, encrypted, local);
+  area.replaceChildren(direction, encrypted, volume, local);
 }
 
 export function renderLoss(area, counters, metrics) {
