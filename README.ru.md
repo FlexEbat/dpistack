@@ -182,6 +182,6 @@ README и руководства есть на английском и русс�
 bash scripts/gate.sh
 ```
 
-Гейт запускает `shfmt`, `shellcheck`, проверки безопасности, `bats` и, если есть Go, `gofmt`, `go vet`, `go test`, тесты интерфейса и проверку бюджета ресурсов панели. Ветка `dev` для работы, `main` для проверенного состояния; выпуски это теги `vX.Y.Z` на `main`. См. [CONTRIBUTING.md](CONTRIBUTING.md).
+Гейт запускает `shfmt`, `shellcheck`, проверки безопасности, `bats` и, если есть Go, `gofmt`, `go vet`, `go test`, тесты интерфейса и проверку бюджета ресурсов панели. После тестов и проверки работы изменения из ветки задачи или `dev` можно влить в `main` через пул-реквест. Выпуски отмечаются тегами `vX.Y.Z` в `main`. См. [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Лицензия: [GNU General Public License v3.0](LICENSE). Copyright (C) 2026 FlexEbat.
