@@ -96,6 +96,8 @@ By default everything listens on `127.0.0.1`. To reach the panels from your netw
 
 ## IPS mode
 
+New IDS installations use broader logging, more rule groups and larger memory limits. See [Mode and the Light profile](docs/operations.md) for sizing and the seven day review before enabling IPS.
+
 By default Suricata works as IDS: it watches traffic and blocks nothing. `dpistack mode ips` (or the "Enable IPS" button) turns it into IPS: through NFQUEUE (`IPS_METHOD=nfq`, rules in a separate `DPISTACK` chain that is restored at boot) or with pairs of interfaces (`afpacket`). The rules use `--queue-bypass`, so stopping Suricata does not cut the network. The switch must be confirmed with `mode-confirm` (the "Confirm IPS" button) within 120 seconds (`--confirm-timeout`, 10 to 3600): otherwise the mode goes back to IDS by itself. Other people's chains and rules are not touched. Blocking is done by your rules with the `drop` action (`drop.conf`); none are created for you.
 
 ## Metrics

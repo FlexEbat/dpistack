@@ -257,7 +257,8 @@ rules_describe() {
 				done[s] = 1
 				msg = ""
 				if (match($0, /msg: *"([^"\\]|\\.)*"/)) { msg = substr($0, RSTART, RLENGTH); sub(/msg: *"/, "", msg); sub(/"$/, "", msg); msg = unq(msg) }
-				printf "%s{\"sid\":%s,\"msg\":\"%s\",\"enabled\":%s,\"where\":\"%s\"}", (c++ ? "," : ""), s, esc(msg), ($0 ~ /^[ \t]*#/) ? "false" : "true", where
+				action = $0; sub(/^[# \t]*/, "", action); sub(/[ \t].*/, "", action)
+				printf "%s{\"sid\":%s,\"msg\":\"%s\",\"action\":\"%s\",\"enabled\":%s,\"where\":\"%s\"}", (c++ ? "," : ""), s, esc(msg), action, ($0 ~ /^[ \t]*#/) ? "false" : "true", where
 			}' "${files[@]}"
 	fi
 	printf '],"asked":%s}\n' "$#"
@@ -423,7 +424,8 @@ rules_find() {
 			if (q != "") { if (num ? (sid != q) : (index(tolower(msg), q) == 0)) next }
 			n++
 			if (n > max) { more = 1; exit }
-			printf "%s{\"sid\":%s,\"msg\":\"%s\",\"class\":\"%s\",\"enabled\":%s}", (n > 1 ? "," : ""), sid, esc(msg), esc(c), on ? "true" : "false"
+			action = $0; sub(/^[# \t]*/, "", action); sub(/[ \t].*/, "", action)
+			printf "%s{\"sid\":%s,\"msg\":\"%s\",\"class\":\"%s\",\"action\":\"%s\",\"enabled\":%s}", (n > 1 ? "," : ""), sid, esc(msg), esc(c), action, on ? "true" : "false"
 		}
 		END { printf "\n%s\n", more ? "true" : "false" }' "$ruleset")
 	[[ -n "$sids" ]] && rm -f "$sids"
@@ -440,11 +442,11 @@ rules_facets() {
 	if [[ -f "$ruleset" ]]; then
 		awk -v actions="$RULE_ACTIONS" -v max="$RULES_FACETS_MAX" '
 			BEGIN { re = "^[# \t]*(" actions ")[ \t]" }
-			$0 ~ re && match($0, /classtype: *[A-Za-z0-9-]+/) { c = substr($0, RSTART, RLENGTH); sub(/classtype: */, "", c); n[c]++ }
+			$0 ~ re && match($0, /classtype: *[A-Za-z0-9-]+/) { c = substr($0, RSTART, RLENGTH); sub(/classtype: */, "", c); n[c]++; if ($0 !~ /^[ \t]*#/) enabled[c]++ }
 			END {
-				for (c in n) printf "%d\t%s\n", n[c], c | "sort -t\"\t\" -k1,1nr -k2,2"
+				for (c in n) printf "%d\t%s\t%d\n", n[c], c, enabled[c] | "sort -t\"\t\" -k1,1nr -k2,2"
 				close("sort -t\"\t\" -k1,1nr -k2,2")
-			}' "$ruleset" | head -n "$RULES_FACETS_MAX" | awk -F'\t' '{ printf "%s{\"name\":\"%s\",\"count\":%d}", (NR > 1 ? "," : ""), $2, $1 }'
+			}' "$ruleset" | head -n "$RULES_FACETS_MAX" | awk -F'\t' '{ printf "%s{\"name\":\"%s\",\"count\":%d,\"enabled\":%d,\"disabled\":%d}", (NR > 1 ? "," : ""), $2, $1, $3, $1-$3 }'
 	fi
 	printf '],"sources":['
 	local first=1 name url

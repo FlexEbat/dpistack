@@ -490,7 +490,13 @@ cmd_install() {
 	# before anything writes the config: what is new or empty in it
 	pending_record
 	migrate_run
+	local fresh=0
+	if [[ ! -e "$(path_conf)" ]]; then
+		fresh=1
+		config_install_ids_defaults
+	fi
 	maybe_run_install_menu
+	if ((fresh)); then config_install_ids_defaults; fi
 	panel_password_apply
 	config_generate_metrics_token_if_needed
 	validate_or_die
@@ -2854,7 +2860,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.127.0"
+DPISTACK_VERSION="0.128.0"
 
 : "${DRY_RUN:=0}"
 
@@ -3268,11 +3274,12 @@ put lib/config.sh 644 <<'DPISTACK_BUNDLE_END'
 # validates the result against lib/schema.sh, and can diff two
 # configs for `reconfigure` (section 5.1, 5.3, 4.3).
 
-declare -A CONF SECRETS
+declare -A CONF SECRETS CONFIG_EXPLICIT
 ACCESS_CONFIRM=""
 
 config_reset() {
 	CONF=()
+	CONFIG_EXPLICIT=()
 	SECRETS=()
 	ACCESS_CONFIRM=""
 }
@@ -3285,6 +3292,7 @@ config_set_kv() {
 		SECRETS["$key"]="$value"
 	else
 		CONF["$key"]="$value"
+		CONFIG_EXPLICIT["$key"]=1
 	fi
 }
 
@@ -3292,6 +3300,26 @@ config_load_defaults() {
 	local key
 	for key in "${SCHEMA_KEYS[@]}"; do
 		config_set_kv "$key" "${SCHEMA_DEFAULT[$key]}"
+	done
+	CONFIG_EXPLICIT=()
+}
+
+# Installation preset only. Reconfiguration and upgrades retain saved settings.
+# Reconcile again after the menu in case the operator chose IPS.
+config_install_ids_defaults() {
+	local -A preset=(
+		[EVE_TYPES]='alert,flow,dns,tls,http,stats,anomaly,arp,dcerpc,dhcp,files,ftp,http2,ike,krb5,ldap,metadata,mqtt,netflow,nfs,pgsql,quic,rdp,rfb,sip,smb,smtp,snmp,ssh,tftp'
+		[RULES_GROUPS]='emerging-p2p,emerging-policy,app-layer-events,bittorrent-events,decoder-events,dhcp-events,dnp3-events,dns-events,enip-events,files,ftp-events,http-events,http2-events,ipsec-events,kerberos-events,ldap-events,mdns-events,modbus-events,mqtt-events,nfs-events,ntp-events,pgsql-events,pop3-events,quic-events,rfb-events,sip-events,smb-events,smtp-events,snmp-events,ssh-events,stream-events,tls-events,websocket-events'
+		[CAPTURE_RING_SIZE]=8192 [FLOW_MEMCAP]=256mb [STREAM_MEMCAP]=128mb [STREAM_REASSEMBLY_MEMCAP]=512mb
+	)
+	local key
+	for key in "${!preset[@]}"; do
+		[[ -z "${CONFIG_EXPLICIT[$key]:-}" ]] || continue
+		if [[ "${CONF[SURICATA_MODE]:-ids}" == ids ]]; then
+			CONF[$key]="${preset[$key]}"
+		else
+			CONF[$key]="${SCHEMA_DEFAULT[$key]}"
+		fi
 	done
 }
 
@@ -13193,7 +13221,8 @@ rules_describe() {
 				done[s] = 1
 				msg = ""
 				if (match($0, /msg: *"([^"\\]|\\.)*"/)) { msg = substr($0, RSTART, RLENGTH); sub(/msg: *"/, "", msg); sub(/"$/, "", msg); msg = unq(msg) }
-				printf "%s{\"sid\":%s,\"msg\":\"%s\",\"enabled\":%s,\"where\":\"%s\"}", (c++ ? "," : ""), s, esc(msg), ($0 ~ /^[ \t]*#/) ? "false" : "true", where
+				action = $0; sub(/^[# \t]*/, "", action); sub(/[ \t].*/, "", action)
+				printf "%s{\"sid\":%s,\"msg\":\"%s\",\"action\":\"%s\",\"enabled\":%s,\"where\":\"%s\"}", (c++ ? "," : ""), s, esc(msg), action, ($0 ~ /^[ \t]*#/) ? "false" : "true", where
 			}' "${files[@]}"
 	fi
 	printf '],"asked":%s}\n' "$#"
@@ -13359,7 +13388,8 @@ rules_find() {
 			if (q != "") { if (num ? (sid != q) : (index(tolower(msg), q) == 0)) next }
 			n++
 			if (n > max) { more = 1; exit }
-			printf "%s{\"sid\":%s,\"msg\":\"%s\",\"class\":\"%s\",\"enabled\":%s}", (n > 1 ? "," : ""), sid, esc(msg), esc(c), on ? "true" : "false"
+			action = $0; sub(/^[# \t]*/, "", action); sub(/[ \t].*/, "", action)
+			printf "%s{\"sid\":%s,\"msg\":\"%s\",\"class\":\"%s\",\"action\":\"%s\",\"enabled\":%s}", (n > 1 ? "," : ""), sid, esc(msg), esc(c), action, on ? "true" : "false"
 		}
 		END { printf "\n%s\n", more ? "true" : "false" }' "$ruleset")
 	[[ -n "$sids" ]] && rm -f "$sids"
@@ -13376,11 +13406,11 @@ rules_facets() {
 	if [[ -f "$ruleset" ]]; then
 		awk -v actions="$RULE_ACTIONS" -v max="$RULES_FACETS_MAX" '
 			BEGIN { re = "^[# \t]*(" actions ")[ \t]" }
-			$0 ~ re && match($0, /classtype: *[A-Za-z0-9-]+/) { c = substr($0, RSTART, RLENGTH); sub(/classtype: */, "", c); n[c]++ }
+			$0 ~ re && match($0, /classtype: *[A-Za-z0-9-]+/) { c = substr($0, RSTART, RLENGTH); sub(/classtype: */, "", c); n[c]++; if ($0 !~ /^[ \t]*#/) enabled[c]++ }
 			END {
-				for (c in n) printf "%d\t%s\n", n[c], c | "sort -t\"\t\" -k1,1nr -k2,2"
+				for (c in n) printf "%d\t%s\t%d\n", n[c], c, enabled[c] | "sort -t\"\t\" -k1,1nr -k2,2"
 				close("sort -t\"\t\" -k1,1nr -k2,2")
-			}' "$ruleset" | head -n "$RULES_FACETS_MAX" | awk -F'\t' '{ printf "%s{\"name\":\"%s\",\"count\":%d}", (NR > 1 ? "," : ""), $2, $1 }'
+			}' "$ruleset" | head -n "$RULES_FACETS_MAX" | awk -F'\t' '{ printf "%s{\"name\":\"%s\",\"count\":%d,\"enabled\":%d,\"disabled\":%d}", (NR > 1 ? "," : ""), $2, $1, $3, $1-$3 }'
 	fi
 	printf '],"sources":['
 	local first=1 name url
@@ -17843,13 +17873,14 @@ rules_register_sources() {
 		echo "warning: the index of rule sources could not be updated, the index bundled with suricata-update is used" >&2
 
 	local name
-	local IFS=','
+	local IFS=' ,'
 	for name in ${CONF[RULES_SOURCES]:-}; do
 		[[ -z "$name" ]] && continue
 		run suricata-update enable-source -D "$data_dir" "$name"
 	done
 
 	local url i=1
+	IFS=','
 	for url in ${CONF[RULES_URLS]:-}; do
 		[[ -z "$url" ]] && continue
 		run suricata-update add-source -D "$data_dir" "$(rules_custom_source_name "$i")" "$url"
@@ -18131,11 +18162,17 @@ suricata_render_af_packet_block() {
 
 suricata_render_eve_types_block() {
 	local types="${CONF[EVE_TYPES]:-alert,flow}"
-	local t
+	local t series
+	series=$(suricata_conf_version)
 	local IFS=','
 	echo "      types:"
 	for t in $types; do
 		[[ -z "$t" ]] && continue
+		# Series 7 rejects these modules. Keep the saved list so they
+		# become active when the installation moves to Suricata 8.
+		if [[ "$series" == 7.* && ("$t" == arp || "$t" == ldap) ]]; then
+			continue
+		fi
 		if [[ "$t" == tls ]]; then
 			# A bare "- tls" makes Suricata 8.0.8 log only the certificate: no sni,
 			# no version, no ja3 (seen on a real host, replaying one capture: empty
@@ -18820,6 +18857,9 @@ step_suricata_apply() {
 }
 
 suricata_apply_config() {
+	if [[ "${CONF[SURICATA_MODE]:-ids}" == ids ]] && ! command -v ethtool >/dev/null 2>&1; then
+		pkg_install ethtool || echo "warning: ethtool is unavailable, the panel cannot show live packet offloads" >&2
+	fi
 	if docker_wanted suricata; then
 		runtime_release_native "$SURICATA_UNIT" || return 1
 		suricata_log_access || return 1

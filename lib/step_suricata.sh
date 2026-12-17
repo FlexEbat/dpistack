@@ -59,11 +59,17 @@ suricata_render_af_packet_block() {
 
 suricata_render_eve_types_block() {
 	local types="${CONF[EVE_TYPES]:-alert,flow}"
-	local t
+	local t series
+	series=$(suricata_conf_version)
 	local IFS=','
 	echo "      types:"
 	for t in $types; do
 		[[ -z "$t" ]] && continue
+		# Series 7 rejects these modules. Keep the saved list so they
+		# become active when the installation moves to Suricata 8.
+		if [[ "$series" == 7.* && ("$t" == arp || "$t" == ldap) ]]; then
+			continue
+		fi
 		if [[ "$t" == tls ]]; then
 			# A bare "- tls" makes Suricata 8.0.8 log only the certificate: no sni,
 			# no version, no ja3 (seen on a real host, replaying one capture: empty
@@ -748,6 +754,9 @@ step_suricata_apply() {
 }
 
 suricata_apply_config() {
+	if [[ "${CONF[SURICATA_MODE]:-ids}" == ids ]] && ! command -v ethtool >/dev/null 2>&1; then
+		pkg_install ethtool || echo "warning: ethtool is unavailable, the panel cannot show live packet offloads" >&2
+	fi
 	if docker_wanted suricata; then
 		runtime_release_native "$SURICATA_UNIT" || return 1
 		suricata_log_access || return 1

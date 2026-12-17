@@ -723,3 +723,13 @@ body[data-tour] #nav button[data-view]:not(.tour-lit) { opacity: 0.5; }
 .ids-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: var(--s4); margin-block: var(--s4); }
 .ids-fact { display: grid; align-content: start; gap: var(--s2); min-width: 0; overflow-wrap: anywhere; }
 .ids-fact code { white-space: pre-wrap; }
+
+#ids-review, #ids-categories { overflow-x: auto; }
+#ids-review th:first-child { overflow-wrap: anywhere; min-width: 10rem; }
+#ids-categories { max-height: 28rem; }
+#ids-categories th[scope="row"] { min-width: 10rem; overflow-wrap: anywhere; }
+#ids-checks dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2); }
+#ids-checks dd { margin: 0; text-align: end; }
+#ids-history .ids-history { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+#ids-history .chart-card { min-width: 0; }
+#ids-history .chart-head { flex-wrap: wrap; }

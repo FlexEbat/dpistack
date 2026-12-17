@@ -1,8 +1,11 @@
 package api
 
 import (
+	"context"
 	"net/http"
+	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/FlexEbat/dpistack/panel/internal/apphist"
 )
@@ -23,9 +26,16 @@ func (s *server) systemGet(w http.ResponseWriter, r *http.Request) {
 			for _, n := range names {
 				capturing[n] = true
 			}
+			ctx, cancel := context.WithTimeout(r.Context(), time.Second)
+			defer cancel()
 			for i := range info.Interfaces {
 				v := capturing[info.Interfaces[i].Name]
 				info.Interfaces[i].Capture = &v
+				if v && !strings.HasPrefix(info.Interfaces[i].Name, "-") && ctx.Err() == nil {
+					if out, err := exec.CommandContext(ctx, "ethtool", "-k", info.Interfaces[i].Name).Output(); err == nil {
+						info.Interfaces[i].Offloads = offloadFlags(string(out))
+					}
+				}
 			}
 		}
 	}
@@ -41,7 +51,14 @@ func (s *server) ifaceHistory(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "the interface history is switched off")
 		return
 	}
-	writeJSON(w, http.StatusOK, s.cfg.IfHist.Query())
+	switch r.URL.Query().Get("range") {
+	case "", "1h":
+		writeJSON(w, http.StatusOK, s.cfg.IfHist.Query())
+	case "24h":
+		writeJSON(w, http.StatusOK, s.cfg.IfHist.Day())
+	default:
+		writeError(w, http.StatusBadRequest, "range must be 1h or 24h")
+	}
 }
 
 // trafficHistory handles GET /api/traffic/history?range=24h[&by=device|&device=ADDR]:
@@ -81,4 +98,18 @@ func (s *server) trafficHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+// Keep only the four features controlled by NIC_OFFLOADS_OFF.
+func offloadFlags(out string) map[string]bool {
+	names := map[string]string{"generic-receive-offload": "gro", "large-receive-offload": "lro", "generic-segmentation-offload": "gso", "tcp-segmentation-offload": "tso"}
+	flags := map[string]bool{}
+	for _, line := range strings.Split(out, "\n") {
+		key, val, _ := strings.Cut(line, ":")
+		f := strings.Fields(val)
+		if n := names[key]; n != "" && len(f) > 0 && (f[0] == "on" || f[0] == "off") {
+			flags[n] = f[0] == "on"
+		}
+	}
+	return flags
 }

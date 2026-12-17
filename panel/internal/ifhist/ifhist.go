@@ -1,7 +1,7 @@
-// Package ifhist keeps a short history of the byte rate of each network
+// Package ifhist keeps a history of the byte and packet rates of each network
 // interface, so the Network screen can draw a sparkline. The kernel only has
 // cumulative counters; the history is the difference between two readings.
-// It is kept for one hour at the default step. With a file it is saved and
+// It is kept for one day at the default step. With a file it is saved and
 // read again after a restart of the panel, and the time the panel was down
 // shows as a gap, not as a shorter history.
 package ifhist
@@ -20,14 +20,16 @@ import (
 // Step is the time between two readings; Capacity readings are kept.
 const (
 	Step     = 30 * time.Second
-	Capacity = 120 // one hour at Step
+	Capacity = 2880 // one day at Step
 )
 
 // Counters is one reading of one interface: cumulative bytes.
 type Counters struct {
-	Name string
-	Rx   uint64
-	Tx   uint64
+	Name                         string
+	Rx                           uint64
+	Tx                           uint64
+	Packets, Dropped             uint64
+	MissingPackets, MissingDrops bool
 }
 
 // Config builds a Recorder.
@@ -42,7 +44,7 @@ type Config struct {
 
 type tick struct {
 	t    int64
-	rate map[string][2]float64 // bytes per second received and sent; NaN: not known
+	rate map[string][4]float64 // received and sent bytes/s, received and dropped packets/s; NaN: not known
 }
 
 // Recorder samples the counters and answers queries.
@@ -89,7 +91,7 @@ func (r *Recorder) Sample() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	secs := now.Sub(r.at).Seconds()
-	t := tick{t: now.Unix(), rate: map[string][2]float64{}}
+	t := tick{t: now.Unix(), rate: map[string][4]float64{}}
 	next := make(map[string]Counters, len(cur))
 	for _, c := range cur {
 		next[c.Name] = c
@@ -104,7 +106,14 @@ func (r *Recorder) Sample() {
 		if c.Tx >= p.Tx {
 			tx = float64(c.Tx-p.Tx) / secs
 		}
-		t.rate[c.Name] = [2]float64{rx, tx}
+		pps, drops := math.NaN(), math.NaN()
+		if !c.MissingPackets && !p.MissingPackets && c.Packets >= p.Packets {
+			pps = float64(c.Packets-p.Packets) / secs
+		}
+		if !c.MissingDrops && !p.MissingDrops && c.Dropped >= p.Dropped {
+			drops = float64(c.Dropped-p.Dropped) / secs
+		}
+		t.rate[c.Name] = [4]float64{rx, tx, pps, drops}
 	}
 	r.prev, r.at = next, now
 	if len(t.rate) == 0 {
@@ -119,7 +128,7 @@ func (r *Recorder) Sample() {
 			missed = int64(r.cfg.Capacity)
 		}
 		for i := int64(0); i < missed; i++ {
-			r.ring = append(r.ring, tick{t: r.ring[n-1].t + (i+1)*step, rate: map[string][2]float64{}})
+			r.ring = append(r.ring, tick{t: r.ring[n-1].t + (i+1)*step, rate: map[string][4]float64{}})
 		}
 	}
 	r.ring = append(r.ring, t)
@@ -161,7 +170,7 @@ func (r *Recorder) save() {
 
 type fileTick struct {
 	T    int64                  `json:"t"`
-	Rate map[string][2]*float64 `json:"rate"`
+	Rate map[string][4]*float64 `json:"rate"`
 }
 
 type file struct {
@@ -183,9 +192,9 @@ func (r *Recorder) Save() error {
 	}
 	f := file{Version: 1, StepSec: int(r.cfg.Step / time.Second)}
 	for _, t := range r.ring {
-		ft := fileTick{T: t.t, Rate: map[string][2]*float64{}}
+		ft := fileTick{T: t.t, Rate: map[string][4]*float64{}}
 		for n, v := range t.rate {
-			ft.Rate[n] = [2]*float64{ptr(v[0]), ptr(v[1])}
+			ft.Rate[n] = [4]*float64{ptr(v[0]), ptr(v[1]), ptr(v[2]), ptr(v[3])}
 		}
 		f.Ticks = append(f.Ticks, ft)
 	}
@@ -227,16 +236,16 @@ func (r *Recorder) load() {
 		if ft.T < cut || ft.T <= last {
 			continue // too old, or out of order: a damaged file is not trusted
 		}
-		t := tick{t: ft.T, rate: map[string][2]float64{}}
+		t := tick{t: ft.T, rate: map[string][4]float64{}}
 		for n, v := range ft.Rate {
-			rx, tx := math.NaN(), math.NaN()
-			if v[0] != nil {
-				rx = *v[0]
+			var rates [4]float64
+			for i, n := range v {
+				rates[i] = math.NaN()
+				if n != nil {
+					rates[i] = *n
+				}
 			}
-			if v[1] != nil {
-				tx = *v[1]
-			}
-			t.rate[n] = [2]float64{rx, tx}
+			t.rate[n] = rates
 		}
 		r.ring = append(r.ring, t)
 		last = ft.T
@@ -248,9 +257,11 @@ func (r *Recorder) load() {
 
 // Series is the history of one interface; a null is an interval with no rate.
 type Series struct {
-	Name string     `json:"name"`
-	Rx   []*float64 `json:"rx"`
-	Tx   []*float64 `json:"tx"`
+	Name  string     `json:"name"`
+	Rx    []*float64 `json:"rx"`
+	Tx    []*float64 `json:"tx"`
+	PPS   []*float64 `json:"pps,omitempty"`
+	Drops []*float64 `json:"drops,omitempty"`
 }
 
 // Result is the answer of Query: the times (unix seconds) shared by every
@@ -268,13 +279,27 @@ func ptr(v float64) *float64 {
 	return &v
 }
 
-// Query returns the whole history, oldest first.
-func (r *Recorder) Query() Result {
+// Query keeps the original one hour Network response.
+func (r *Recorder) Query() Result { return r.query(false) }
+
+// Day includes packet rates for the Mode screen.
+func (r *Recorder) Day() Result { return r.query(true) }
+
+func (r *Recorder) query(day bool) Result {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	ticks := r.ring
+	window := time.Hour
+	if day {
+		window = 24 * time.Hour
+	}
+	cut := r.cfg.Now().Add(-window).Unix()
+	for len(ticks) > 0 && ticks[0].t < cut {
+		ticks = ticks[1:]
+	}
 	res := Result{StepSec: int(r.cfg.Step / time.Second), Times: []int64{}, Interfaces: []Series{}}
 	names := map[string]bool{}
-	for _, t := range r.ring {
+	for _, t := range ticks {
 		res.Times = append(res.Times, t.t)
 		for n := range t.rate {
 			names[n] = true
@@ -286,10 +311,17 @@ func (r *Recorder) Query() Result {
 	}
 	sort.Strings(list)
 	for _, n := range list {
-		s := Series{Name: n, Rx: make([]*float64, len(r.ring)), Tx: make([]*float64, len(r.ring))}
-		for i, t := range r.ring {
+		s := Series{Name: n, Rx: make([]*float64, len(ticks)), Tx: make([]*float64, len(ticks))}
+		if day {
+			s.PPS = make([]*float64, len(ticks))
+			s.Drops = make([]*float64, len(ticks))
+		}
+		for i, t := range ticks {
 			if v, ok := t.rate[n]; ok {
 				s.Rx[i], s.Tx[i] = ptr(v[0]), ptr(v[1])
+				if day {
+					s.PPS[i], s.Drops[i] = ptr(v[2]), ptr(v[3])
+				}
 			}
 		}
 		res.Interfaces = append(res.Interfaces, s)

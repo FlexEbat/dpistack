@@ -477,8 +477,21 @@
       <div id="ids-cards"></div>
       <p class="muted">Capture drops mean the sensor missed packets. They do not indicate that IPS blocked traffic.</p>
       <section id="ids-visibility" hidden></section>
+      <div id="ids-score" class="ids-facts"></div>
       <div id="ids-rankings" hidden></div>
+      <h2>What IPS might have blocked</h2>
+      <p class="muted">Up to 500 retained alerts from the last seven days, matched against currently enabled drop rules. The table shows the ten most frequent rules. IDS did not block these flows. Review the matches before switching to IPS.</p>
+      <section id="ids-review"></section>
       <h2>Inspection limits</h2>
+      <div id="ids-presets" hidden>
+        <p>Full logging and detection can increase memory use, disk writes and alert volume. Light keeps six event types. Review changes in Settings before applying them.</p>
+        <div class="actions">
+          <button type="button" id="ids-full">Log and detect everything</button>
+          <button type="button" id="ids-light">Light profile</button>
+          <button type="button" id="ids-offloads" hidden>Disable packet offloads</button>
+          <button type="button" id="ids-tune">Capture tuning</button>
+        </div>
+      </div>
       <p class="muted">Saved capture settings are shown below. Use Check again to refresh them.</p>
       <div id="ids-policy" class="ids-facts"></div>
       <div id="ids-bypass" class="ids-facts"></div>
@@ -488,13 +501,23 @@
       <div id="ids-tls" class="ids-facts"></div>
       <h2>Detection coverage</h2>
       <section id="ids-coverage"></section>
+      <details class="fold"><summary>Rules by category</summary>
+        <p class="muted">Up to 200 categories in the merged set. Rules without a category are omitted.</p>
+        <section id="ids-categories"></section>
+      </details>
       <h2>Capture quality</h2>
+      <p class="muted">Decoder and memory counters accumulate since the engine started. For persistent gaps, check the mirror and return route. If memory limits are reached, review FLOW_MEMCAP, STREAM_MEMCAP and STREAM_REASSEMBLY_MEMCAP.</p>
+      <div id="ids-checks" class="ids-facts"></div>
       <div id="ids-loss" class="ids-facts"></div>
       <p class="muted">These charts cover the whole sensor over the last 24 hours. Gaps mean no samples were recorded.</p>
       <div id="ids-charts" class="charts"></div>
       <h3>Incoming packets by interface</h3>
       <p class="muted">Totals start when the interface counters reset. Rates need two readings. Interface drops and Suricata capture drops are measured separately.</p>
       <section id="ids-ports"></section>
+      <details class="fold"><summary>Interface rates over the last 24 hours</summary>
+        <p class="muted">Five minute averages of incoming packets and interface drops. A gap means no readings were recorded.</p>
+        <section id="ids-history"></section>
+      </details>
       <p class="muted">If drops persist, check CPU load and interface errors. Review the capture buffer size before increasing it, as larger buffers use more memory.</p>
     </div>
     <div class="toolbar">

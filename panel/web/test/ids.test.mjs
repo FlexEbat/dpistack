@@ -25,7 +25,7 @@ test("missing counters, a gap in the current sample and unavailable rules are no
 function fixture() {
   const el = () => ({ children: [], append(...xs) { this.children.push(...xs); }, replaceChildren(...xs) { this.children = xs; } });
   globalThis.document = { createElement: el };
-  return { flows: el(), tls: el(), policy: el(), bypass: el(), loss: el(), cards: el(), rankings: el(), visibility: el(), coverage: el(), ports: el(), charts: el(), root: { hidden: true } };
+  return { score: el(), diagnostics: el(), review: el(), history: el(), categories: el(), flows: el(), tls: el(), policy: el(), bypass: el(), loss: el(), cards: el(), rankings: el(), visibility: el(), coverage: el(), ports: el(), charts: el(), root: { hidden: true } };
 }
 
 test("a partial failure leaves other readings, a manual check refreshes, and IPS clears the cards", async () => {
@@ -42,9 +42,9 @@ test("a partial failure leaves other readings, a manual check refreshes, and IPS
   assert.equal(areas.cards.children[0].children[1].children[1].textContent, "No data");
   assert.equal(areas.cards.children[1].children[1].children.at(-1).textContent, "3");
   await update(true);
-  assert.equal(calls, 10);
+  assert.equal(calls, 14);
   await update(true, true);
-  assert.equal(calls, 20);
+  assert.equal(calls, 28);
   await update(false);
   assert.equal(areas.root.hidden, true);
   assert.equal(areas.cards.children.length, 0);

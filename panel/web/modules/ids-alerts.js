@@ -8,8 +8,8 @@ import { alertsOf, severityCounts } from "./overview-model.js";
 const DAY = 24 * 60 * 60 * 1000;
 const LIMIT = 500;
 
-export function alertURL(now) {
-  return "/api/eve?type=alert&limit=" + LIMIT + "&since=" + encodeURIComponent(new Date(now - DAY).toISOString());
+export function alertURL(now, days = 1) {
+  return "/api/eve?type=alert&limit=" + LIMIT + "&since=" + encodeURIComponent(new Date(now - days * DAY).toISOString());
 }
 
 export function recentAlerts(res, now) {
@@ -21,7 +21,7 @@ export function recentAlerts(res, now) {
     return time >= now - DAY && time <= now && row.type === "alert" && row.event?.alert;
   });
   const alerts = alertsOf({ events });
-  return { alerts, counts: severityCounts(alerts), limited: res.events.length >= LIMIT };
+  return { alerts, counts: severityCounts(alerts), limited: events.length >= LIMIT };
 }
 
 // Input is newest first. Keep the newest description when the same SID

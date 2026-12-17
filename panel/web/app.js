@@ -135,6 +135,7 @@ const SCREENS = {
       api,
       {
         root: $("view-settings"),
+        preset: idsPreset,
         error: $("settings-error"),
         message: $("settings-message"),
         result: $("settings-result"),
@@ -256,7 +257,7 @@ const SCREENS = {
   ips: () =>
     startIps(
       api,
-      { ids: { root: $("ids-panel"), policy: $("ids-policy"), bypass: $("ids-bypass"), loss: $("ids-loss"), flows: $("ids-flows"), tls: $("ids-tls"), cards: $("ids-cards"), rankings: $("ids-rankings"), visibility: $("ids-visibility"), coverage: $("ids-coverage"), ports: $("ids-ports"), charts: $("ids-charts") },
+      { ids: { root: $("ids-panel"), review: $("ids-review"), categories: $("ids-categories"), history: $("ids-history"), diagnostics: $("ids-checks"), score: $("ids-score"), offloads: $("ids-offloads"), policy: $("ids-policy"), bypass: $("ids-bypass"), loss: $("ids-loss"), flows: $("ids-flows"), tls: $("ids-tls"), cards: $("ids-cards"), rankings: $("ids-rankings"), visibility: $("ids-visibility"), coverage: $("ids-coverage"), ports: $("ids-ports"), charts: $("ids-charts") },
         ipsOnly: [$("ips-live"), $("ips-latest")], refresh: $("ips-refresh"),
         error: $("ips-error"), summary: $("ips-summary"), checks: $("ips-checks"), counters: $("ips-counters"), rules: $("ips-rules"), blocked: $("ips-blocked"), sids: $("ips-sids"), run: $("ips-run"), note: $("ips-test-note"), result: $("ips-test-result"), pcap: { file: $("ips-pcap-file"), run: $("ips-pcap-run"), msg: $("ips-pcap-msg"), result: $("ips-pcap-result") }, hosts: { block: $("ips-block"), allow: $("ips-allow"), address: $("ips-host-address"), days: $("ips-host-days"), note: $("ips-host-note"), addBlock: $("ips-host-block"), addAllow: $("ips-host-allow"), msg: $("ips-host-msg") } },
       showLogin,
@@ -527,6 +528,7 @@ const SCREENS = {
     ),
 };
 
+let idsPreset = "";
 let current = "";
 let navigation = 0;
 
@@ -548,6 +550,7 @@ function showView(name) {
       else b.removeAttribute("aria-current");
     }
     stopView = SCREENS[name]();
+    idsPreset = "";
   };
   // A change of screen is a cross fade where the browser can do it (the View
   // Transitions API), and a plain swap where it cannot or motion is reduced.
@@ -587,6 +590,13 @@ async function showOverview() {
   }
   shell.syncGroups(document);
   stopMode?.();
+  $("ids-presets").hidden = !me.perms.includes("settings.edit");
+  for (const name of ["full", "light", "offloads", "tune"]) {
+    $("ids-" + name).onclick = () => {
+      idsPreset = name;
+      showView("settings");
+    };
+  }
   $("mode-actions").hidden = !me.perms.includes("ips.manage");
   stopMode = startMode(api, {
     error: $("mode-error"), status: $("mode-status"), message: $("mode-message"),

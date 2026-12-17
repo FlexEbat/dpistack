@@ -131,7 +131,7 @@ func run(args []string) error {
 	ifRecorder := ifhist.New(ifhist.Config{Step: *ifaceStep, File: ifaceFile, Logf: log.Printf, Read: func() []ifhist.Counters {
 		var out []ifhist.Counters
 		for _, i := range sysReader.Interfaces() {
-			out = append(out, ifhist.Counters{Name: i.Name, Rx: i.RxBytes, Tx: i.TxBytes})
+			out = append(out, ifhist.Counters{Name: i.Name, Rx: i.RxBytes, Tx: i.TxBytes, Packets: i.RxPackets, Dropped: i.RxDropped, MissingPackets: i.MissingPackets, MissingDrops: i.MissingDrops})
 		}
 		return out
 	}})

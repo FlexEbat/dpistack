@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v194** (2026-12-17)
-**Program version: v0.127.0**
+**Document version: v195** (2026-12-17)
+**Program version: v0.128.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Keep the five most recent entries. Older versions are in the Git history.
+- v0.128.0: Task 94 (18.110). Mode adds a seven day drop rule review, category coverage, interface history and IDS presets.
 - v0.127.0: Task 94 (18.110). Mode shows how often TLS events include a server name.
 - v0.126.0: Task 94 (18.110). Mode shows the share of bytes in TLS or QUIC flows.
 - v0.125.0: Task 94 (18.110). Mode shows kernel capture losses over time.
 - v0.124.0: Task 94 (18.110). Mode counts host pairs inside HOME_NET.
-- v0.123.0: Task 94 (18.110). Mode shows flow direction and observed TLS and QUIC shares.
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v195: v0.128.0. Mode adds a seven day drop rule review, category coverage, interface history and IDS presets. (18.110, D467)
 - v194: v0.127.0. Mode shows how often TLS events include a server name. (18.110, D466)
 - v193: v0.126.0. Mode shows the share of bytes in TLS or QUIC flows. (18.110, D465)
 - v192: v0.125.0. Mode shows kernel capture losses over time. (18.110, D464)
 - v191: v0.124.0. Mode counts host pairs inside HOME_NET. (18.110, D463)
-- v190: v0.123.0. Mode shows flow direction and observed TLS and QUIC shares. (18.110, D462)
 
 ---
 
@@ -273,7 +273,7 @@ The format is `KEY=value`, one per line, no quotes and no substitutions. The che
 | `EVE_REDIS_MAXLEN` | 100000 | a number from 1000 to 100000000; the Redis stream is trimmed to about this many events (18.59) |
 | `EVE_MAX_SIZE_MB` | 100 | a number; used only with `EVE_ROTATE=size` (an empty saved value is 100, 18.57) |
 | `STATS_INTERVAL_SEC` | `30` | 5..300 |
-| `RULES_SOURCES` | `et/open` | `suricata-update` source names, comma separated |
+| `RULES_SOURCES` | `et/open` | `suricata-update` source names, space separated |
 | `RULES_URLS` | empty | your own URLs, comma separated |
 | `RULES_GROUPS` | `emerging-p2p,emerging-policy` | the rule groups turned on in `enable.conf` |
 | `RULES_UPDATE` | `on` | `on` `off` |
@@ -430,9 +430,9 @@ The only place of the privileged actions of the panel and the watchdog. It works
 | `rules-search <q>` | up to 50 rules by `sid` or the text of `msg` |
 | `rules-stats [--json]` | `{ruleset:{present,updated,total,enabled,disabled}, local:{total,enabled,disabled}, sources:[{name,cached,total,enabled,disabled,missing,fetched}]}`; a source is counted from its newest cache file and each rule has its state in the merged set (18.41) |
 | `rules-history [--json]` | `{updates:[{time,result,loaded,total,enabled,added,removed,modified,parsed}]}`, the last 50 updates, newest first; `rules-update` writes one line per update (the last 100 are kept) |
-| `rules-describe <sid>...` | 1 to 20 sids: `{rules:[{sid,msg,enabled,where}], asked}`, from the merged set and `local.rules` |
-| `rules-find [--class C] [--source S] [--state enabled\|disabled\|any] [--text T]` | `{results:[{sid,msg,class,enabled}], truncated, source_known}`, up to 50 rules, disabled ones too; at least one filter; a number as the text is an exact sid |
-| `rules-facets` | `{classes:[{name,count}], sources:[name]}`: what the filters of `rules-find` offer (the 200 largest categories) |
+| `rules-describe <sid>...` | 1 to 20 sids: `{rules:[{sid,msg,enabled,where,action}], asked}`, from the merged set and `local.rules` |
+| `rules-find [--class C] [--source S] [--state enabled\|disabled\|any] [--text T]` | `{results:[{sid,msg,class,enabled,action}], truncated, source_known}`, up to 50 rules, disabled ones too; at least one filter; a number as the text is an exact sid |
+| `rules-facets` | `{classes:[{name,count,enabled,disabled}], sources:[name]}`: what the filters of `rules-find` offer (the 200 largest categories) |
 | `rules-local check` | the candidate `local.rules` on stdin (1 MiB at most); `{ok,rules,problems:[{line,kind,text}],warnings:[{line,text}],suricata:{run,ok,output}}`; kinds `not_a_rule`, `no_sid`, `duplicate`, `conflict`; a sid outside 9000000 to 9999999 is a warning; writes nothing |
 | `config-history <name> [<version>]` | `{name,versions:[{id,time,size,lines}]}` newest first (the backups of every change), or the content of one version; ids look like `20261108T101010Z` |
 | `capture remote-script` | prints a POSIX shell script for the sender from the configured tunnel. Takes no further arguments. Runs no remote commands |
@@ -537,6 +537,8 @@ The threshold rule for `health.json` and `ctl health`: a value exactly at a thre
 | `alert.metadata` | `alert` | an nDPI detection, if the rule with `ndpi-protocol` or `ndpi-risk` sets `metadata` |
 | `stats.capture.kernel_packets`, `stats.capture.kernel_drops` | `stats` | the drop rate, the packets chart, the metrics |
 | `stats.uptime` | `stats` | the metrics |
+| `stats.decoder.{invalid,vlan,gre,erspan,vxlan,geneve}`, `stats.tcp.{reassembly_gap,ssn_memcap_drop,segment_memcap_drop}`, `stats.flow.memcap` | stats | optional cumulative counters for Mode |
+| `dest_port`, `app_proto` | flow | optional port and protocol for encrypted DNS indicators |
 
 There are no separate `ndpi.*` fields in EVE: the merged nDPI plugin gives only the rule keywords `ndpi-protocol` and `ndpi-risk`, and the result is visible through `alert.signature` and `alert.metadata` (assumption A2 closed).
 
@@ -557,7 +559,8 @@ All answers are JSON, an error is `{"error":"text"}` with the code 4xx/5xx. All 
 | `POST /api/users/{name}/totp/reset` | task 65, `users.manage`: takes the second factor off an account whose device is lost; its sessions end |
 | `GET\|POST /api/users`, `PUT\|DELETE /api/users/{name}` | permission `users.manage`; the list never holds a hash; nobody can remove or disable their own account |
 | permissions | every other route needs one (table in `panel/internal/api/users_test.go`, checked for every role); reading `/api/config*` needs `configs.edit`; a missing permission is 403 `{"error":"forbidden","permission":...}` |
-| `GET /api/system` | permission `view`; the host state read from `/proc`, `/sys` and statfs: `uptime_seconds`, `load` (3 numbers), `cpu` (`cores`, `percent` since the previous call, `null` on the first), `memory` (kB), `disks` (`/`, `/var/lib/dpistack`, `/var/log`; a missing path is left out and paths on one filesystem count once), `interfaces` (`state`, `mac`, `mtu`, `speed_mbps` or `null`, byte, packet, error and drop counters, `virtual` when there is no `device` link, `capture` from `ctl iface list`, left out when that fails), `systemd_present`, `docker_socket`, `hostname` (from `/proc/sys/kernel/hostname`, empty when it cannot be read) |
+| `GET /api/system/interfaces/history?range=24h` | view. Shared Unix times and step in seconds. Each interface has rx and tx byte rates and nullable pps and drops for incoming packet and drop rates. No range or 1h gives the original hour of byte rates. |
+| `GET /api/system` | permission `view`; the host state read from `/proc`, `/sys` and statfs: `uptime_seconds`, `load` (3 numbers), `cpu` (`cores`, `percent` since the previous call, `null` on the first), `memory` (kB), `disks` (`/`, `/var/lib/dpistack`, `/var/log`; a missing path is left out and paths on one filesystem count once), `interfaces` (`state`, `mac`, `mtu`, `speed_mbps` or `null`, byte, packet, error and drop counters, `virtual` when there is no `device` link, `capture` from `ctl iface list`, left out when that fails, optional `promiscuous` boolean from flags and `offloads` boolean map of gro, lro, gso and tso from ethtool -k for capture devices), `systemd_present`, `docker_socket`, `hostname` (from `/proc/sys/kernel/hostname`, empty when it cannot be read) |
 | `GET /api/status` | the components (`ctl status`) + `health.json` |
 | `GET /api/version` | the running version and, from the latest GitHub release of the project (checked at most every 6 hours, a failed check again after 15 minutes), `latest`, `update_available`, `release_url`, `check_error`. The version comes from the panel flag `-version`, which `panel_args` fills, so an update that changes the unit restarts the panel with the new number |
 | `POST /api/update` | the Update button after the confirmation dialog: refused with 409 unless a newer release exists, otherwise `ctl self-update run --panel-version <running version>` (202); a refusal of the verb is shown as it is said and goes to the audit log as its detail |
@@ -1385,7 +1388,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 88 | Capture of a whole network: capture modes | **done** (18.104): visibility checks, gateway, bridge, tunnels and sender | v0.115.0 | 18.104 |
 | 89 | The top bar with five controls and a menu of languages | **done** (v0.82.0) (18.105) | v0.82.0 | 18.105 |
 | 90 | A menu of themes, like the menu of languages | **done** (v0.83.0) (18.106) | v0.83.0 | 18.106 |
-| 94 | Mode and Visibility | **in progress** (18.110). Mode navigation, confirmed switching, rule sources, capture quality, alert summaries, inspection limits, flow visibility, home network pairs, kernel drops and TLS visibility | | 18.110 |
+| 94 | Mode and Visibility | **done** (18.110). Mode, drop rule review, detection coverage, capture history, visibility checks and IDS presets | v0.128.0 | 18.110 |
 | 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | **done** (18.109): the sessions, tokens and sign ins are tabs of Account (v0.100.0) and so are the preferences (v0.101.0); Users and roles is a tab of Security (v0.102.0) Security has a standing HTTPS note (v0.103.0), Settings has About and updates (v0.104.0), a health strip and impact chips (v0.105.0), Account has a Profile tab (v0.106.0), Settings keys have a changed dot and Reset to default (v0.107.0), links to the screens (v0.108.0), category icons (v0.109.0) and the My activity tab (v0.110.0) | | 18.109 |
 | 92 | Panel v2, the shell: the menu groups, the top bar, the pivot menu, the tooltip dictionary, the guided tour | **in progress** (18.108): the menu groups are done (v0.94.0), the tooltips and the help menu (v0.95.0), the search box (v0.96.0) and the first pivot menu (v0.97.0), the guided tour with the account preferences `tips` and `tour` (v0.98.0) and the one time range (v0.99.0) are done on `dev`; `main` stays at v0.94.0 for now | | 18.108 |
 | 91 | Panel v2: a SIEM layout, tooltips, a tour, AI access, the migration of ntopng and EveBox | **planned** (18.107): wireframes and decisions D370 to D410; the work is proposed as tasks 92 to 108 | | 18.107 |
@@ -4463,7 +4466,7 @@ The order puts the structure and the foundations first. The flow store (100) is 
 | Task | What | Size | Depends on |
 | --- | --- | --- | --- |
 | 92 | The shell: the six groups, the top bar (global search, one range, `?`), the pivot menu, the tooltip dictionary and its test, the guided tour | XL | none |
-| 94 | Mode and Visibility | **in progress** (18.110). Mode navigation, confirmed switching, rule sources, capture quality, alert summaries, inspection limits, flow visibility, home network pairs, kernel drops and TLS visibility | | 18.110 |
+| 94 | Mode and Visibility | **done** (18.110). Mode, drop rule review, detection coverage, capture history, visibility checks and IDS presets | v0.128.0 | 18.110 |
 | 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | L | 92 |
 | 94 | Mode and Visibility: the IDS page, the IPS page kept, the redirect from `#ips`, the visibility checks and the list of what is skipped on purpose, the IDS defaults of D393 (all log types, all rule sets, memory and ring sizes; bypass and offloads unchanged), and task 88 (capture modes) brought forward | XL | 92, 88 |
 | 95 | Rules v3: template files and their test, insert at the cursor, syntax language, live problems, completion, Explain, the form | L | 92 |
@@ -4692,7 +4695,7 @@ The HTTPS notice moves nowhere (a pop-up of the page); Security has a standing n
 | D444 | **Icons are built in code, not written as markup.** The panel puts no HTML from strings into the page (tests forbid `innerHTML` in the modules that show data, and the menu rule is the same everywhere), so the drawings are lists of path commands and `icon()` makes the elements with `createElementNS`, as `charts.js` does. They are a plain list, so a new category needs one entry, and a test fails if a category has none or a drawing has none to go with. Chosen by the developer |
 | D445 | **A route of its own for My activity, not a wider `GET /api/audit`.** `audit.view` stays the only way to read other people's lines. The route also leaves out two kinds of line that carry the name without being the person: verbs run by hand (`cli ...`, named after the system user, who may not be the panel account of that name) and lines older than the account (a removed account that had the name). Failed sign ins with the name stay, as in Sign in history. Chosen by the developer |
 
-### 18.110 Task 94: Mode and Visibility (in progress)
+### 18.110 Task 94: Mode and Visibility (v0.128.0)
 
 **Slice 1 (v0.116.0).** The Protect menu and the start screen selector call the page Mode. The badge shows the mode reported by the sensor. The page keeps the IPS tools and readiness checks. Tests cover the URL, badge, confirmation and rollback. Browser checks use a development panel with a simulated sensor.
 
@@ -4710,6 +4713,9 @@ The HTTPS notice moves nowhere (a pop-up of the page); Security has a standing n
 | D464 | **Kernel drops (slice 10, v0.125.0).** Show the change in kernel drops divided by the change in kernel packets for the latest two stats records, with both timestamps. Skip resets and intervals without packets. Estimate the last hour from sums of packet and drop rates over matching buckets, reporting how many buckets contributed. |
 | D465 | **TLS and QUIC volume (slice 11, v0.126.0).** For the same 24 hour sample of up to 500 flows, sum both byte counters from D75 only when both are valid. Show the fraction of these bytes in flows identified as TLS or QUIC and the number of records with both counters. No percentage for an empty or unsafe total. |
 | D466 | **TLS server names (slice 12, v0.127.0).** Separately sample up to 500 TLS events over the last 24 hours through the EVE API. Count events with a nonblank string in tls.sni, including repeated names. Empty TLS objects count as unnamed. Mode shows only totals. A name alone cannot establish DNS over HTTPS. |
+| D467 | **Rule review and coverage.** The owner approved the optional additions to sections 4.5, 4.7 and 4.8. Match the newest 500 alerts within seven days to current actions by SID through rules-describe in batches of 20. Count alerts separately for 24 hours. Deduplicate positive safe flow IDs across rules. Show unmatched alerts, missing IDs and the ten most frequent enabled drop rules. A historical rule version or a missing alert cannot be recovered. Rules by category uses the 200 largest classes from rules-facets. |
+| D468 | **Interface and decoder checks.** Keep 2880 samples at 30 seconds. Old byte-only files have gaps for packet data. Average five minute buckets by timestamp. Probe capture adapters with ethtool under a shared one second timeout. The visibility score is the rounded percentage of six complete checks without increments over two stats records with packets. Check kernel drops, invalid packets, TCP gaps and the three memory counters. Omit the score on reset. A rate difference is not a measurement of BPF exclusions. Port hints and protocol events do not prove decryption. |
+| D469 | **Fresh IDS installs and Settings.** Apply the D393 preset only for an initial install without a saved config. Explicit values win, including base defaults. Enable the application logs allowed by the schema plus anomaly, metadata and netflow. Keep frame and IPS drop tracing opt-in. Enable the 31 groups shipped with Suricata 8.0.8 alongside the two base groups and ET Open. Ring 8192, flow 256mb, stream 128mb, reassembly 512mb. Keep bypass and offloads unchanged. Full, Light and disabling adapter offloads stage changes for settings.edit users through normal validation and confirmation. Light selects the six base event types. |
 
 **Tests for slice 2.** The panel tests cover unavailable readings, zero rates, partial failures, manual refresh and a late reply after leaving IDS. A development panel with a simulated sensor was checked at 1440, 768 and 390 pixels.
 
@@ -4725,4 +4731,6 @@ The HTTPS notice moves nowhere (a pop-up of the page); Security has a standing n
 
 **Tests for slices 11 and 12.** Check unequal flow sizes, missing and unsafe counters, empty TLS records, repeated names and time boundaries. Check the development panel with 95 of 180 flows identified as TLS or QUIC, 91.2% of the bytes and two TLS events, then remove one server name.
 
-**Remaining in task 94.** The seven day review of drop rules, coverage by rule category, historical packet rates for individual interfaces, further visibility checks and the IDS defaults of D393.
+**Compatibility check.** The distribution replay caught missing arp and ldap EVE loggers on Suricata 7.0.3. Render the preset without those two types on 7.x, retaining the requested list for 8.x. Both templates and offline decoding were also checked locally with 7.0.10 and 8.0.8.
+
+**Completion checks.** Verify default precedence, action parsing, class counts, SID batching, missing readings, duplicate flows, rate gaps, resets, persistence and explicit configuration changes. Replay two synthetic UDP datagrams offline in GRE and ERSPAN II through Suricata 8.0.8. The engine accepted the production, analysis and test templates and logged both inner source addresses with action allowed for a drop rule. GitHub CI repeats the replay using the distribution engine. Verify the panel with an isolated development sensor at 390, 768 and 1440 pixels. The simulation stages changes without applying them to a live network.

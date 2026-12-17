@@ -380,3 +380,12 @@ geo_line() {
 	grep -q '^@@GEOIP_DATABASE@@$' "$REPO_DIR/templates/suricata.yaml.tpl"
 	! grep -q 'usr/local/share/GeoLite2' "$REPO_DIR/templates/suricata.yaml.tpl"
 }
+
+@test "the full IDS preset renders arp and ldap only on engines with those loggers" {
+	MOCK_SURICATA_VERSION=7.0.3 run load_step 'config_install_ids_defaults' 'suricata_render_eve_types_block'
+	[ "$status" -eq 0 ]
+	[[ "$output" == *'- quic'* && "$output" != *'- arp'* && "$output" != *'- ldap'* ]]
+	MOCK_SURICATA_VERSION=8.0.8 run load_step 'config_install_ids_defaults' 'suricata_render_eve_types_block'
+	[ "$status" -eq 0 ]
+	[[ "$output" == *'- arp'* && "$output" == *'- ldap'* ]]
+}

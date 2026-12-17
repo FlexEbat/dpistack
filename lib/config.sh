@@ -4,11 +4,12 @@
 # validates the result against lib/schema.sh, and can diff two
 # configs for `reconfigure` (section 5.1, 5.3, 4.3).
 
-declare -A CONF SECRETS
+declare -A CONF SECRETS CONFIG_EXPLICIT
 ACCESS_CONFIRM=""
 
 config_reset() {
 	CONF=()
+	CONFIG_EXPLICIT=()
 	SECRETS=()
 	ACCESS_CONFIRM=""
 }
@@ -21,6 +22,7 @@ config_set_kv() {
 		SECRETS["$key"]="$value"
 	else
 		CONF["$key"]="$value"
+		CONFIG_EXPLICIT["$key"]=1
 	fi
 }
 
@@ -28,6 +30,26 @@ config_load_defaults() {
 	local key
 	for key in "${SCHEMA_KEYS[@]}"; do
 		config_set_kv "$key" "${SCHEMA_DEFAULT[$key]}"
+	done
+	CONFIG_EXPLICIT=()
+}
+
+# Installation preset only. Reconfiguration and upgrades retain saved settings.
+# Reconcile again after the menu in case the operator chose IPS.
+config_install_ids_defaults() {
+	local -A preset=(
+		[EVE_TYPES]='alert,flow,dns,tls,http,stats,anomaly,arp,dcerpc,dhcp,files,ftp,http2,ike,krb5,ldap,metadata,mqtt,netflow,nfs,pgsql,quic,rdp,rfb,sip,smb,smtp,snmp,ssh,tftp'
+		[RULES_GROUPS]='emerging-p2p,emerging-policy,app-layer-events,bittorrent-events,decoder-events,dhcp-events,dnp3-events,dns-events,enip-events,files,ftp-events,http-events,http2-events,ipsec-events,kerberos-events,ldap-events,mdns-events,modbus-events,mqtt-events,nfs-events,ntp-events,pgsql-events,pop3-events,quic-events,rfb-events,sip-events,smb-events,smtp-events,snmp-events,ssh-events,stream-events,tls-events,websocket-events'
+		[CAPTURE_RING_SIZE]=8192 [FLOW_MEMCAP]=256mb [STREAM_MEMCAP]=128mb [STREAM_REASSEMBLY_MEMCAP]=512mb
+	)
+	local key
+	for key in "${!preset[@]}"; do
+		[[ -z "${CONFIG_EXPLICIT[$key]:-}" ]] || continue
+		if [[ "${CONF[SURICATA_MODE]:-ids}" == ids ]]; then
+			CONF[$key]="${preset[$key]}"
+		else
+			CONF[$key]="${SCHEMA_DEFAULT[$key]}"
+		fi
 	done
 }
 
