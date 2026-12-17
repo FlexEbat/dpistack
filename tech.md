@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v191** (2026-12-17)
-**Program version: v0.124.0**
+**Document version: v192** (2026-12-17)
+**Program version: v0.125.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Keep the five most recent entries. Older versions are in the Git history.
+- v0.125.0: Task 94 (18.110). Mode shows kernel capture losses over time.
 - v0.124.0: Task 94 (18.110). Mode counts host pairs inside HOME_NET.
 - v0.123.0: Task 94 (18.110). Mode shows flow direction and observed TLS and QUIC shares.
 - v0.122.0: Task 94 (18.110). Mode shows saved capture settings and explains inspection limits.
 - v0.121.0: Task 94 (18.110). Mode links the most frequent alert rules and hosts to Events.
-- v0.120.0: Task 94 (18.110). Mode counts recent IDS alerts by severity.
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v192: v0.125.0. Mode shows kernel capture losses over time. (18.110, D464)
 - v191: v0.124.0. Mode counts host pairs inside HOME_NET. (18.110, D463)
 - v190: v0.123.0. Mode shows flow direction and observed TLS and QUIC shares. (18.110, D462)
 - v189: v0.122.0. Mode shows saved capture settings and explains inspection limits. (18.110, D461)
 - v188: v0.121.0. Mode links the most frequent alert rules and hosts to Events. (18.110, D460)
-- v187: v0.120.0. Mode counts recent IDS alerts by severity. (18.110, D459)
 
 ---
 
@@ -1385,7 +1385,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 88 | Capture of a whole network: capture modes | **done** (18.104): visibility checks, gateway, bridge, tunnels and sender | v0.115.0 | 18.104 |
 | 89 | The top bar with five controls and a menu of languages | **done** (v0.82.0) (18.105) | v0.82.0 | 18.105 |
 | 90 | A menu of themes, like the menu of languages | **done** (v0.83.0) (18.106) | v0.83.0 | 18.106 |
-| 94 | Mode and Visibility | **in progress** (18.110). Mode navigation, confirmed switching, rule sources, capture quality, alert summaries, inspection limits and flow visibility | | 18.110 |
+| 94 | Mode and Visibility | **in progress** (18.110). Mode navigation, confirmed switching, rule sources, capture quality, alert summaries, inspection limits, flow visibility, home network pairs and kernel drops | | 18.110 |
 | 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | **done** (18.109): the sessions, tokens and sign ins are tabs of Account (v0.100.0) and so are the preferences (v0.101.0); Users and roles is a tab of Security (v0.102.0) Security has a standing HTTPS note (v0.103.0), Settings has About and updates (v0.104.0), a health strip and impact chips (v0.105.0), Account has a Profile tab (v0.106.0), Settings keys have a changed dot and Reset to default (v0.107.0), links to the screens (v0.108.0), category icons (v0.109.0) and the My activity tab (v0.110.0) | | 18.109 |
 | 92 | Panel v2, the shell: the menu groups, the top bar, the pivot menu, the tooltip dictionary, the guided tour | **in progress** (18.108): the menu groups are done (v0.94.0), the tooltips and the help menu (v0.95.0), the search box (v0.96.0) and the first pivot menu (v0.97.0), the guided tour with the account preferences `tips` and `tour` (v0.98.0) and the one time range (v0.99.0) are done on `dev`; `main` stays at v0.94.0 for now | | 18.108 |
 | 91 | Panel v2: a SIEM layout, tooltips, a tour, AI access, the migration of ntopng and EveBox | **planned** (18.107): wireframes and decisions D370 to D410; the work is proposed as tasks 92 to 108 | | 18.107 |
@@ -4463,7 +4463,7 @@ The order puts the structure and the foundations first. The flow store (100) is 
 | Task | What | Size | Depends on |
 | --- | --- | --- | --- |
 | 92 | The shell: the six groups, the top bar (global search, one range, `?`), the pivot menu, the tooltip dictionary and its test, the guided tour | XL | none |
-| 94 | Mode and Visibility | **in progress** (18.110). Mode navigation, confirmed switching, rule sources, capture quality, alert summaries, inspection limits and flow visibility | | 18.110 |
+| 94 | Mode and Visibility | **in progress** (18.110). Mode navigation, confirmed switching, rule sources, capture quality, alert summaries, inspection limits, flow visibility, home network pairs and kernel drops | | 18.110 |
 | 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | L | 92 |
 | 94 | Mode and Visibility: the IDS page, the IPS page kept, the redirect from `#ips`, the visibility checks and the list of what is skipped on purpose, the IDS defaults of D393 (all log types, all rule sets, memory and ring sizes; bypass and offloads unchanged), and task 88 (capture modes) brought forward | XL | 92, 88 |
 | 95 | Rules v3: template files and their test, insert at the cursor, syntax language, live problems, completion, Explain, the form | L | 92 |
@@ -4707,6 +4707,7 @@ The HTTPS notice moves nowhere (a pop-up of the page); Security has a standing n
 | D461 | **Inspection limits (slice 7, v0.122.0).** Show saved BPF, event file and offload settings from `/api/settings` on entry and manual refresh. Read the newest `flow.bypassed` scalar from EVE stats with its sample time. Missing counts remain unknown. Explain queue bypass separately. Interface and capture counters have different scopes, so their difference cannot establish the fraction removed by the filter. |
 | D462 | **Flow visibility (slice 8, v0.123.0).** Request up to 500 flow records from the last 24 hours through `/api/eve`. Direction needs valid counters for both directions and at least one packet. Count a record as TLS or QUIC only when Suricata names the protocol in `app_proto`. Report shares of records, with a separate denominator for direction. No inference from ports and no payload decryption. |
 | D463 | **Home network pairs (slice 9, v0.124.0).** Match both endpoints of the same flow sample against saved HOME_NET. Count each distinct address pair once in either direction. The auto setting uses the three private IPv4 ranges in the Suricata installer. Missing settings or unusable addresses give no reading. |
+| D464 | **Kernel drops (slice 10, v0.125.0).** Show the change in kernel drops divided by the change in kernel packets for the latest two stats records, with both timestamps. Skip resets and intervals without packets. Estimate the last hour from sums of packet and drop rates over matching buckets, reporting how many buckets contributed. |
 
 **Tests for slice 2.** The panel tests cover unavailable readings, zero rates, partial failures, manual refresh and a late reply after leaving IDS. A development panel with a simulated sensor was checked at 1440, 768 and 390 pixels.
 
@@ -4717,5 +4718,7 @@ The HTTPS notice moves nowhere (a pop-up of the page); Security has a standing n
 **Navigation regression (v0.123.0).** During browser checks a second navigation interrupted an animation and rejected its ready promise. A superseded transition skips screen startup and handles only its expected AbortError. A rapid navigation test checks that the final menu choice and URL agree and that the browser reports no script errors.
 
 **Tests for slices 7 and 8.** Check saved and missing settings, disabled file logging, delayed replies after leaving IDS, zero and absent bypass counts, time boundaries, incomplete packet counters and an unclassified connection on port 443. The development panel displayed 71 TLS and 24 QUIC records among 180 flows at 390, 768 and 1440 pixels.
+
+**Tests for slices 9 and 10.** Check automatic and explicit networks, IPv6 aliases, replies, missing data, resets, idle periods and gaps. Verify zero and five internal pairs in the development panel and 25 drops in 1000 packets at widths of 390, 768 and 1440 pixels.
 
 **Remaining in task 94.** The seven day review of drop rules, coverage by rule category, historical packet rates for individual interfaces, further visibility checks and the IDS defaults of D393.

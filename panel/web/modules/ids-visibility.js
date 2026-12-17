@@ -1,5 +1,6 @@
 // Saved configuration is distinct from observed traffic. Missing settings
 // and counters must not imply that filtering or bypass is off.
+import { dropInterval, hourLoss } from "./ids-drops.js";
 import { homePairs } from "./ids-pairs.js";
 import { dateLocale, numberLocale } from "./i18n.js";
 
@@ -143,4 +144,21 @@ export function renderFlows(area, sample, pairs = null) {
   const local = section("Host pairs inside HOME_NET", pairs === null ? "No data" : pairs.toLocaleString(numberLocale()),
     "Each pair of addresses inside the saved home networks counts once, including replies. If expected pairs are missing, check the mirror or capture mode.");
   area.replaceChildren(direction, encrypted, local);
+}
+
+export function renderLoss(area, counters, metrics) {
+  const interval = dropInterval(counters);
+  const hour = hourLoss(metrics);
+  const pct = (share) => share.toLocaleString(numberLocale(), { style: "percent", maximumSignificantDigits: 3 });
+  const latest = section("Kernel drops in the latest interval", interval ? pct(interval.drops / interval.packets) : "No data");
+  if (interval) {
+    const time = (ms) => new Date(ms).toLocaleString(dateLocale());
+    latest.append(el("span", interval.drops.toLocaleString(numberLocale()) + " / " + interval.packets.toLocaleString(numberLocale())),
+      el("small", time(interval.start) + " – " + time(interval.end)));
+  }
+  const estimate = section("Estimated kernel drops over the last hour", hour ? pct(hour.share) : "No data",
+    "The estimate uses only intervals with both packet and drop rates.");
+  if (hour) estimate.append(el("small", "Intervals with both rates"), el("span", hour.matched + " / " + hour.total));
+  area.replaceChildren(latest, estimate, section("If capture drops persist",
+    "Check CAPTURE_THREADS and CAPTURE_RING_SIZE in Settings. Increase the ring size only if memory allows."));
 }

@@ -127,6 +127,8 @@ Mode counts distinct pairs of addresses inside the saved `HOME_NET` in the same 
 
 **Capture quality** shows packet and drop rates across the sensor for the last 24 hours. The interface table tracks incoming packets separately. Leave Mode open for two readings to see rates. A dash means no rate can be calculated yet. If losses continue, check interface errors and CPU load before increasing capture buffers.
 
+The latest drop percentage uses the difference between the two most recent kernel counters for drops and packets. Check the timestamps before treating it as current. A reset or an interval without packets gives no percentage. The estimate for the last hour uses the sum of drop rates divided by the sum of packet rates for intervals with both readings.
+
 By default Suricata works as IDS: it watches traffic and blocks nothing. `dpistack mode ips` turns it into IPS: through NFQUEUE (`IPS_METHOD=nfq`, rules in a separate `DPISTACK` chain that is restored at boot) or with pairs of interfaces (`afpacket`). The rules use `--queue-bypass`, so stopping Suricata does not cut the network. The switch must be confirmed with `dpistack mode-confirm` within 120 seconds (`--confirm-timeout`, 10 to 3600): otherwise the mode goes back to IDS by itself and the rules are removed. `dpistack mode status [--json]` shows the mode, the method and the countdown. Other people's chains and rules are not touched; traffic is blocked by your rules with the `drop` action (`drop.conf`), none are created for you.
 
 ## Watchdog and alerts
