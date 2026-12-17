@@ -2,7 +2,9 @@
 // an old measurement must not be presented as a current rate.
 import { numberLocale } from "./i18n.js";
 import { renderVisibility } from "./network.js";
+import { portRates, portTable, captureCharts } from "./ids-quality.js";
 import { tickets } from "./poll.js";
+import { renderCoverage } from "./ids-coverage.js";
 
 function rate(series) {
   const value = series?.available && series.values?.at(-1);
@@ -62,12 +64,14 @@ export function draw(areas, [system, metrics, stats, status]) {
     ]),
   );
   renderVisibility(status, areas.visibility);
+  renderCoverage(areas.coverage, stats);
 }
 
 // The parent already polls readiness. Read the slower sources only on entry,
 // on manual refresh and once per sampling interval while in IDS.
 export function idsPanel(api, areas, onError) {
   const seq = tickets();
+  let previous;
   let active = false;
   let next = 0;
   async function update(ids, force = false) {
@@ -77,17 +81,32 @@ export function idsPanel(api, areas, onError) {
       areas.root.hidden = true;
       areas.cards.replaceChildren();
       areas.visibility.replaceChildren();
+      areas.coverage.replaceChildren();
+      areas.ports.replaceChildren();
+      areas.charts.replaceChildren();
+      previous = undefined;
       return;
     }
     if (!force && active && Date.now() < next) return;
     active = true;
     next = Date.now() + 30000;
     const ticket = seq.next();
-    const results = await Promise.allSettled(["/api/system", "/api/metrics?range=1h", "/api/rules/stats", "/api/status"].map((url) => api(url)));
+    // Timestamp the interface reading before waiting for slower rule queries.
+    const results = await Promise.allSettled([
+      api("/api/system").then((system) => ({ system, time: performance.now() })),
+      api("/api/metrics?range=1h"),
+      api("/api/rules/stats"),
+      api("/api/status"),
+      api("/api/metrics?range=24h"),
+    ]);
     if (!seq.current(ticket)) return;
     const denied = results.find((r) => r.status === "rejected" && r.reason?.status === 401);
     if (denied) return onError(denied.reason);
-    draw(areas, results.map((r) => r.value));
+    const [sample, metrics, stats, status, history] = results.map((r) => r.value);
+    draw(areas, [sample?.system, metrics, stats, status]);
+    previous = portRates(sample?.system?.interfaces, previous, sample?.time);
+    areas.ports.replaceChildren(portTable(previous.rows));
+    areas.charts.replaceChildren(...captureCharts(history));
     areas.root.hidden = false;
   }
   return update;

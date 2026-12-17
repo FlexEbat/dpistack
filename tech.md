@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v183** (2026-12-16)
-**Program version: v0.117.0**
+**Document version: v186** (2026-12-16)
+**Program version: v0.119.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
+Program changelog. Keep the five most recent entries. Older versions are in the Git history.
+- v0.119.0: Task 94 (18.110). Mode shows capture quality over 24 hours and rates by interface.
+- v0.118.0: Task 94 (18.110). Mode shows detection coverage by rule source.
 - v0.117.0: Task 94 (18.110). Added IDS capture, detection and visibility readings to Mode.
 - v0.116.0: Task 94 (18.110). Mode shows the active mode and shares the confirmed switch with Components.
 - v0.115.1: Fixed automatic certificate renewal through the installed command (18.77).
-Program changelog. Only the last five entries are kept; older ones are deleted (they stay in the git history). Add the new entry on top and delete the oldest when there are more than five:
-- v0.115.0: task 88, final part (18.104). Receive GRE, GRETAP, ERSPAN and VXLAN mirrors and print a Linux sender script.
-- v0.111.0: task 88, first part (18.104). `dpistack test capture` says whether the sensor sees traffic of other hosts or only its own.
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v186: Task branches can merge directly into main through a tested pull request (12.3, D458).
+- v185: v0.119.0. Mode shows capture quality over 24 hours and rates by interface. (18.110, D457)
+- v184: v0.118.0. Mode shows detection coverage by rule source. (18.110, D456)
 - v183: v0.117.0. Added IDS capture, detection and visibility readings to Mode. (18.110, D455)
 - v182: v0.116.0. Mode shows the active mode and shares the confirmed switch with Components. (18.110, D454)
-- v181: v0.115.1. Documented how the watchdog reaches certificate renewal and how the installed command is tested (D453).
-- v180: v0.115.0. Recorded the approved tunnel keys, remote script, real traffic checks and retry behavior (D451, D452).
-- v179: v0.114.0. Recorded bridge setup, boot recovery, the capture interface and the IPS queue in 18.104 (D450).
 
 ---
 
@@ -1140,25 +1140,23 @@ node --test panel/web/test/*.test.mjs
 2. `scripts/check-suricata-release.sh` compares the pinned tag with the tags of `OISF/suricata`: only the final releases `suricata-X.Y.Z` count (candidates, betas and dev tags do not), the comparison is numeric; a newer release of the same series is built too, and the result goes into an issue: "verified: raise SURICATA_STABLE_REF" or "failed the build check";
 3. a stable series newer than the pinned one (for example 9.0) is announced by a separate issue once: moving to a series needs a decision, because `SURICATA_COPR` and the PPA are tied to the series.
 
-The scripts change nothing in the repository: the rights of the workflow are `contents: read` and `issues: write`, there are no repeated issues (one open per title). Raising the tag is an ordinary change through `dev`, the gate and a PR to `main`. Tests: `tests/release_watch.bats` (tags, rc and betas, numeric order, all the issue scenarios on the stubs `gh` and of the build). nDPI is pinned by a release (`NDPI_COMPAT_REF`, 4.14, the plugin builds only with 4.12 and 4.14) and is checked by the same build.
+The scripts change nothing in the repository: the rights of the workflow are `contents: read` and `issues: write`, there are no repeated issues (one open per title). Raising the tag is an ordinary change through a working branch, the gate and a PR to `main`. Tests: `tests/release_watch.bats` (tags, rc and betas, numeric order, all the issue scenarios on the stubs `gh` and of the build). nDPI is pinned by a release (`NDPI_COMPAT_REF`, 4.14, the plugin builds only with 4.12 and 4.14) and is checked by the same build.
 
 Docker images (the tasks of the `docker` runtime): only pinned stable version tags, not `latest`, `master`, `nightly` and `dev`.
 
 ### 12.3 Branches and merging
 
-The `gate` jobs of `ci.yml` may run 45 minutes (30 until v0.45.0; D103). The `main` branch is protected on GitHub (a "choose yourself" decision, v8): the checks `gate (ubuntu-24.04)`, `lint workflows`, `gitleaks`, `shell security checks`, `trivy (config and secrets)` are required; changes go only through a pull request (0 approvals, the project has one owner); the protection applies to the administrator too; force-push and deleting `main` are forbidden; discussions in a PR must be closed. Being up to date with `main` is not required (`strict` is off), otherwise `main` would have to be pulled after every merge of `dev`. A direct push to `main` is impossible, so merging goes by the button "Create a merge commit" in the PR `dev` -> `main`. Do not delete the `dev` branch: "Automatically delete head branches" in the repository settings is off.
+The `gate` jobs of `ci.yml` may run 45 minutes (30 until v0.45.0; D103). The `main` branch is protected on GitHub (a "choose yourself" decision, v8): the checks `gate (ubuntu-24.04)`, `lint workflows`, `gitleaks`, `shell security checks`, `trivy (config and secrets)` are required; changes go only through a pull request (0 approvals, the project has one owner); the protection applies to the administrator too; force-push and deleting `main` are forbidden; discussions in a PR must be closed. GitHub does not require the working branch to be up to date with `main` (`strict` is off). Keep the shared `dev` branch.
 
-Work goes in the `dev` branch, the `main` branch holds only the tested state:
+**D458. Task branches (owner decision).** Each task or fix may use a separate branch from the latest `main`. Integration through `dev` is optional. The same tests and release rules apply to both paths.
 
-1. Every task or fix is committed to `dev` and pushed.
-2. The commit must pass the checks: locally `scripts/gate.sh` (`shfmt`, `shellcheck`, `scripts/security.sh`, `scripts/check-conf-example.sh`, `bats`), on GitHub the workflows `ci` and `security` for that commit.
-3. While at least one check is red or not finished, nothing is merged into `main`.
-4. When everything is green, a PR `dev` -> `main` is opened and merged with a merge commit (not squash, not rebase) with a message like `merge dev into main: <what went in>`; there are no direct commits to `main`.
+1. Commit and push the changes to the task branch or to `dev`.
+2. Open a pull request from that branch directly to `main` to trigger GitHub CI and security checks. Test the changed behavior and verify panel changes in the running interface.
+3. Wait for all tests and checks on the final revision to pass. Review the result and confirm that the feature works before merging. Resolve conflicts on the source branch and repeat the checks after any change.
+4. Use a merge commit with a message such as `merge <branch> into main: <what changed>`. Direct commits to `main`, squash merges and rebase merges are prohibited.
 5. Every merge into `main` is a new version, with no exception (owner's rule, v0.33.0): the PR raises `DPISTACK_VERSION` in `lib/common.sh` and the program version at the top of this file (and the program changelog, which keeps five entries), and right after the merge the tag `vX.Y.Z` and the GitHub release `vX.Y.Z` are made on the merge commit. A merge that does not change the version is not made; a version that was merged is never reused. The tag must be on `main` (12.1: a tag not on `main` is not published) and must equal `DPISTACK_VERSION` of the tagged commit. Since v0.26.0 the release is also what the panel's update check reads (`releases/latest`): a version without a published release (not a draft, not a pre-release) is never offered as an update. Releases and tags exist for every version (v0.2.0-v0.25.2 were added afterwards at the last commit of each version and marked "not latest").
 
-If a merge gives a conflict, it is resolved in `dev`, after which the checks pass again.
-
-6. Authorship (owner's rule, v0.32.0): every commit, in `dev` and in `main`, is authored and committed by the owner, `FlexEbat <52438328+FlexEbat@users.noreply.github.com>`. No other author, no `Co-authored-by` trailer, no tool or assistant named in the message. Set it before the first commit (`git config user.name FlexEbat`, `git config user.email 52438328+FlexEbat@users.noreply.github.com`); a commit made under another name is fixed with `git commit --amend --reset-author` before it is merged.
+6. Authorship (owner's rule, v0.32.0): every commit on every branch is authored and committed by the owner, `FlexEbat <52438328+FlexEbat@users.noreply.github.com>`. No other author, no `Co-authored-by` trailer, no tool or assistant named in the message. Set it before the first commit (`git config user.name FlexEbat`, `git config user.email 52438328+FlexEbat@users.noreply.github.com`); a commit made under another name is fixed with `git commit --amend --reset-author` before it is merged.
 7. A one-off exception to rule 3 needs the owner's explicit word in that session (v0.32.0 was merged on the owner's word that the checks had passed, before the run finished); the exception is not a standing rule.
 
 ### 12.2 Security checks (`scripts/security.sh`)
@@ -1208,7 +1206,7 @@ Examples: `feat(installer): add idempotent suricata step`, `test(watch): cover d
 
 Rules of writing for all the prose of the project (commits, comments, README): the active voice, specifics instead of general phrases, no introductory turns, no long dash, no intensifying adverbs. A comment explains the reason for a decision, not retells the next line. Do not leave commented-out code. Before writing a README look at [https://docs.github.com/en](https://docs.github.com/en), [https://github.com/matiassingers/awesome-readme](https://github.com/matiassingers/awesome-readme), [https://www.makeareadme.com/](https://www.makeareadme.com/).
 
-Other conventions: decisions marked "choose yourself" are taken by the developer and recorded in this file; when a contract is missing, stop and ask the owner (section 15); prefer ready-made solutions (packages, images, tools) to writing code from scratch; tests, CI/CD and security checks are part of the project (sections 11 and 12); the git workflow of this repository is: commit to `dev`, wait for the tests, and only if everything is green merge `dev` into `main` (12.3); the version of the program in `lib/common.sh` and in this file change together; a token given for GitHub access is used for the session only and is never written into the repository, the remote URL or a memory file.
+Other conventions: decisions marked "choose yourself" are taken by the developer and recorded in this file; when a contract is missing, stop and ask the owner (section 15); prefer ready-made solutions (packages, images, tools) to writing code from scratch; tests, CI/CD and security checks are part of the project (sections 11 and 12); merge a task branch or `dev` into `main` through a pull request after all checks pass and the behavior is verified (12.3); the version of the program in `lib/common.sh` and in this file change together; a token given for GitHub access is used for the session only and is never written into the repository, the remote URL or a memory file.
 
 ---
 
@@ -1387,7 +1385,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 88 | Capture of a whole network: capture modes | **done** (18.104): visibility checks, gateway, bridge, tunnels and sender | v0.115.0 | 18.104 |
 | 89 | The top bar with five controls and a menu of languages | **done** (v0.82.0) (18.105) | v0.82.0 | 18.105 |
 | 90 | A menu of themes, like the menu of languages | **done** (v0.83.0) (18.106) | v0.83.0 | 18.106 |
-| 94 | Mode and Visibility | **in progress** (18.110). Mode navigation, confirmed switching and IDS capture and detection readings | | 18.110 |
+| 94 | Mode and Visibility | **in progress** (18.110). Mode navigation, confirmed switching, rule sources and capture quality | | 18.110 |
 | 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | **done** (18.109): the sessions, tokens and sign ins are tabs of Account (v0.100.0) and so are the preferences (v0.101.0); Users and roles is a tab of Security (v0.102.0) Security has a standing HTTPS note (v0.103.0), Settings has About and updates (v0.104.0), a health strip and impact chips (v0.105.0), Account has a Profile tab (v0.106.0), Settings keys have a changed dot and Reset to default (v0.107.0), links to the screens (v0.108.0), category icons (v0.109.0) and the My activity tab (v0.110.0) | | 18.109 |
 | 92 | Panel v2, the shell: the menu groups, the top bar, the pivot menu, the tooltip dictionary, the guided tour | **in progress** (18.108): the menu groups are done (v0.94.0), the tooltips and the help menu (v0.95.0), the search box (v0.96.0) and the first pivot menu (v0.97.0), the guided tour with the account preferences `tips` and `tour` (v0.98.0) and the one time range (v0.99.0) are done on `dev`; `main` stays at v0.94.0 for now | | 18.108 |
 | 91 | Panel v2: a SIEM layout, tooltips, a tour, AI access, the migration of ntopng and EveBox | **planned** (18.107): wireframes and decisions D370 to D410; the work is proposed as tasks 92 to 108 | | 18.107 |
@@ -4465,7 +4463,7 @@ The order puts the structure and the foundations first. The flow store (100) is 
 | Task | What | Size | Depends on |
 | --- | --- | --- | --- |
 | 92 | The shell: the six groups, the top bar (global search, one range, `?`), the pivot menu, the tooltip dictionary and its test, the guided tour | XL | none |
-| 94 | Mode and Visibility | **in progress** (18.110). Mode navigation, confirmed switching and IDS capture and detection readings | | 18.110 |
+| 94 | Mode and Visibility | **in progress** (18.110). Mode navigation, confirmed switching, rule sources and capture quality | | 18.110 |
 | 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | L | 92 |
 | 94 | Mode and Visibility: the IDS page, the IPS page kept, the redirect from `#ips`, the visibility checks and the list of what is skipped on purpose, the IDS defaults of D393 (all log types, all rule sets, memory and ring sizes; bypass and offloads unchanged), and task 88 (capture modes) brought forward | XL | 92, 88 |
 | 95 | Rules v3: template files and their test, insert at the cursor, syntax language, live problems, completion, Explain, the form | L | 92 |
@@ -4702,7 +4700,11 @@ The HTTPS notice moves nowhere (a pop-up of the page); Security has a standing n
 | --- | --- |
 | D454 | **One switch for two screens.** Move the same controls between Components and Mode. Only users with `ips.manage` see the actions. One controller keeps the countdown running across navigation. Poll every five seconds on these screens and once a minute for the menu badge elsewhere. Keep the saved preference `ips` and redirect `#ips` to `#mode` without an extra history entry. |
 | D455 | **IDS readings (slice 2, v0.117.0).** Use the capture ports from `/api/system`, the current packet and kernel drop rates from `/api/metrics`, the enabled, disabled and local counts from `/api/rules/stats` and the existing visibility report from `/api/status`. Refresh every 30 seconds or with Check again. A gap in the current sample shows as missing. Hide IPS packet counters and recent blocks in IDS and keep the readiness checks, drop rule counts and offline tools available. |
+| D456 | **Detection coverage (slice 3, v0.118.0).** Show the merged set, local rules and each configured source from `/api/rules/stats` separately. A source may overlap another. The bar uses enabled, disabled and missing counts in that order. Show the last update or fetch time and age when known. A source without a download has no bar. Source names do not identify rule categories. |
+| D457 | **Capture quality (slice 4, v0.119.0).** Show sensor packet and kernel drop rates from `/api/metrics?range=24h`, using Unix seconds for the time grid. Show incoming packet and drop totals for capture ports from `/api/system`. Compute rates by interface name over consecutive observations in the open screen. Leave gaps on reset, missing data or intervals over 90 seconds. The interface totals and the sensor series measure different things. |
 
 **Tests for slice 2.** The panel tests cover unavailable readings, zero rates, partial failures, manual refresh and a late reply after leaving IDS. A development panel with a simulated sensor was checked at 1440, 768 and 390 pixels.
 
-**Remaining in task 94.** Alert summaries, the seven day review of drop rules, detailed coverage and capture history, intentional exclusions and the IDS defaults of D393.
+**Tests for slices 3 and 4.** Check overlapping and missing rule sources, time labels, interface reorder, resets, missing counters and long pauses. In a development panel, check the coverage rows, both 24 hour charts and the transition from unavailable rates to measured rates with simulated readings at 1440, 768 and 390 pixels.
+
+**Remaining in task 94.** Alert summaries, the seven day review of drop rules, coverage by rule category, historical packet rates for individual interfaces, intentional exclusions and the IDS defaults of D393.

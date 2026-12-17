@@ -704,3 +704,13 @@ body[data-tour] #nav button[data-view]:not(.tour-lit) { opacity: 0.5; }
 .ids-card dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2) var(--s3); }
 .ids-card dt { color: var(--text-2); overflow-wrap: anywhere; }
 .ids-card dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
+#ids-panel { min-width: 0; }
+#ids-coverage th[scope="row"] { min-width: 10rem; overflow-wrap: anywhere; }
+#ids-coverage small { display: block; color: var(--text-2); }
+.coverage-bar { display: flex; margin-top: var(--s2); height: 6px; border-radius: var(--r-full); overflow: hidden; }
+.coverage-bar i:first-child { background: var(--green); }
+.coverage-bar i:nth-child(2) { background: var(--amber); }
+.coverage-bar i:last-child { background: var(--muted); }
+#ids-charts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+#ids-charts .chart-card { min-width: 0; }
+#ids-charts .chart-head { flex-wrap: wrap; }

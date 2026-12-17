@@ -25,7 +25,7 @@ dpistack: an installer and a panel for the nDPI, Suricata, EveBox and ntopng sta
 
 ## Rules of work
 
-1. Work on the `dev` branch. Changes reach `main` only as a pull request after a green gate; there are no direct commits to `main`.
+1. Use a separate task branch from the latest `main` or work on `dev`. Open a pull request directly to `main` from either branch. Merge only after all tests and checks pass and the changed behavior is verified (section 12.3).
 2. Before a commit run `bash scripts/gate.sh`. It runs `shfmt`, `shellcheck`, the security checks, the checks of the single file, the config example and the reference, `bats`, and, if Go is there, `gofmt`, `go vet`, `go test` and the interface tests on node. A green gate is required.
 3. If you changed any file of `install.sh`, `lib/`, `templates/`, `bin/`, run `bash scripts/bundle.sh`, otherwise the single-file check fails.
 4. If you changed the key schema, update `lib/schema.sh`, `dpistack.conf.example`, the key table of the specification, the hint in `panel/web/modules/settings-model.js` (a test compares it with the schema) and run `bash scripts/gen-config-doc.sh` and `bash scripts/gen-key-hints.sh` (the menu hints in `lib/key_hints.sh` are generated from the same hint).

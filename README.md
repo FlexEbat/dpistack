@@ -183,6 +183,6 @@ The README and the guides come in English and Russian (`*.ru.md`).
 bash scripts/gate.sh
 ```
 
-The gate runs `shfmt`, `shellcheck`, the security checks, `bats` and, if Go is there, `gofmt`, `go vet`, `go test` and the interface tests. The `dev` branch is for work, `main` for the tested state; releases are tags `vX.Y.Z` on `main`. See [CONTRIBUTING.md](CONTRIBUTING.md).
+The gate runs `shfmt`, `shellcheck`, the security checks, `bats` and, if Go is there, `gofmt`, `go vet`, `go test` and the interface tests. A task branch or `dev` can merge into `main` through a pull request after testing and verification. Releases are tags `vX.Y.Z` on `main`. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 License: [GNU General Public License v3.0](LICENSE). Copyright (C) 2026 FlexEbat.

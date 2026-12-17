@@ -477,6 +477,15 @@
       <div id="ids-cards"></div>
       <p class="muted">Capture drops mean the sensor missed packets. They do not indicate that IPS blocked traffic.</p>
       <section id="ids-visibility" hidden></section>
+      <h2>Detection coverage</h2>
+      <section id="ids-coverage"></section>
+      <h2>Capture quality</h2>
+      <p class="muted">These charts cover the whole sensor over the last 24 hours. Gaps mean no samples were recorded.</p>
+      <div id="ids-charts" class="charts"></div>
+      <h3>Incoming packets by interface</h3>
+      <p class="muted">Totals start when the interface counters reset. Rates need two readings. Interface drops and Suricata capture drops are measured separately.</p>
+      <section id="ids-ports"></section>
+      <p class="muted">If drops persist, check CPU load and interface errors. Review the capture buffer size before increasing it, as larger buffers use more memory.</p>
     </div>
     <div class="toolbar">
       <h2 data-help="ips.readiness">Readiness</h2>

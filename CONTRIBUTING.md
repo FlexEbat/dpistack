@@ -15,8 +15,8 @@ Installing from a clone to check by hand is done on a separate machine or a snap
 
 ## Branches and merging
 
-- `dev` is the working branch, `main` is the tested state.
-- Changes go to `dev` (or to a branch from `dev`) and reach `main` as a pull request after a green CI. There are no direct commits to `main`.
+- Start a branch for each task from the latest `main` or work on `dev`. Integration through `dev` is optional.
+- Open a pull request directly to `main`. Verify the changed behavior and wait for all tests and checks on the final revision to pass. Use a merge commit.
 - The commit message says what changed and why.
 
 ## Before a pull request

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readings, idsPanel } from "../modules/ids.js";
+import { coverageRows } from "../modules/ids-coverage.js";
 
 const series = (values) => ({ available: true, values });
 test("IDS shows only capture ports, keeps disabled and local counts separate and preserves zero", () => {
@@ -24,7 +25,7 @@ test("missing counters, a gap in the current sample and unavailable rules are no
 function fixture() {
   const el = () => ({ children: [], append(...xs) { this.children.push(...xs); }, replaceChildren(...xs) { this.children = xs; } });
   globalThis.document = { createElement: el };
-  return { cards: el(), visibility: el(), root: { hidden: true } };
+  return { cards: el(), visibility: el(), coverage: el(), ports: el(), charts: el(), root: { hidden: true } };
 }
 
 test("a partial failure leaves other readings, a manual check refreshes, and IPS clears the cards", async () => {
@@ -41,9 +42,9 @@ test("a partial failure leaves other readings, a manual check refreshes, and IPS
   assert.equal(areas.cards.children[0].children[1].children[1].textContent, "No data");
   assert.equal(areas.cards.children[1].children[1].children.at(-1).textContent, "3");
   await update(true);
-  assert.equal(calls, 4);
+  assert.equal(calls, 5);
   await update(true, true);
-  assert.equal(calls, 8);
+  assert.equal(calls, 10);
   await update(false);
   assert.equal(areas.root.hidden, true);
   assert.equal(areas.cards.children.length, 0);
@@ -57,4 +58,31 @@ test("a late IDS response cannot reopen the panel after the mode changed", async
   await old;
   assert.equal(areas.root.hidden, true);
   assert.equal(areas.cards.children.length, 0);
+});
+
+test("coverage keeps sources separate and includes missing rules in the bar", () => {
+  const time = "2026-12-01T10:00:00Z";
+  const rows = coverageRows({
+    ruleset: { present: true, enabled: 8, disabled: 2, updated: time },
+    local: { enabled: 0, disabled: 0 },
+    sources: [
+      { name: "one", cached: true, enabled: 4, disabled: 3, missing: 1, fetched: time },
+      { name: "two", cached: false, fetched: time },
+    ],
+  }, Date.parse(time) + 3600000);
+  assert.deepEqual(rows[0].shares, [80, 20, 0]);
+  assert.equal(rows[0].age, "1 h ago");
+  assert.deepEqual(rows[1].shares, []);
+  assert.deepEqual(rows[2].shares, [50, 37.5, 12.5]);
+  assert.equal(rows[2].age, "1 h ago");
+  assert.equal(rows[3].age, "");
+  assert.equal(rows[3].enabled, null);
+  assert.deepEqual(rows[3].shares, []);
+});
+
+test("incomplete counts and future timestamps do not invent proportions or ages", () => {
+  const [row] = coverageRows({ ruleset: { present: true, enabled: 10, updated: "2030-01-01" } }, 0);
+  assert.deepEqual(row.shares, []);
+  assert.equal(row.age, "");
+  assert.deepEqual(coverageRows(null), []);
 });
