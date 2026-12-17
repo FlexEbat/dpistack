@@ -377,3 +377,17 @@ J
 	[ "$status" -eq 0 ]
 	jq -e '.alerts[] | select(.key=="sid:9001000") | .count_7d==2 and .hours_covered==16 and .count==70' <<<"$output"
 }
+
+@test "ranged inbox joins technique, coverage, private payload and independent notes" {
+	mkdir -p "$DPISTACK_ROOT/var/lib/suricata/rules"
+	echo 'alert tcp any any -> any any (metadata:mitre_technique_id T1071; sid:12;)' >"$DPISTACK_ROOT/var/lib/suricata/rules/suricata.rules"
+	echo '{"timestamp":"2025-12-31T23:59:00.000000+0000","event_type":"alert","alert":{"signature_id":12,"severity":2,"signature":"Example","metadata":{"mitre_technique_id":["T1071"]}},"flow_id":45,"src_ip":"192.0.2.1","payload_printable":"private"}' >"$EVE"
+	"$CTL" alerts note sid:12 --note reviewed --by alice
+	run "$CTL" alerts list --range 1h --json
+	[ "$status" -eq 0 ]
+	[[ "$output" != *private* ]]
+	jq -e '.coverage.T1071==1 and (.alerts[0]|.state=="new" and .notes[0].by=="alice" and .range_count==1 and .techniques==["T1071"] and .context.same_flow==1 and .context.host_hour==1)' <<<"$output"
+	sed -i 's/^EVE_ALERT_PAYLOAD=no/EVE_ALERT_PAYLOAD=yes/' "$DPISTACK_ROOT/etc/dpistack/dpistack.conf"
+	run "$CTL" alerts list --range 7d --json
+	jq -e '.alerts[0].context.payload_printable=="private"' <<<"$output"
+}

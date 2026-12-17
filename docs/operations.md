@@ -151,7 +151,13 @@ By default Suricata works as IDS: it watches traffic and blocks nothing. `dpista
 
 ## Watchdog and alerts
 
-The `dpistack-watch` timer checks, every `WATCH_INTERVAL_SEC`, the services, the ports, the freshness of `eve.json`, packet drops, the disk space and the age of the rules (the `WATCH_*` thresholds). A failed component is restarted at most three times an hour (`WATCH_AUTORESTART`). Alerts go to the `ALERT_CHANNELS` channels: `panel`, `log`, `tg` (Telegram), `mail`, `webhook` (JSON, Slack, Discord or ntfy) and `syslog`. The Telegram token, the SMTP address and the webhook address are kept as secrets. With `DETECT_NOTIFY=yes` the watchdog also sends the alerts of Suricata of the severity `DETECT_NOTIFY_SEVERITY` and above, once per signature and address pair in `DETECT_NOTIFY_DEDUP_MIN` minutes and at most `DETECT_NOTIFY_MAX_PER_HOUR` an hour; what the limit held back is announced in one message.
+The `dpistack-watch` timer checks, every `WATCH_INTERVAL_SEC`, the services, the ports, the freshness of `eve.json`, packet drops, the disk space and the age of the rules (the `WATCH_*` thresholds). A failed component is restarted at most three times an hour (`WATCH_AUTORESTART`).
+
+**Alerts → Inbox** follows the selected period. Open an alert to see its context or add a note. The latest 8 MiB of events supply nearby activity. Counts combine that tail with hourly index data and can be partial. **ATT&CK matrix** counts only explicit technique IDs. Select a cell to see the corresponding alerts. **Rule coverage** counts enabled rules. Set `EVE_ALERT_PAYLOAD=yes` only if the sensor may record private data. The preview shows at most 256 bytes.
+
+**Notifications** always keeps the panel on. Set `ALERT_ROUTES=crit:log,warn:log,sev1:mail` to log watchdog issues and email severity 1 alerts. Choose **Review in Settings**, check the diff and apply it. Set channel credentials separately in Settings. Keep `DETECT_NOTIFY=yes` for detections and `DEVICE_NEW_NOTIFY=yes` for new devices. Upgrade converts the old channel and severity lists automatically.
+
+Set `ALERT_QUIET_HOURS=22:00-07:00` to allow only critical and severity 1 messages overnight in sensor time. Leave it empty to disable quiet hours. `ALERT_MESSAGE` accepts short or detailed. Each channel uses `DETECT_NOTIFY_MAX_PER_HOUR` and `DETECT_NOTIFY_DEDUP_MIN`. Test sends a real message through the selected saved channel. Check the last 50 results here or run `dpistack alerts deliveries --json`.
 
 ## Metrics
 ## GeoIP

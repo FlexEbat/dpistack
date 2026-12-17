@@ -74,10 +74,14 @@ function fakeDom() {
     addEventListener(n, f) { this.listeners[n] = f; },
     removeEventListener(n) { delete this.listeners[n]; },
   });
-  globalThis.document = { createElement: make, hidden: false };
+  const nodes = {};
+  globalThis.document = { createElement: make, hidden: false, getElementById: id => nodes[id] ??= make("div") };
   const areas = {};
   for (const k of ["error", "summary", "list", "history"]) areas[k] = make("div");
   for (const k of ["state", "source", "severity", "note", "refresh"]) areas[k] = make("input");
+  areas.assignee = make("select");
+  areas.detail = document.getElementById("ac-detail");
+  areas.list = document.getElementById("ac-list");
   return areas;
 }
 
@@ -103,7 +107,7 @@ test("the screen draws the summary, the alerts and the decisions", async () => {
   await wait();
   stop();
   assert.equal(areas.summary.textContent, "1 new (1 critical), 1 acknowledged, 0 snoozed, 0 resolved");
-  assert.equal(find(areas.list, (n) => n.tag === "tr").length, 3, "a header and two alerts");
+  assert.equal(find(areas.list, (n) => n.className === "ac-item").length, 2, "two alerts");
   assert.equal(find(areas.history, (n) => n.tag === "tr").length, 2, "a header and the one decision");
 });
 
@@ -112,7 +116,7 @@ test("without the permission there are no buttons", async () => {
   const stop = start(async (p) => (p.startsWith("/api/alert-center/history") ? historyDoc : alertsDoc), areas, () => assert.fail(), false);
   await wait();
   stop();
-  assert.equal(find(areas.list, (n) => n.tag === "button").length, 0);
+  assert.equal(find(areas.detail, (n) => n.tag === "button").length, 0);
 });
 
 test("a click posts the decision with the note and reads the list again", async () => {
@@ -125,12 +129,12 @@ test("a click posts the decision with the note and reads the list again", async 
   const stop = start(api, areas, () => assert.fail(), true);
   await wait();
   areas.note.value = "  ticket 7  ";
-  const ack = find(areas.list, (n) => n.tag === "button" && n.textContent === "Acknowledge")[0];
+  const ack = find(areas.detail, (n) => n.tag === "button" && n.textContent === "Acknowledge")[0];
   await ack.listeners.click();
   const post = calls.find((c) => c[1] === "POST");
   assert.deepEqual(JSON.parse(post[2]), { action: "ack", key: "watch:disk.free", note: "ticket 7" });
   assert.equal(areas.note.value, "", "the note is cleared after a change");
-  assert.ok(calls.filter((c) => c[0] === "/api/alert-center").length >= 3, "the list is read again after the change");
+  assert.ok(calls.filter((c) => c[0].startsWith("/api/alert-center") && !c[0].includes("history")).length >= 3, "the list is read again after the change");
   stop();
 });
 
@@ -143,7 +147,7 @@ test("snooze sends the time chosen next to its button", async () => {
   };
   const stop = start(api, areas, () => assert.fail(), true);
   await wait();
-  const row = find(areas.list, (n) => n.tag === "tr")[1];
+  const row = areas.detail;
   const sel = find(row, (n) => n.tag === "select")[0];
   sel.value = "24h";
   await find(row, (n) => n.tag === "button" && n.textContent === "Snooze")[0].listeners.click();
@@ -158,7 +162,7 @@ test("a bad note is refused before any request", async () => {
   const stop = start(api, areas, () => assert.fail(), true);
   await wait();
   areas.note.value = 'a"b';
-  await find(areas.list, (n) => n.tag === "button" && n.textContent === "Acknowledge")[0].listeners.click();
+  await find(areas.detail, (n) => n.tag === "button" && n.textContent === "Acknowledge")[0].listeners.click();
   stop();
   assert.equal(posts, 0);
   assert.match(areas.error.textContent, /80 characters/);
@@ -174,7 +178,7 @@ test("a failing read shows its message, a refused change shows the server's word
   areas = fakeDom();
   stop = start(async (p, o) => { if (o && o.method === "POST") throw Object.assign(new Error("no such alert"), { status: 400 }); return p.startsWith("/api/alert-center/history") ? historyDoc : alertsDoc; }, areas, () => assert.fail(), true);
   await wait();
-  await find(areas.list, (n) => n.tag === "button" && n.textContent === "Acknowledge")[0].listeners.click();
+  await find(areas.detail, (n) => n.tag === "button" && n.textContent === "Acknowledge")[0].listeners.click();
   stop();
   assert.equal(areas.error.textContent, "no such alert");
 
@@ -186,7 +190,7 @@ test("a failing read shows its message, a refused change shows the server's word
   assert.equal(out, 1);
 });
 
-test("changing a filter reads the list again with the filter, and stop removes the listeners", async () => {
+test("changing a filter narrows the current period locally, and stop removes the listeners", async () => {
   const areas = fakeDom();
   const paths = [];
   const stop = start(async (p) => { paths.push(p); return p.startsWith("/api/alert-center/history") ? historyDoc : alertsDoc; }, areas, () => assert.fail(), true);
@@ -194,7 +198,8 @@ test("changing a filter reads the list again with the filter, and stop removes t
   areas.state.value = "snoozed";
   areas.severity.value = "crit";
   await areas.state.listeners.change();
-  assert.ok(paths.includes("/api/alert-center?state=snoozed&severity=crit"));
+  assert.ok(paths.includes("/api/alert-center?range=24h"));
+  assert.equal(areas.list.children[0].textContent,"No alerts match.");
   stop();
   assert.equal(areas.state.listeners.change, undefined);
   assert.equal(areas.refresh.listeners.click, undefined);
@@ -232,4 +237,21 @@ test("query: the assignee filter is sent, an empty one is left out", () => {
   assert.equal(query({ assignee: "mine" }), "?assignee=mine");
   assert.equal(query({ state: "new", assignee: "none" }), "?state=new&assignee=none");
   assert.equal(query({ assignee: "" }), "");
+});
+
+import { techniqueCounts } from "../modules/inbox.js";
+import { legacyRoutes } from "../modules/notifications.js";
+
+test("the matrix uses range counts, unique rule tags and a separate untagged total", () => {
+  const counts = techniqueCounts([
+    {source:"suricata", techniques:["T1071","T1071","T1001"],range_count:4,count:40},
+    {source:"watchdog",range_count:10},
+    {source:"suricata",range_count:2}
+  ]);
+  assert.deepEqual(Object.fromEntries(counts), {T1071:4,T1001:4,untagged:2});
+});
+
+test("routing preserves panel-only delivery and converts previous channel selections", () => {
+  assert.equal(legacyRoutes({ALERT_ROUTES:"",ALERT_CHANNELS:"log"}), "");
+  assert.equal(legacyRoutes({ALERT_CHANNELS:"panel,mail",DETECT_NOTIFY_SEVERITY:"medium"}), "crit:mail,warn:mail,device:mail,sev1:mail,sev2:mail");
 });

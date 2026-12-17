@@ -17,6 +17,7 @@ dir=$(dirname "$0")
 echo "$*" >> "$dir/calls.log"
 [ -f "$dir/REFUSE" ] && { echo "dpistack: alerts: no such alert" >&2; exit 5; }
 case "$2" in
+deliveries) echo '{"deliveries":[]}' ;;
 list) cat "$dir/alerts-list.json" ;;
 history) cat "$dir/alerts-history.json" ;;
 *) ;;
@@ -174,5 +175,30 @@ func TestOldAlertsFeedIsUnchanged(t *testing.T) {
 	w := e.as("vi", "GET", "/api/alerts", "")
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"alerts"`) {
 		t.Errorf("the status-change feed: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestAlertCenterV2(t *testing.T) {
+	e := alertEnv(t)
+	for _, tc := range []struct {
+		user, method, path, body string
+		status                   int
+	}{
+		{"vi", "GET", "?range=7d", "", 200}, {"vi", "GET", "?range=1y", "", 400},
+		{"vi", "GET", "/deliveries", "", 200},
+		{"an", "POST", "", `{"action":"note","key":"sid:1","note":"abc"}`, 200},
+		{"an", "POST", "", `{"action":"note","key":"sid:1"}`, 400},
+		{"an", "POST", "/test", `{"channel":"mail"}`, 403},
+		{"admin", "POST", "/test", `{"channel":"other"}`, 400},
+		{"admin", "POST", "/test", `{"channel":"log"}`, 200},
+	} {
+		if w := e.as(tc.user, tc.method, "/api/alert-center"+tc.path, tc.body); w.Code != tc.status {
+			t.Errorf("%+v: %d %s", tc, w.Code, w.Body)
+		}
+	}
+	for _, call := range []string{"alerts list --json --range 7d", "alerts note sid:1 --note abc", "alerts test log", "alerts deliveries --json"} {
+		if !strings.Contains(e.calls(), call) {
+			t.Error(call, e.calls())
+		}
 	}
 }

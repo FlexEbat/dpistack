@@ -101,6 +101,29 @@ config_apply_set() {
 	config_set_kv "$key" "$value"
 }
 
+# Convert an old configuration once. An explicitly empty matrix is panel-only.
+config_alert_routes() {
+	[[ -z "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" ]] || return 0
+	local c event rank routes="" threshold=1
+	local -a channels=()
+	IFS=, read -ra channels <<<"${CONF[ALERT_CHANNELS]}"
+	for c in "${channels[@]}"; do
+		[[ "$c" != panel ]] || continue
+		for event in crit warn; do routes+=",$event:$c"; done
+	done
+	case "${CONF[DETECT_NOTIFY_SEVERITY]}" in
+	medium) threshold=2 ;;
+	low) threshold=3 ;;
+	esac
+	IFS=, read -ra channels <<<"${CONF[DETECT_NOTIFY_CHANNELS]:-${CONF[ALERT_CHANNELS]}}"
+	for c in "${channels[@]}"; do
+		[[ "$c" != panel ]] || continue
+		routes+=",device:$c"
+		for ((rank = 1; rank <= threshold; rank++)); do routes+=",sev$rank:$c"; done
+	done
+	config_set_kv ALERT_ROUTES "${routes#,}"
+}
+
 # config_validate
 # Prints every problem found (schema + cross-field, section 4.3) and
 # returns the number of errors.
@@ -257,9 +280,15 @@ config_validate() {
 		errors=$((errors + 1))
 	fi
 
-	local channel
+	local channel active="${CONF[ALERT_CHANNELS]:-}"
+	if [[ -n "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" ]]; then
+		active=panel
+		for channel in log tg mail webhook syslog; do
+			[[ ",${CONF[ALERT_ROUTES]}," == *":$channel,"* ]] && active+=",$channel"
+		done
+	fi
 	local -a channels=()
-	IFS=',' read -ra channels <<<"${CONF[ALERT_CHANNELS]:-}"
+	IFS=',' read -ra channels <<<"$active"
 	for channel in "${channels[@]}"; do
 		case "$channel" in
 		panel | log | tg | mail | webhook | syslog) ;;
@@ -269,23 +298,23 @@ config_validate() {
 			;;
 		esac
 	done
-	if [[ ",${CONF[ALERT_CHANNELS]:-}," == *",tg,"* ]]; then
+	if [[ ",$active," == *",tg,"* ]]; then
 		if [[ -z "${SECRETS[ALERT_TG_TOKEN]:-}" || -z "${CONF[ALERT_TG_CHAT_ID]:-}" ]]; then
 			echo "ALERT_CHANNELS contains tg: needs ALERT_TG_TOKEN and ALERT_TG_CHAT_ID"
 			errors=$((errors + 1))
 		fi
 	fi
-	if [[ ",${CONF[ALERT_CHANNELS]:-}," == *",mail,"* ]]; then
+	if [[ ",$active," == *",mail,"* ]]; then
 		if [[ -z "${SECRETS[ALERT_SMTP_URL]:-}" || -z "${CONF[ALERT_MAIL_TO]:-}" || -z "${CONF[ALERT_MAIL_FROM]:-}" ]]; then
 			echo "ALERT_CHANNELS contains mail: needs ALERT_SMTP_URL, ALERT_MAIL_TO and ALERT_MAIL_FROM"
 			errors=$((errors + 1))
 		fi
 	fi
-	if [[ ",${CONF[ALERT_CHANNELS]:-}," == *",webhook,"* && -z "${SECRETS[ALERT_WEBHOOK_URL]:-}" ]]; then
+	if [[ ",$active," == *",webhook,"* && -z "${SECRETS[ALERT_WEBHOOK_URL]:-}" ]]; then
 		echo "ALERT_CHANNELS contains webhook: needs ALERT_WEBHOOK_URL"
 		errors=$((errors + 1))
 	fi
-	if [[ ",${CONF[ALERT_CHANNELS]:-}," == *",syslog,"* && -z "${CONF[ALERT_SYSLOG_TARGET]:-}" ]]; then
+	if [[ ",$active," == *",syslog,"* && -z "${CONF[ALERT_SYSLOG_TARGET]:-}" ]]; then
 		echo "ALERT_CHANNELS contains syslog: needs ALERT_SYSLOG_TARGET"
 		errors=$((errors + 1))
 	fi
@@ -316,7 +345,7 @@ config_validate() {
 	# Detection alerts go to the channels of DETECT_NOTIFY_CHANNELS, or to those
 	# of ALERT_CHANNELS when it is empty; the panel is not a delivery channel for
 	# them (the Alert Center lists them already), so a list with only that is empty.
-	if [[ "${CONF[DETECT_NOTIFY]:-no}" == "yes" ]]; then
+	if [[ -z "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" && "${CONF[DETECT_NOTIFY]:-no}" == "yes" ]]; then
 		local dlist="${CONF[DETECT_NOTIFY_CHANNELS]:-${CONF[ALERT_CHANNELS]:-}}" dch dany=no
 		local -a dchannels=()
 		IFS=',' read -ra dchannels <<<"$dlist"

@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v196** (2026-12-17)
-**Program version: v0.129.0**
+**Document version: v197** (2026-12-17)
+**Program version: v0.130.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Keep the five most recent entries. Older versions are in the Git history.
+- v0.130.0: Task 96 (18.112). Alerts v2 adds a ranged inbox, notes, an ATT&CK matrix, channel routing, quiet hours, delivery history and channel tests.
 - v0.129.0: Task 95 (18.111). Rules v3 adds 20 templates, live checks, keyword help, explanations, form editing, seven-day alert counts and offline draft replay.
 - v0.128.0: Task 94 (18.110). Mode adds a seven day drop rule review, category coverage, interface history and IDS presets.
 - v0.127.0: Task 94 (18.110). Mode shows how often TLS events include a server name.
 - v0.126.0: Task 94 (18.110). Mode shows the share of bytes in TLS or QUIC flows.
-- v0.125.0: Task 94 (18.110). Mode shows kernel capture losses over time.
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v197: v0.130.0. Alerts v2 adds a ranged inbox, notes, an ATT&CK matrix, channel routing, quiet hours, delivery history and channel tests. (18.112, D474)
 - v196: v0.129.0. Rules v3 adds 20 templates, live checks, keyword help, explanations, form editing, seven-day alert counts and offline draft replay. (18.111, D470)
 - v195: v0.128.0. Mode adds a seven day drop rule review, category coverage, interface history and IDS presets. (18.110, D467)
 - v194: v0.127.0. Mode shows how often TLS events include a server name. (18.110, D466)
 - v193: v0.126.0. Mode shows the share of bytes in TLS or QUIC flows. (18.110, D465)
-- v192: v0.125.0. Mode shows kernel capture losses over time. (18.110, D464)
 
 ---
 
@@ -320,6 +320,10 @@ The format is `KEY=value`, one per line, no quotes and no substitutions. The che
 | `WATCH_RULES_WARN_DAYS` `WATCH_RULES_CRIT_DAYS` | `10` `30` | the age of the rules |
 | `WATCH_REPEAT_MIN` | `60` | repeat an alert until the status is `ok` |
 | `WATCH_AUTORESTART` | `no` | `yes` `no`; `yes` = at most 3 restarts an hour per component |
+| `ALERT_ROUTES` | `crit:log,warn:log,device:log,sev1:log` | comma-separated event:channel pairs, D474 |
+| `ALERT_QUIET_HOURS` | empty | HH:MM-HH:MM local time |
+| `ALERT_MESSAGE` | `short` | short, detailed |
+| `EVE_ALERT_PAYLOAD` | `no` | yes, no |
 | `ALERT_CHANNELS` | `panel,log` | a subset of `panel,log,tg,mail,webhook,syslog` |
 | `ALERT_TG_CHAT_ID` | empty | needed with `tg` |
 | `ALERT_MAIL_TO` `ALERT_MAIL_FROM` | empty | addresses, needed with `mail` |
@@ -446,7 +450,10 @@ The only place of the privileged actions of the panel and the watchdog. It works
 | `report daily\|weekly [--date YYYY-MM-DD] [--json]` | adds up the day files of one day or of the 7 days ending at the date (default today, UTC): `{label, from, to, days, flows, bytes, apps, devices, alerts, new_devices}`, the lists are the ten biggest (apps and devices by bytes, alerts by count); `new_devices` are the addresses of `devices.json` whose first day is in the range; no file in the range gives `days: []` and a sentence that names `HISTORY_ENABLE`; a bad date is exit 5, a bad option 2 (task 61, v0.56.0) |
 | `devices [--json]` | the private addresses of `devices.json`, `{ip, first, last}`, the one seen last first |
 | `update-keys [--list\|--json\|--yes]` | the settings that this version brought or that are empty (18.75): `--list` prints them with kind, default and hint, `--json` gives `{pending: [{key, kind, default, hint}]}` (the panel may call only this), without a flag it asks for each (Enter keeps the default, a value is checked like in the menu, `s` keeps the defaults of the rest, `x` stops) and applies the answers with `reconfigure`, `--yes` keeps the defaults and clears the list; without a terminal and without a flag it is exit 2 |
-| `alerts list [--state S] [--source S] [--severity S] [--json]` | `{ts, alerts:[{key,source,severity,title,detail,first_seen,last_seen,count,state,by,note,decided_at,until,cleared}], counts:{new,acknowledged,snoozed,resolved,new_crit}}`; `key` is `watch:<check id>` or `sid:<number>`, `source` is `watchdog` or `suricata`, `severity` is `crit`, `warn` or `info`, `state` is `new`, `acknowledged`, `snoozed` or `resolved`; `counts` are of all alerts, not of the filter; a bad filter value gives 5; read only (18.43) |
+| `alerts note <key> --note TEXT [--by NAME]` | Add to the alert history without changing its state. |
+| `alerts deliveries --json` | The last 50 delivery results, newest first. |
+| `alerts test CHANNEL` | Send one marked test using the saved configuration (D476). |
+| `alerts list [--range PERIOD] [--state S] [--source S] [--severity S] [--json]` | `{ts, alerts:[{key,source,severity,title,detail,first_seen,last_seen,count,state,by,note,decided_at,until,cleared}], counts:{new,acknowledged,snoozed,resolved,new_crit}}`; `key` is `watch:<check id>` or `sid:<number>`, `source` is `watchdog` or `suricata`, `severity` is `crit`, `warn` or `info`, `state` is `new`, `acknowledged`, `snoozed` or `resolved`; `counts` are of all alerts, not of the filter; a bad filter value gives 5; read only (18.43) |
 | `alerts history [--limit N] [--json]` | `{history:[{ts,kind,key,action,by,note,detail}]}`, newest first, `kind` is `action` (a decision of a person) or `event` (a status change of the watchdog, from `events.jsonl`); `--limit` 1 to 500, 100 by default, otherwise 5; read only |
 | `alerts ack\|resolve\|reopen <key> [--note T] [--by NAME]`, `alerts snooze <key> --for 1h\|4h\|24h\|7d [--note T] [--by NAME]` | sets the state of an alert and writes one line to the history of `alerts-state.json`; `reopen` drops the decision; the key must be an alert now or one with a decision, otherwise 5; a bad key, note (80 characters of letters, digits and `. _ : / @ + , = -`), name or `--for` gives 5; changes the file under a lock, so two at once both land; audited (`cli alerts`) |
 | `tokens create --user U --name N [--scope S] [--days D] [--json]` | makes an API token for an account and prints `{id, token, expires}` once (without `--json`, the id, the token, the expiry and a reminder): the token is `dpt_` and 43 characters of randomness, only its SHA-256 goes into `api-tokens.json`, and it is nowhere else (not in the log, not in the audit); the scope is `read`, `viewer`, `analyst`, `operator` or `admin` (not `custom`) and may not hold more than the account may do (5); the name is 1 to 32 of `a-z 0-9 space . _ -`; `--days` is 1 to 365 (90 by default, otherwise 5), `08` is eight; the account must exist and not be disabled; at most 10 tokens an account and 100 in all (5); audited as `cli tokens` |
@@ -608,7 +615,9 @@ All answers are JSON, an error is `{"error":"text"}` with the code 4xx/5xx. All 
 | `GET /api/mode`, `POST /api/mode` (the body `{mode, acknowledged, confirm_timeout}`), `POST /api/mode/confirm` | the IDS/IPS mode |
 | `GET /api/rules/keywords` (view) | Installed Suricata `version` and `keywords` with `name`, `description` and `documentation` (D470). |
 | `GET /api/ips` (view), `POST /api/ips/test` (optional `sids` and `pcap`, or a draft `rule` string with optional `pcap` and additional permission `rules.edit`; the permission `tests.run`; one test at a time, 409 otherwise) | the IPS page: the JSON of `ips status` and of `ips test`, unchanged (18.42) |
-| `GET /api/alert-center` (optional numeric `count_7d` and `hours_covered` on indexed alerts, D472; view; filters `state`, `source`, `severity`), `GET /api/alert-center/history` (view; `limit` 1 to 500), `POST /api/alert-center` (the permission `events.ack`; the body `{action, key, for?, note?}`, `action` is `ack`, `snooze`, `resolve` or `reopen`, `for` only with `snooze`) | the Alert Center: the JSON of `alerts list`, of `alerts history` and the answer `{ok:true}` of a decision, which runs the verb with `--by` the panel user; a query that does not parse or a bad value is 400 before the verb; `GET /api/alerts` (the feed of status changes) is unchanged (18.43) |
+| `GET /api/alert-center/deliveries` (view) | `deliveries` array with `ts,channel,event,result,summary,reason`. |
+| `POST /api/alert-center/test` (settings.edit and tests.run) | `{channel}`. One of log, tg, mail, syslog or webhook. |
+| `GET /api/alert-center` (optional `range` and fields under D475, POST also accepts action `note`, optional numeric `count_7d` and `hours_covered` on indexed alerts, D472; view; filters `state`, `source`, `severity`), `GET /api/alert-center/history` (view; `limit` 1 to 500), `POST /api/alert-center` (the permission `events.ack`; the body `{action, key, for?, note?}`, `action` is `ack`, `snooze`, `resolve` or `reopen`, `for` only with `snooze`) | the Alert Center: the JSON of `alerts list`, of `alerts history` and the answer `{ok:true}` of a decision, which runs the verb with `--by` the panel user; a query that does not parse or a bad value is 400 before the verb; `GET /api/alerts` (the feed of status changes) is unchanged (18.43) |
 | `GET /api/security/sessions[?all=1]`, `DELETE /api/security/sessions/{handle}`, `POST /api/security/sessions/revoke-others` (all `view`, a session only), `POST /api/security/sessions/revoke-all` (`users.manage`, a session only) | the sessions of the signed in user, `{sessions:[{handle,user,created,expires,ip,user_agent,current}]}` (`all=1` lists everyone's and needs `users.manage`); a handle is 16 hex digits, the first 8 bytes of the SHA-256 of the session id, so the page can name a session without having its id; `DELETE` ends one of one's own (404 for another user's), `revoke-others` ends the others of the same user and answers `{ended:N}`, `revoke-all` ends every session of everyone including this one and clears the cookies (18.45) |
 | `GET /api/security/tokens[?all=1]`, `POST /api/security/tokens`, `DELETE /api/security/tokens/{id}` (all `view`, a session only) | one's own tokens, `{tokens:[{id,name,user,scope,created,expires,expired,last_used?}]}`, never the hash (`all=1` needs `users.manage`; `last_used` is since the panel started, because the panel writes no file); `POST` takes `{name,scope,days}`, checks them (400) and runs `tokens create` for the signed in user, and answers `{id,token,expires}` with `Cache-Control: no-store`, the only time the secret exists outside the script that gets it; `DELETE` ends one's own token, or any for `users.manage`, and an unknown one and another user's both answer 404 |
 | `GET /api/security/logins[?user=NAME\|all=1][&limit=N]` (`view` for one's own; another user's or everyone's needs `audit.view`), `GET /api/security/check` (`audit.view`) | the sign ins from the audit log, `{logins:[{ts,user,ip,result}]}` newest first, `result` is `ok`, `denied` (wrong user or password) or `error` (too many tries), `limit` 1 to 200 and 50 by default; the JSON of `security check` unchanged (18.45) |
@@ -1389,6 +1398,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 88 | Capture of a whole network: capture modes | **done** (18.104): visibility checks, gateway, bridge, tunnels and sender | v0.115.0 | 18.104 |
 | 89 | The top bar with five controls and a menu of languages | **done** (v0.82.0) (18.105) | v0.82.0 | 18.105 |
 | 90 | A menu of themes, like the menu of languages | **done** (v0.83.0) (18.106) | v0.83.0 | 18.106 |
+| 96 | Alerts v2 | **done** (18.112). Inbox, ATT&CK matrix, rule coverage and notification delivery | v0.130.0 | 18.112 |
 | 95 | Rules v3 | **done** (18.111). Templates, editor, live checks, per-rule counts and offline draft replay | v0.129.0 | 18.111 |
 | 94 | Mode and Visibility | **done** (18.110). Mode, drop rule review, detection coverage, capture history, visibility checks and IDS presets | v0.128.0 | 18.110 |
 | 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | **done** (18.109): the sessions, tokens and sign ins are tabs of Account (v0.100.0) and so are the preferences (v0.101.0); Users and roles is a tab of Security (v0.102.0) Security has a standing HTTPS note (v0.103.0), Settings has About and updates (v0.104.0), a health strip and impact chips (v0.105.0), Account has a Profile tab (v0.106.0), Settings keys have a changed dot and Reset to default (v0.107.0), links to the screens (v0.108.0), category icons (v0.109.0) and the My activity tab (v0.110.0) | | 18.109 |
@@ -4472,7 +4482,7 @@ The order puts the structure and the foundations first. The flow store (100) is 
 | 93 | Account, Security and Settings: the moves of point 10, the health strip and impact chips | L | 92 |
 | 94 | Mode and Visibility: the IDS page, the IPS page kept, the redirect from `#ips`, the visibility checks and the list of what is skipped on purpose, the IDS defaults of D393 (all log types, all rule sets, memory and ring sizes; bypass and offloads unchanged), and task 88 (capture modes) brought forward | XL | 92, 88 |
 | 95 | Rules v3 **done** (18.111). Template files and their test, insert at the cursor, syntax language, live problems, completion, Explain, the form | L | 92 |
-| 96 | Alerts v2: the inbox detail pane, ATT&CK tags and matrix, the notification matrix, quiet hours, the delivery log, Test | L | 92 |
+| 96 | Alerts v2 **done** (18.112). The inbox detail pane, ATT&CK tags and matrix, the notification matrix, quiet hours, the delivery log, Test | L | 92 |
 | 97 | Exceptions v2: states, the impact preview, the panel level scope, the suppressed log and its counters, the engine scope | M | 96 |
 | 98 | Tests v2: the new live checks, the history, the schedule, custom checks | M | 96 |
 | 99 | Metrics v2: five groups, the host collectors, the Host group without a fold | M | 92 |
@@ -4749,3 +4759,16 @@ The owner approved the keyword reader, alert fields and draft replay extensions 
 | D473 | **Offline replay.** Send one rule of at most 16384 bytes without a SID list to `POST /api/ips/test`. Require both `tests.run` and `rules.edit`. Pass the draft on stdin to `ips test --rule-stdin`. Require a successful local check including Suricata before replaying the draft alone against the shipped capture. Leave the live rules unchanged. |
 
 **Verification.** Exercise all 20 templates with the command fixture. Load the 19 samples independent of an external GeoIP database on Suricata 7.0.10 and 8.0.8. Suricata 7.0.3 ignores the keyword requirement and fails without the nDPI plugin. The standalone test checks the keyword list before loading either nDPI sample. GeoIP and nDPI matches remain dependent on the sensor. Check English and Russian in an isolated panel, including linked fields, form editing, validation races and layout at 390, 768 and 1440 pixels.
+
+### 18.112 Task 96 — Alerts v2 (v0.130.0)
+
+The owner approved both sets of contract changes under section 15. All tabs ship in one release.
+
+| No | Decision |
+| --- | --- |
+| D474 | **Routing.** Use comma separated `event:channel` pairs. Events are sev1, sev2, sev3, crit, warn, device, check and backup. Channels are log, tg, mail, webhook and syslog. Panel stays on. An explicitly empty matrix means panel only. Migrate old channel lists and severity into routes and retain detailed messages on upgrades. Retain the old keys as migration inputs and for existing Settings dependencies. The saved matrix takes precedence. Keep DETECT_NOTIFY and DEVICE_NEW_NOTIFY as independent switches. |
+| D475 | **Inbox.** The optional `range` in the API and `--range` in the CLI accept 1h, 6h, 24h and 7d. Return `range_count` using the larger of recent records and indexed hourly counts. Show active watchdog conditions across periods. Return `techniques` from the rule tags, `coverage` by enabled SID, `notes` from the last 500 decisions and `context` with endpoints, protocols, flow ID and nearby event counts. Same flow and host counts use the last 8 MiB of EVE. Group by the most recent source of each rule. Only when opted in, show up to 256 UTF-8 bytes from payload_printable. Never store payload in the index or notes. |
+| D476 | **Delivery.** Use the sensor local clock for ALERT_QUIET_HOURS including periods across midnight. Severity 1 and critical bypass quiet hours. Track attempts per channel over a rolling hour and repeated identities with DETECT_NOTIFY_DEDUP_MIN. Record sent, failed, quiet, deduped and rate_limited in a private file `deliveries.jsonl` under the state directory. A test bypasses automatic limits and targets exactly one saved channel. Never log the transport response or secrets. |
+| D477 | **Matrix.** Bundle Enterprise ATT&CK v20.1 with the MITRE licence and copyright under vendor/attack.json and display them in Settings under About and updates. Generate the catalogue with scripts/attack-snapshot.py from the upstream STIX release and ship it with panel updates. Count distinct technique tags per rule. Keep untagged alerts separate. Technique names retain the original catalogue language. |
+
+The browser fixture checks the detail view, matrix drill down and all 48 channel cells. Test both languages and three widths with an isolated development panel. Use mocked transports for delivery checks.

@@ -461,7 +461,10 @@ cmd_install() {
 		config_install_ids_defaults
 	fi
 	maybe_run_install_menu
-	if ((fresh)); then config_install_ids_defaults; fi
+	if ((fresh)); then
+		config_install_ids_defaults
+		config_alert_routes
+	fi
 	panel_password_apply
 	config_generate_metrics_token_if_needed
 	validate_or_die

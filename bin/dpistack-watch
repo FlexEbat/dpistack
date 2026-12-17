@@ -406,6 +406,7 @@ channel_on() {
 }
 
 channel_error() {
+	DELIVERY_REASON="$2"
 	echo "dpistack-watch: channel $1: $2" >&2
 }
 
@@ -421,7 +422,10 @@ curl_cfg_escape() {
 
 alert_log() {
 	local sev="$1" msg="$2"
-	logger -t dpistack-watch -p "daemon.$sev" -- "$msg" || channel_error log "logger failed"
+	logger -t dpistack-watch -p "daemon.$sev" -- "$msg" || {
+		channel_error log "logger failed"
+		return 1
+	}
 }
 
 alert_tg() {
@@ -533,15 +537,76 @@ alert_syslog() {
 # delivery channel. The panel is not here: it has its own record (events.jsonl
 # for a health change). A failing channel reports itself and is not an error of
 # the run.
-deliver() {
+send_channel() {
 	case "$1" in
 	log) alert_log "$2" "$4" ;;
 	tg) alert_tg "$4" ;;
 	mail) alert_mail "$3" "$4" ;;
 	webhook) alert_webhook "$2" "$3" "$4" ;;
 	syslog) alert_syslog "$2" "$4" ;;
+	*) return 1 ;;
 	esac
-	return 0
+}
+
+# One writer under .watch.lock, fixed channel names. Never retain a transport
+# response, URL, payload or command output in the panel log.
+delivery_record() {
+	local file
+	file="$(path_state_dir)/deliveries.jsonl"
+	{
+		tail -n 49 "$file" 2>/dev/null || true
+		jq -nc --arg ts "$(iso "$(now)")" --arg channel "$1" --arg event "$2" --arg result "$3" --arg summary "${4:0:160}" --arg reason "${5:-}" \
+			'{ts:$ts,channel:$channel,event:$event,result:$result,summary:$summary,reason:$reason}'
+	} | atomic_write "$file" 0600
+}
+
+quiet_now() {
+	local hours="${CONF[ALERT_QUIET_HOURS]:-}" start end current
+	[[ -n "$hours" ]] || return 1
+	start="${hours%-*}"
+	end="${hours#*-}"
+	current=$(date -d "@$(now)" +%H:%M)
+	if [[ "$start" > "$end" ]]; then
+		[[ "$current" < "$end" || ! "$current" < "$start" ]]
+	else
+		[[ ! "$current" < "$start" && "$current" < "$end" ]]
+	fi
+}
+
+deliver() {
+	local channel="$1" event="${5:-legacy}" subject="$3" msg="$4" result=sent DELIVERY_REASON=""
+	if ! send_channel "$channel" "$2" "$subject" "$msg"; then result=failed; fi
+	delivery_record "$channel" "$event" "$result" "$subject" "$DELIVERY_REASON"
+	[[ "$result" == sent ]]
+}
+
+route_event() {
+	local event="$1" sev="$2" title="$3" message="$4" identity="$5" c state stamp key last count window
+	[[ ",${CONF[ALERT_ROUTES]}" == *",$event:"* ]] || return 0
+	stamp=$(now)
+	window=$((CONF[DETECT_NOTIFY_DEDUP_MIN] * 60))
+	key=$(printf '%s' "$event/$identity" | sha256sum | cut -d' ' -f1)
+	[[ "${CONF[ALERT_MESSAGE]}" == detailed ]] || message="$title"
+	for c in log tg mail webhook syslog; do
+		[[ ",${CONF[ALERT_ROUTES]}," == *",$event:$c,"* ]] || continue
+		if [[ "$sev" != err ]] && quiet_now; then
+			delivery_record "$c" "$event" quiet "$title"
+			continue
+		fi
+		state="$(path_state_dir)/deliver-$c.tsv"
+		read -r last count < <(awk -v now="$stamp" -v k="$key" '$2==k {last=$1} $1>now-3600 {n++} END{print last+0,n+0}' "$state" 2>/dev/null || echo '0 0')
+		if ((last && stamp - last < window)); then
+			delivery_record "$c" "$event" deduped "$title"
+		elif ((count >= CONF[DETECT_NOTIFY_MAX_PER_HOUR])); then
+			delivery_record "$c" "$event" rate_limited "$title"
+		else
+			{
+				awk -v now="$stamp" '$1>now-86400' "$state" 2>/dev/null || true
+				printf '%s\t%s\n' "$stamp" "$key"
+			} | atomic_write "$state" 0600
+			deliver "$c" "$sev" "$title" "$message" "$event" || true
+		fi
+	done
 }
 
 # notify <id> <from> <to> <detail> <kind> <since>
@@ -561,11 +626,17 @@ notify() {
 	esac
 	[[ "$to" == "crit" ]] && sev=err
 
-	if channel_on panel; then
+	if [[ -n "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" ]] || channel_on panel; then
 		jq -nc --arg ts "$(iso "$(now)")" --arg check "$id" --arg from "$from" --arg to "$to" \
 			--arg detail "$detail" --arg kind "$kind" \
 			'{ts: $ts, check: $check, from: $from, to: $to, detail: $detail, kind: $kind}' >>"$(path_events_jsonl)"
 		chmod 0644 "$(path_events_jsonl)"
+	fi
+	if [[ -n "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" ]]; then
+		local event="$to"
+		[[ "$kind" == recovery ]] && event="$from"
+		route_event "$event" "$sev" "dpistack: $id $to" "$msg" "$id/$to/$kind"
+		return 0
 	fi
 	local c
 	for c in log tg mail webhook syslog; do
@@ -674,7 +745,7 @@ detect_notify() {
 	eve=$(path_suricata_eve_json)
 	[[ -r "$eve" ]] || return 0
 	mapfile -t DETECT_CHANNELS < <(detect_channels)
-	((${#DETECT_CHANNELS[@]} > 0)) || return 0
+	[[ -n "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" ]] || ((${#DETECT_CHANNELS[@]} > 0)) || return 0
 	state_file=$(path_detect_notify_json)
 	now_s=$(now)
 	inode=$(stat -c %i "$eve")
@@ -710,7 +781,7 @@ detect_notify() {
 
 	# The hour turned: say what the limit held back.
 	if ((now_s - hour >= 3600)); then
-		if ((held > 0)); then
+		if ((held > 0)) && [[ -z "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" ]]; then
 			local top
 			top=$(for k in "${!DETECT_HELD_SIG[@]}"; do printf '%s\t%s\n' "${DETECT_HELD_SIG[$k]}" "$k"; done |
 				sort -rn | head -n 3 | awk -F'\t' '{printf "%s%s (%s)", sep, $2, $1; sep = "; "}')
@@ -741,16 +812,24 @@ detect_notify() {
 
 	local max_rank max_hour="${CONF[DETECT_NOTIFY_MAX_PER_HOUR]:-20}" this_run=0
 	max_rank=$(detect_severity_rank "${CONF[DETECT_NOTIFY_SEVERITY]:-high}")
-	local host rank sid sig cat src sport dst dport proto app action key label
+	[[ -n "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" ]] && max_rank=3
+	local host rank sid sig cat src sport dst dport proto app action key label line
 	host=$(hostname -s 2>/dev/null || echo host)
 	if ((consumed > 0)); then
-		while IFS=$'\t' read -r rank sid sig cat src sport dst dport proto app action; do
+		while IFS=$'\t' read -r line rank sid sig cat src sport dst dport proto app action; do
 			[[ -n "$rank" ]] || continue
 			key="$sid|$src|$dst"
-			if ((window > 0)) && [[ -n "${DETECT_SEEN[$key]:-}" ]]; then
+			if [[ -z "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" ]] && ((window > 0)) && [[ -n "${DETECT_SEEN[$key]:-}" ]]; then
 				continue
 			fi
-			if ((sent >= max_hour || this_run >= DETECT_MAX_PER_RUN)); then
+			if [[ -n "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" ]]; then
+				[[ ",${CONF[ALERT_ROUTES]}" == *",sev$rank:"* ]] || continue
+				if ((this_run >= DETECT_MAX_PER_RUN)); then
+					# Resume at this alert on the next tick.
+					consumed=$(head -n "$((line - 1))" "$tmp" | wc -c)
+					break
+				fi
+			elif ((sent >= max_hour || this_run >= DETECT_MAX_PER_RUN)); then
 				held=$((held + 1))
 				DETECT_HELD_SIG[$sig]=$((${DETECT_HELD_SIG[$sig]:-0} + 1))
 				continue
@@ -760,21 +839,31 @@ detect_notify() {
 			2) label=MEDIUM ;;
 			*) label=LOW ;;
 			esac
+			[[ "$app" == "-" ]] && app=""
+			[[ "$cat" == "-" ]] && cat=""
 			local flow="$src:$sport -> $dst:$dport $proto"
 			[[ -n "$app" && "$app" != "failed" ]] && flow+="/$app"
 			local what="$sig (sid $sid"
 			[[ -n "$cat" ]] && what+=", $cat"
 			what+=")"
 			[[ "$action" == "blocked" ]] && what+=" blocked"
+			if [[ -n "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" ]]; then
+				local priority=notice
+				[[ "$rank" == 1 ]] && priority=err
+				[[ "$rank" == 2 ]] && priority=warning
+				route_event "sev$rank" "$priority" "$label $sig $src -> $dst" "[dpistack] $host: $label detection: $what $flow" "$key"
+				this_run=$((this_run + 1))
+				continue
+			fi
 			detect_send "$rank" "dpistack: $label $sig" "[dpistack] $host: $label detection: $what $flow"
 			DETECT_SEEN[$key]="$now_s"
 			sent=$((sent + 1))
 			this_run=$((this_run + 1))
 		done < <(head -c "$consumed" "$tmp" | jq -rR --argjson max "$max_rank" '
 			fromjson? | select(.event_type == "alert" and ((.alert.severity // 3) <= $max))
-			| [(.alert.severity // 3), (.alert.signature_id // 0), ((.alert.signature // "") | .[0:200]),
+			| [input_line_number, (.alert.severity // 3), (.alert.signature_id // 0), ((.alert.signature // "") | .[0:200]),
 			   (.alert.category // ""), (.src_ip // ""), (.src_port // 0), (.dest_ip // ""), (.dest_port // 0),
-			   (.proto // ""), (.app_proto // ""), (.alert.action // "allowed")] | @tsv' 2>/dev/null)
+			   (.proto // ""), (.app_proto // ""), (.alert.action // "allowed")] | map(if .=="" then "-" else . end) | @tsv' 2>/dev/null)
 	fi
 	rm -f "$tmp"
 	detect_save "$inode" "$((offset + consumed))" "$hour" "$sent" "$held"
@@ -940,6 +1029,10 @@ history_devices() {
 		local d host
 		host=$(hostname -s 2>/dev/null || echo host)
 		for d in $new; do
+			if [[ -n "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" ]]; then
+				route_event device warning "dpistack: new device $d" "[dpistack] $host: new device on the network: $d" "$d"
+				continue
+			fi
 			detect_send 2 "dpistack: new device $d" "[dpistack] $host: new device on the network: $d (first seen in the traffic of Suricata)"
 		done
 	fi
@@ -997,6 +1090,8 @@ alerts_index_update() {
 		reduce (inputs | fromjson? | select(.event_type=="alert" and (.alert.signature_id|type)=="number" and (.timestamp|type)=="string")) as $e
 			($old[0]; ($e.alert.signature_id|tostring) as $id |
 			 .[$id] |= ((. // {}) + {
+				techniques:([$e.alert.metadata.mitre_technique_id[]? | strings | ascii_upcase | select(test("^T[0-9]{4}([.][0-9]{3})?$"))]|unique),
+				context:($e|{src_ip,src_port,dest_ip,dest_port,proto,app_proto,flow_id:(.flow_id|if . then tostring else null end)}),
 				sid:$e.alert.signature_id, msg:($e.alert.signature // ""), category:($e.alert.category // ""),
 				severity:($e.alert.severity // 3), first_seen:([.first_seen,$e.timestamp]|min_by(. // "z")),
 				last_seen:([.last_seen,$e.timestamp]|max), count:((.count // 0)+1)}
@@ -1114,7 +1209,7 @@ prune_exceptions() {
 main() {
 	mkdir -p "$(path_state_dir)"
 	exec 9>"$(path_state_dir)/.watch.lock"
-	flock -n 9 || exit 0
+	if (($#)); then flock -w 12 9 || exit 1; else flock -n 9 || exit 0; fi
 
 	config_reset
 	config_load_defaults
@@ -1122,6 +1217,18 @@ main() {
 	[[ -r "$(path_secrets)" ]] && config_load_kv_file "$(path_secrets)"
 	IFS=',' read -ra CHANNELS <<<"${CONF[ALERT_CHANNELS]}"
 
+	case "${1:-}" in
+	--test-channel)
+		[[ "${2:-}" =~ ^(log|tg|mail|webhook|syslog)$ ]] || exit 2
+		deliver "$2" notice "dpistack TEST" "dpistack TEST - channel delivery check" test
+		exit $?
+		;;
+	--failure)
+		[[ "${2:-}" =~ ^(check|backup)$ ]] || exit 2
+		route_event "$2" warning "dpistack: $2 failed" "dpistack: $2 failed. See the audit log." "$2"
+		exit 0
+		;;
+	esac
 	load_component_states
 	check_status_read
 	local id

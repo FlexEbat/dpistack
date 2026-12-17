@@ -27,6 +27,8 @@ cat >"$work/ctl" <<'STUB'
 #!/bin/sh
 case "$*" in
 *settings*list*) cat "$(dirname "$0")/settings.json" ;;
+*alerts*deliveries*) echo '{"deliveries":[]}' ;;
+*alerts*test*) exit 0 ;;
 *alerts*list*) cat "$(dirname "$0")/alerts-list.sample.json" ;;
 *alerts*history*) cat "$(dirname "$0")/alerts-history.sample.json" ;;
 *config-read*suricata.yaml*) cat "$(dirname "$0")/suricata.sample.yaml" ;;

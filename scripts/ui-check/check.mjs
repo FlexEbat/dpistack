@@ -255,6 +255,21 @@ for (const [w, h] of WIDTHS) {
     await page.screenshot({ path: `${out}/${v}-${w}.png`, fullPage: !!process.env.UI_FULL });
   }
 }
+// Check alert detail, matrix drill-down and the channel grid on a narrow screen.
+{
+  await page.setViewport({ width: 390, height: 844 });
+  await page.evaluate(() => document.querySelector('button[data-view="alerts"]').click());
+  await page.waitForSelector("#ac-matrix", { visible: true });
+  await page.evaluate(() => document.querySelector("#ac-matrix").click());
+  await page.waitForSelector('.ac-columns [data-heat="4"]', { visible: true });
+  if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) problems.push("ATT&CK matrix overflows");
+  await page.evaluate(() => document.querySelector('.ac-columns [data-heat="4"]').click());
+  await page.waitForFunction(() => document.querySelectorAll(".ac-item").length === 1 && document.querySelector("#ac-detail").innerText.includes("T1071"));
+  await page.evaluate(() => document.querySelector("#ac-notifications").click());
+  await page.waitForSelector("#ac-routing table", { visible: true });
+  if (await page.evaluate(() => document.querySelectorAll("#ac-routing table input").length !== 48 ||
+    document.documentElement.scrollWidth > innerWidth)) problems.push("alert routing grid missing or overflows");
+}
 // Exercise the embedded template catalogue, editor and live check together.
 // The command fixture validates the request without writing to local.rules.
 {

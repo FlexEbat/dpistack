@@ -70,6 +70,8 @@ SCHEMA_PATTERN[PANEL_KEY]='^/[A-Za-z0-9._/@+-]+$'
 SCHEMA_PATTERN[NGINX_CERT]='^/[A-Za-z0-9._/@+-]+$'
 SCHEMA_PATTERN[NGINX_KEY]='^/[A-Za-z0-9._/@+-]+$'
 SCHEMA_PATTERN[METRICS_RETENTION]='^[0-9]+[dhwmy]?$'
+SCHEMA_PATTERN[ALERT_ROUTES]='^((sev[123]|crit|warn|device|check|backup):(log|tg|mail|webhook|syslog)(,(sev[123]|crit|warn|device|check|backup):(log|tg|mail|webhook|syslog))*)?$'
+SCHEMA_PATTERN[ALERT_QUIET_HOURS]='^(([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9])?$'
 SCHEMA_PATTERN[ALERT_CHANNELS]='^[a-z]+(,[a-z]+)*$'
 SCHEMA_PATTERN[ALERT_TG_CHAT_ID]='^(-?[0-9]+|@[A-Za-z0-9_]+)$'
 SCHEMA_PATTERN[ALERT_MAIL_TO]='^[A-Za-z0-9._%+@-]+(,[A-Za-z0-9._%+@-]+)*$'
@@ -213,6 +215,10 @@ schema_init() {
 	_schema_add 'WATCH_RULES_CRIT_DAYS|int|30|0..3650|advanced|watch|watch|light|no'
 	_schema_add 'WATCH_REPEAT_MIN|int|60|0..1440|advanced|watch|watch|light|no'
 	_schema_add 'WATCH_AUTORESTART|enum|no|yes,no|advanced|watch|watch|light|no'
+	_schema_add 'ALERT_ROUTES|free|crit:log,warn:log,device:log,sev1:log||basic|watch|watch|light|no'
+	_schema_add 'ALERT_QUIET_HOURS|free|||advanced|watch|watch|light|no'
+	_schema_add 'ALERT_MESSAGE|enum|short|short,detailed|advanced|watch|watch|light|no'
+	_schema_add 'EVE_ALERT_PAYLOAD|enum|no|yes,no|advanced|eve|suricata|light|no'
 	_schema_add 'ALERT_CHANNELS|free|panel,log||basic|watch|watch|light|no'
 	_schema_add 'ALERT_TG_CHAT_ID|free|||advanced|watch|watch|light|no'
 	_schema_add 'ALERT_MAIL_TO|free|||advanced|watch|watch|light|no'
@@ -677,6 +683,7 @@ SCHEMA_SINCE_TABLE="
 0.64.0: PANEL_2FA_REQUIRED
 0.68.0: PANEL_2FA_GRACE_DAYS
 0.113.0: CAPTURE_TOPOLOGY
+0.130.0: ALERT_ROUTES ALERT_MESSAGE ALERT_QUIET_HOURS EVE_ALERT_PAYLOAD
 0.115.0: CAPTURE_TUNNEL_TYPE CAPTURE_TUNNEL_LOCAL CAPTURE_TUNNEL_REMOTE CAPTURE_TUNNEL_KEY
 "
 

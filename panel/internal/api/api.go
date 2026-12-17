@@ -282,6 +282,8 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/security/logins", s.need(auth.PermView, s.securityLogins))
 	mux.HandleFunc("GET /api/security/check", s.need(auth.PermAuditView, s.securityCheck))
 	mux.HandleFunc("GET /api/alert-center", s.need(auth.PermView, s.alertCenterList))
+	mux.HandleFunc("GET /api/alert-center/deliveries", s.need(auth.PermView, s.alertDeliveries))
+	mux.HandleFunc("POST /api/alert-center/test", s.need(auth.PermSettingsEdit, s.alertTest))
 	mux.HandleFunc("GET /api/alert-center/history", s.need(auth.PermView, s.alertCenterHistory))
 	mux.HandleFunc("POST /api/alert-center", s.need(auth.PermEventsAck, s.alertCenterAct))
 	mux.HandleFunc("POST /api/ips/test", s.need(auth.PermTestsRun, s.ipsTest))
