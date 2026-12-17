@@ -2083,26 +2083,49 @@ alerts_index_update() {
 	index=$(path_alerts_index)
 	tmp=$(mktemp)
 	eve_chunk_read "$cursor" "$tmp" "$ALERT_INDEX_BOOTSTRAP"
-	if [[ "$EVE_CHUNK_STATE" == none ]]; then
+	# Keep sparse UTC hour buckets. Feed jq through files so a large index
+	# never has to fit in a single command-line argument.
+	local days="${CONF[ALERT_INDEX_DAYS]:-30}" cutoff hour
+	if [[ "$EVE_CHUNK_STATE" == none && ! -s "$index" ]]; then
 		rm -f "$tmp"
 		return 0
 	fi
-	local cur="{}" days="${CONF[ALERT_INDEX_DAYS]:-30}" cutoff delta
-	[[ -r "$index" ]] && cur=$(jq -c . "$index" 2>/dev/null || echo "{}")
+	hour=$(($(now) / 3600))
 	cutoff=$(date -u -d "@$(($(now) - days * 86400))" +%Y-%m-%dT%H:%M:%S 2>/dev/null) || cutoff=""
-	delta=$(jq -cR 'fromjson? | select(.event_type == "alert")' "$tmp" 2>/dev/null | jq -sc '
-		group_by(.alert.signature_id) | map({key: (.[0].alert.signature_id | tostring), value: {
-			sid: .[0].alert.signature_id, msg: (.[-1].alert.signature // ""), category: (.[-1].alert.category // ""),
-			severity: (.[-1].alert.severity // 3), first_seen: (map(.timestamp) | min), last_seen: (map(.timestamp) | max), count: length}}) | from_entries' 2>/dev/null) || delta="{}"
-	[[ -n "$delta" ]] || delta="{}"
-	jq -nc --argjson cur "$cur" --argjson add "$delta" --arg cutoff "$cutoff" '
-		reduce ($add | to_entries[]) as $e ($cur;
-			.[$e.key] = (if has($e.key) then
-				(.[$e.key] as $o | $e.value + {first_seen: ([$o.first_seen, $e.value.first_seen] | min), count: ($o.count + $e.value.count)})
-				else $e.value end))
-		| with_entries(select($cutoff == "" or (.value.last_seen[0:19] >= $cutoff)))' | atomic_write "$index"
-	rm -f "$tmp"
-	eve_chunk_commit "$cursor"
+	if [[ ! -s "$index" ]] || ! jq -ce 'select(type=="object")' "$index" >"$tmp.old" 2>/dev/null; then
+		echo '{}' >"$tmp.old"
+	fi
+	if ! jq -Rn --slurpfile old "$tmp.old" --arg cutoff "$cutoff" --argjson hour "$hour" '
+		def utc_hour:
+			try (capture("^(?<t>[0-9T:-]{19})(?:[.][0-9]+)?(?<z>Z|[+-][0-9]{2}:?[0-9]{2})$")
+				| (.z | gsub(":";"")) as $z
+				| (if $z=="Z" then 0 else
+					(($z[1:3]|tonumber)*60 + ($z[3:5]|tonumber))*60*(if $z[0:1]=="-" then -1 else 1 end) end) as $off
+				| (((.t+"Z"|fromdateiso8601)-$off)/3600|floor)) catch empty;
+		reduce (inputs | fromjson? | select(.event_type=="alert" and (.alert.signature_id|type)=="number" and (.timestamp|type)=="string")) as $e
+			($old[0]; ($e.alert.signature_id|tostring) as $id |
+			 .[$id] |= ((. // {}) + {
+				sid:$e.alert.signature_id, msg:($e.alert.signature // ""), category:($e.alert.category // ""),
+				severity:($e.alert.severity // 3), first_seen:([.first_seen,$e.timestamp]|min_by(. // "z")),
+				last_seen:([.last_seen,$e.timestamp]|max), count:((.count // 0)+1)}
+				| ([$e.timestamp|utc_hour][0]) as $h
+				| if $h!=null and $h>$hour-168 and $h<=$hour then
+				    .hourly[($h|tostring)] += 1 | .tracked_from=([(.tracked_from // $hour),$h]|min)
+				  else . end))
+		| with_entries(select($cutoff=="" or (.value.last_seen[0:19] >= $cutoff)))
+		| map_values(.hourly=((.hourly // {})|with_entries(select((.key|tonumber)>$hour-168 and (.key|tonumber)<=$hour)))
+			| .tracked_from=(.tracked_from // $hour)
+			| .hours_covered=([168,($hour-.tracked_from+1)]|min|if .<0 then 0 else . end)
+			| .count_7d=([.hourly[]]|add // 0))' "$tmp" >"$tmp.new"; then
+		rm -f "$tmp" "$tmp.old" "$tmp.new"
+		return 1
+	fi
+	atomic_write "$index" <"$tmp.new" || {
+		rm -f "$tmp" "$tmp.old" "$tmp.new"
+		return 1
+	}
+	rm -f "$tmp" "$tmp.old" "$tmp.new"
+	if [[ "$EVE_CHUNK_STATE" != none ]]; then eve_chunk_commit "$cursor"; fi
 }
 
 # events_rotate - events.jsonl was never rotated. Past 5 MiB it moves to
@@ -2309,8 +2332,8 @@ alerts_conditions() {
 		merged=$(jq -nc --argjson tail "$suri" --slurpfile index "$idx" '
 			([($index[0] // {}) | to_entries[] | .value | {key: ("sid:" + (.sid | tostring)), source: "suricata",
 				severity: (if (.severity // 3) <= 1 then "crit" elif .severity == 2 then "warn" else "info" end),
-				title: .msg, detail: (.category // ""), first_seen: .first_seen, last_seen: .last_seen, count: .count, activity: .last_seen}]) as $i
-			| ($tail + $i) | group_by(.key) | map(sort_by(.last_seen) | .[-1] + {first_seen: (map(.first_seen) | min), count: (map(.count) | max), activity: (map(.activity) | max)})' 2>/dev/null) && suri="$merged"
+				title: .msg, detail: (.category // ""), first_seen: .first_seen, last_seen: .last_seen, count: .count, count_7d, hours_covered, activity: .last_seen}]) as $i
+			| ($tail + $i) | group_by(.key) | map(sort_by(.last_seen) | .[-1] + {count_7d: (map(.count_7d)|max), hours_covered: (map(.hours_covered)|max), first_seen: (map(.first_seen) | min), count: (map(.count) | max), activity: (map(.activity) | max)})' 2>/dev/null) && suri="$merged"
 	fi
 	jq -nc --argjson a "$watch" --argjson b "$suri" '$a + $b'
 }
@@ -2860,7 +2883,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.128.0"
+DPISTACK_VERSION="0.129.0"
 
 : "${DRY_RUN:=0}"
 
@@ -3900,7 +3923,7 @@ Usage: dpistack <command> [arguments]
   mode status [--json]               mode, method and countdown
   mode-confirm                       confirm IPS or gateway forwarding
   ips status [--json]                the IPS page: readiness, counters, drop rules, latest blocked events
-  ips test [--sid N,...] [--pcap NAME] [--json]
+  ips test [--sid N,...|--rule-stdin] [--pcap NAME] [--json]
                                      replays a shipped pcap offline and reports which rules would drop
   ips block|allow list [--json] | add <addr[/prefix]> [--days N|--never] [--note T] | remove <addr|sid> | prune
                                      blocked and allowed hosts (rules in local.rules)
@@ -8907,9 +8930,13 @@ ips_test_rules() {
 # sid is given) and reports which would drop. --simulate-ips makes Suricata
 # report a drop as "blocked" although it runs offline.
 ips_test() {
-	local sids="" pcap_name=bittorrent json=0
+	local sids="" pcap_name=bittorrent json=0 draft=0
 	while (($#)); do
 		case "$1" in
+		--rule-stdin)
+			draft=1
+			shift
+			;;
 		--sid)
 			[[ $# -ge 2 ]] || fail 2 "ips test: --sid needs a list"
 			sids="$2"
@@ -8949,7 +8976,22 @@ ips_test() {
 
 	local tmp skipped loaded plugins="" rc=0 out
 	tmp=$(mktemp -d)
-	skipped=$(ips_test_rules "$tmp/ips-test.rules" "$sids")
+	if ((draft)); then
+		local check
+		head -c 16385 >"$tmp/ips-test.rules"
+		if [[ -n "$sids" ]] || (($(stat -c %s "$tmp/ips-test.rules") > 16384)) || ! awk 'NR > 1 || /\r/ {exit 1}' "$tmp/ips-test.rules"; then
+			rm -rf "$tmp"
+			fail 5 "ips test: expected one rule without --sid"
+		fi
+		check=$(rules_local_check <"$tmp/ips-test.rules")
+		if ! jq -e '.ok and .rules == 1 and .suricata.run and .suricata.ok' <<<"$check" >/dev/null; then
+			rm -rf "$tmp"
+			fail 5 "ips test: check the draft rule before replay"
+		fi
+		skipped=""
+	else
+		skipped=$(ips_test_rules "$tmp/ips-test.rules" "$sids")
+	fi
 	loaded=$(grep -c . "$tmp/ips-test.rules" || true)
 	if [[ -e "$(path_suricata_ndpi_plugin)" ]] && grep -q 'ndpi-' "$tmp/ips-test.rules"; then
 		plugins=$'plugins:\n'"  - $(path_suricata_ndpi_plugin)"
@@ -13297,6 +13339,16 @@ rules_local_check() {
 		check_out="Suricata is not installed here, so the file was not tested"
 	elif ((rc != 0)); then
 		check_ok=false
+		# The check appends this draft to the installed set. Translate only
+		# diagnostics inside the appended range back to editor line numbers.
+		check_out=$(awk -v base="$(wc -l <"$ruleset")" '
+			match($0, /from file [^ ]*suricata[.]rules at line [0-9]+/) {
+				n=substr($0,RSTART,RLENGTH)
+				sub(/^.* /,"",n)
+				if (n+0 > base+0)
+					$0=substr($0,1,RSTART-1) "from file local.rules at line " (n-base) substr($0,RSTART+RLENGTH)
+			}
+			{ print }' <<<"$check_out")
 	fi
 	local ok=true
 	[[ -n "$problems" || "$check_ok" == false ]] && ok=false

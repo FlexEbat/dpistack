@@ -67,8 +67,8 @@ alerts_conditions() {
 		merged=$(jq -nc --argjson tail "$suri" --slurpfile index "$idx" '
 			([($index[0] // {}) | to_entries[] | .value | {key: ("sid:" + (.sid | tostring)), source: "suricata",
 				severity: (if (.severity // 3) <= 1 then "crit" elif .severity == 2 then "warn" else "info" end),
-				title: .msg, detail: (.category // ""), first_seen: .first_seen, last_seen: .last_seen, count: .count, activity: .last_seen}]) as $i
-			| ($tail + $i) | group_by(.key) | map(sort_by(.last_seen) | .[-1] + {first_seen: (map(.first_seen) | min), count: (map(.count) | max), activity: (map(.activity) | max)})' 2>/dev/null) && suri="$merged"
+				title: .msg, detail: (.category // ""), first_seen: .first_seen, last_seen: .last_seen, count: .count, count_7d, hours_covered, activity: .last_seen}]) as $i
+			| ($tail + $i) | group_by(.key) | map(sort_by(.last_seen) | .[-1] + {count_7d: (map(.count_7d)|max), hours_covered: (map(.hours_covered)|max), first_seen: (map(.first_seen) | min), count: (map(.count) | max), activity: (map(.activity) | max)})' 2>/dev/null) && suri="$merged"
 	fi
 	jq -nc --argjson a "$watch" --argjson b "$suri" '$a + $b'
 }

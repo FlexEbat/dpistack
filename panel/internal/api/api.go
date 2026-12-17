@@ -241,6 +241,7 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/rules/history", s.need(auth.PermView, s.rulesHistory))
 	mux.HandleFunc("GET /api/rules/describe", s.need(auth.PermView, s.rulesDescribe))
 	mux.HandleFunc("GET /api/rules/find", s.need(auth.PermView, s.rulesFind))
+	mux.HandleFunc("GET /api/rules/keywords", s.need(auth.PermView, s.rulesKeywords))
 	mux.HandleFunc("GET /api/rules/facets", s.need(auth.PermView, s.rulesFacets))
 	mux.HandleFunc("POST /api/rules/local/check", s.need(auth.PermRulesEdit, s.rulesLocalCheck))
 	mux.HandleFunc("GET /api/config/{name}/history", s.need(auth.PermConfigsEdit, s.configHistory))
@@ -298,6 +299,7 @@ func New(cfg Config) http.Handler {
 		writeError(w, http.StatusNotFound, "no such method")
 	}))
 	if cfg.Web != nil {
+		mux.HandleFunc("GET /rules/templates.json", s.ruleTemplates)
 		mux.Handle("/", static(http.FileServerFS(cfg.Web)))
 	}
 	return s.guard(s.audited(mux))

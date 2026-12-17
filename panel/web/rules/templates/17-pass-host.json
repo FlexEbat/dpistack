@@ -1,0 +1,11 @@
+{
+  "id": "pass-host",
+  "group": "Block and allow",
+  "title": "Pass an address",
+  "text": "pass ip ${ip} any <> any any (msg:\"LOCAL pass ${ip}\"; sid:${sid}; rev:1;)",
+  "needs": null,
+  "mode": "any",
+  "sample": {
+    "ip": "192.0.2.1"
+  }
+}

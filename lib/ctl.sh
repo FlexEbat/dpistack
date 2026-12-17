@@ -75,7 +75,7 @@ Usage: dpistack <command> [arguments]
   mode status [--json]               mode, method and countdown
   mode-confirm                       confirm IPS or gateway forwarding
   ips status [--json]                the IPS page: readiness, counters, drop rules, latest blocked events
-  ips test [--sid N,...] [--pcap NAME] [--json]
+  ips test [--sid N,...|--rule-stdin] [--pcap NAME] [--json]
                                      replays a shipped pcap offline and reports which rules would drop
   ips block|allow list [--json] | add <addr[/prefix]> [--days N|--never] [--note T] | remove <addr|sid> | prune
                                      blocked and allowed hosts (rules in local.rules)

@@ -1,0 +1,11 @@
+{
+  "id": "tls-sni",
+  "group": "TLS and HTTP",
+  "title": "Server name",
+  "text": "alert tls $HOME_NET any -> any any (msg:\"LOCAL TLS to ${domain}\"; tls.sni; content:\"${domain}\"; nocase; endswith; classtype:bad-unknown; sid:${sid}; rev:1;)",
+  "needs": null,
+  "mode": "any",
+  "sample": {
+    "domain": "example.org"
+  }
+}

@@ -14,3 +14,25 @@ setup() {
 	command -v suricata >/dev/null || skip "Suricata is not installed"
 	bash "$SCRIPT_DIR/tests/helpers/ids_live.sh" "$SCRIPT_DIR" replay
 }
+
+@test "Suricata loads the editor templates without external databases" {
+	command -v suricata >/dev/null || skip "Suricata is not installed"
+	printf '192.0.2.1\n' >watchlist.lst
+	touch classification.config reference.config
+	cat >templates.yaml <<EOF2
+%YAML 1.1
+---
+vars:
+  address-groups:
+    HOME_NET: "10.0.0.0/8"
+    EXTERNAL_NET: "!\$HOME_NET"
+classification-file: $PWD/classification.config
+reference-config-file: $PWD/reference.config
+app-layer:
+  protocols:
+    tls:
+      ja3-fingerprints: yes
+EOF2
+	jq -rs 'to_entries[]|select(.value.needs!="geoip")|. as $e|.value|.sample.sid=(9001000+$e.key|tostring)|. as $r|.text|gsub("\\$\\{(?<n>\\w+)\\}";$r.sample[.n])' "$SCRIPT_DIR"/panel/web/rules/templates/*.json >templates.rules
+	suricata -T -l "$PWD" -c "$PWD/templates.yaml" -S "$PWD/templates.rules"
+}

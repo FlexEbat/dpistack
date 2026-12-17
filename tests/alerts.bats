@@ -369,3 +369,11 @@ J
 	"$CTL" alerts ack watch:rules.age --by admin
 	jq -e '(.assign | has("watch:disk.free")) | not' "$STATE"
 }
+
+@test "a newer EVE tail keeps the seven-day counters from the index" {
+	echo '{"9001000":{"sid":9001000,"msg":"test","first_seen":"2025-12-31T12:00:00Z","last_seen":"2025-12-31T23:59:00Z","count":70,"count_7d":2,"hours_covered":16}}' >"$STATE_DIR/alerts-index.json"
+	eve 9001000 2 "2026-01-01T00:00:10.000000+0000" test
+	run list
+	[ "$status" -eq 0 ]
+	jq -e '.alerts[] | select(.key=="sid:9001000") | .count_7d==2 and .hours_covered==16 and .count==70' <<<"$output"
+}

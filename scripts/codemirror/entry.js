@@ -1,8 +1,9 @@
 // The code editor of the panel: CodeMirror 6, bundled once into
 // panel/web/vendor/codemirror.js by build.sh (npm run build). The panel
 // serves that file as it is; nothing is fetched at run time.
+import { autocompletion, snippet } from "@codemirror/autocomplete";
 import { EditorState, Compartment } from "@codemirror/state";
-import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, highlightSpecialChars, placeholder } from "@codemirror/view";
+import { hoverTooltip, EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, highlightSpecialChars, placeholder } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { StreamLanguage, syntaxHighlighting, foldGutter, foldKeymap, bracketMatching, indentOnInput, indentUnit } from "@codemirror/language";
 import { classHighlighter } from "@lezer/highlight";
@@ -36,7 +37,7 @@ const rules = StreamLanguage.define({
       return "string";
     }
     if (state.inOptions) {
-      if (stream.match(OPTION_KEYS)) return "keyword";
+      if (stream.match(OPTION_KEYS) || stream.match(/^[a-z][\w.-]*(?=\s*[:;])/i)) return "keyword";
       if (stream.match(/^[0-9]+\b/)) return "number";
       if (stream.match(/^[;:,!]/)) return "punctuation";
       if (stream.match(/^\)/)) {
@@ -46,7 +47,7 @@ const rules = StreamLanguage.define({
       stream.next();
       return null;
     }
-    if (stream.sol() && stream.match(ACTIONS)) return "keyword";
+    if (stream.match(ACTIONS)) return "keyword";
     if (stream.match(/^(<>|->|<-)/)) return "operator";
     if (stream.match(/^\(/)) {
       state.inOptions = true;
@@ -99,7 +100,44 @@ const theme = EditorView.theme({
   ".cm-scroller": { fontFamily: "var(--mono)", lineHeight: "1.65" },
 });
 
-export function createEditor(parent, { doc = "", mode = "plain", onChange, onCursor, readOnly = false } = {}) {
+// Only complete an option name, never a message or a content value.
+function ruleTools(getKeywords) {
+  function complete(context) {
+    const prefix = context.state.sliceDoc(context.state.doc.lineAt(context.pos).from, context.pos);
+    const match = /[(;]\s*([\w.-]*)$/.exec(prefix);
+    if (!match || (!context.explicit && !match[1])) return null;
+    return { from: context.pos - match[1].length, validFor: /^[\w.-]*$/,
+      options: getKeywords().map((k) => ({ label: k.name, info: k.description, type: "keyword" })) };
+  }
+  return [
+    EditorState.allowMultipleSelections.of(true),
+    autocompletion({ override: [complete] }),
+    hoverTooltip((view, pos) => {
+      const line = view.state.doc.lineAt(pos);
+      const word = [...line.text.matchAll(/[(;]\s*([\w.-]+)(?=\s*[:;])/g)].find((m) =>
+        pos >= line.from + m.index + m[0].length - m[1].length && pos <= line.from + m.index + m[0].length);
+      const k = word && getKeywords().find((entry) => entry.name === word[1]);
+      if (!k) return null;
+      const end = line.from + word.index + word[0].length;
+      return { pos: end - k.name.length, end, above: true, create() {
+        const dom = document.createElement("div");
+        dom.className = "cm-rule-help";
+        dom.textContent = k.description;
+        if (k.documentation && k.documentation.startsWith("https://docs.suricata.io/")) {
+          const link = document.createElement("a");
+          link.href = k.documentation;
+          link.textContent = k.name;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          dom.append(document.createElement("br"), link);
+        }
+        return { dom };
+      } };
+    }),
+  ];
+}
+
+export function createEditor(parent, { getKeywords, doc = "", mode = "plain", onChange, onCursor, readOnly = false } = {}) {
   const lang = new Compartment();
   const lock = new Compartment();
   let lintSource = [];
@@ -108,6 +146,7 @@ export function createEditor(parent, { doc = "", mode = "plain", onChange, onCur
     state: EditorState.create({
       doc,
       extensions: [
+        getKeywords ? ruleTools(getKeywords) : [],
         lineNumbers(),
         highlightActiveLineGutter(),
         highlightSpecialChars(),
@@ -142,6 +181,10 @@ export function createEditor(parent, { doc = "", mode = "plain", onChange, onCur
   });
   return {
     view,
+    insertSnippet(text, from, to) {
+      snippet(text)(view, null, from, to);
+      view.focus();
+    },
     get: () => view.state.doc.toString(),
     set(text) {
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, selection: { anchor: 0 } });

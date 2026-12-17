@@ -1,0 +1,11 @@
+{
+  "id": "http-login",
+  "group": "Scans and floods",
+  "title": "Login burst on a web page",
+  "text": "alert http any any -> $HOME_NET any (msg:\"LOCAL login burst\"; http.method; content:\"POST\"; http.uri; content:\"${path}\"; threshold:type both, track by_src, count 10, seconds 60; classtype:attempted-admin; sid:${sid}; rev:1;)",
+  "needs": null,
+  "mode": "any",
+  "sample": {
+    "path": "/login"
+  }
+}

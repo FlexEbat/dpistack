@@ -15,7 +15,6 @@ import { start as startAlertCenter } from "./modules/alertcenter.js";
 import { start as startTraffic } from "./modules/traffic.js";
 import { start as startRules2 } from "./modules/rules2.js";
 import { start as startTabs } from "./modules/tabs.js";
-import { start as startRuleTemplates } from "./modules/rule-templates.js";
 import { start as startExceptions } from "./modules/exceptions.js";
 import { start as startHistory } from "./modules/history.js";
 import * as topbar from "./modules/topbar.js";
@@ -218,21 +217,16 @@ const SCREENS = {
         error: $("rules-error"), message: $("rules-message"), stats: $("r2-stats"), history: $("r2-history"),
         class: $("r2-class"), source: $("r2-source"), state: $("r2-state"), text: $("r2-text"), find: $("r2-find"),
         findNote: $("r2-find-note"), findResults: $("r2-find-results"),
-        editor: $("r2-editor"), reload: $("r2-reload"), check: $("r2-check"), save: $("r2-save"), apply: $("r2-apply"),
+        editor: $("r2-editor"), canTest: me.perms.includes("tests.run") && me.perms.includes("rules.edit"), canEdit: me.perms.includes("configs.edit") && me.perms.includes("rules.edit"), reload: $("r2-reload"), check: $("r2-check"), save: $("r2-save"), apply: $("r2-apply"),
         report: $("r2-report"), versions: $("r2-versions"), diff: $("r2-diff"),
       },
       showLogin,
     );
     const stopTabs = startTabs($("rules-tabs"), $("view-rules"), "dpistack.rules.tab");
-    const stopTemplates = startRuleTemplates({
-      select: $("r2-template"), insert: $("r2-template-insert"), desc: $("r2-template-desc"),
-      preview: $("r2-template-preview"), editor: $("r2-editor"),
-    });
     return () => {
       stopRules();
       stopRules2();
       stopTabs();
-      stopTemplates();
     };
   },
   logs: () =>

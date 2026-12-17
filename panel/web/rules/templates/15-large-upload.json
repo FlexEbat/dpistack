@@ -1,0 +1,11 @@
+{
+  "id": "large-upload",
+  "group": "Scans and floods",
+  "title": "Large upload",
+  "text": "alert tcp $HOME_NET any -> $EXTERNAL_NET any (msg:\"LOCAL large upload\"; flow:to_server,established; stream_size:client,>,${bytes}; classtype:policy-violation; sid:${sid}; rev:1;)",
+  "needs": null,
+  "mode": "any",
+  "sample": {
+    "bytes": "10485760"
+  }
+}

@@ -345,9 +345,13 @@ ips_test_rules() {
 # sid is given) and reports which would drop. --simulate-ips makes Suricata
 # report a drop as "blocked" although it runs offline.
 ips_test() {
-	local sids="" pcap_name=bittorrent json=0
+	local sids="" pcap_name=bittorrent json=0 draft=0
 	while (($#)); do
 		case "$1" in
+		--rule-stdin)
+			draft=1
+			shift
+			;;
 		--sid)
 			[[ $# -ge 2 ]] || fail 2 "ips test: --sid needs a list"
 			sids="$2"
@@ -387,7 +391,22 @@ ips_test() {
 
 	local tmp skipped loaded plugins="" rc=0 out
 	tmp=$(mktemp -d)
-	skipped=$(ips_test_rules "$tmp/ips-test.rules" "$sids")
+	if ((draft)); then
+		local check
+		head -c 16385 >"$tmp/ips-test.rules"
+		if [[ -n "$sids" ]] || (($(stat -c %s "$tmp/ips-test.rules") > 16384)) || ! awk 'NR > 1 || /\r/ {exit 1}' "$tmp/ips-test.rules"; then
+			rm -rf "$tmp"
+			fail 5 "ips test: expected one rule without --sid"
+		fi
+		check=$(rules_local_check <"$tmp/ips-test.rules")
+		if ! jq -e '.ok and .rules == 1 and .suricata.run and .suricata.ok' <<<"$check" >/dev/null; then
+			rm -rf "$tmp"
+			fail 5 "ips test: check the draft rule before replay"
+		fi
+		skipped=""
+	else
+		skipped=$(ips_test_rules "$tmp/ips-test.rules" "$sids")
+	fi
 	loaded=$(grep -c . "$tmp/ips-test.rules" || true)
 	if [[ -e "$(path_suricata_ndpi_plugin)" ]] && grep -q 'ndpi-' "$tmp/ips-test.rules"; then
 		plugins=$'plugins:\n'"  - $(path_suricata_ndpi_plugin)"

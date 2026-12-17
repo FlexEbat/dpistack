@@ -1,0 +1,12 @@
+{
+  "id": "tls-ja3",
+  "group": "TLS and HTTP",
+  "title": "JA3 fingerprint",
+  "text": "alert tls any any -> any any (msg:\"LOCAL JA3 ${name}\"; ja3.hash; content:\"${hash}\"; classtype:bad-unknown; sid:${sid}; rev:1;)",
+  "needs": "ja3",
+  "mode": "any",
+  "sample": {
+    "name": "example",
+    "hash": "e7d705a3286e19ea42f587b344ee6865"
+  }
+}
