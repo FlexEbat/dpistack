@@ -6,11 +6,13 @@
 // when it is not one of the screens.
 export function viewFromHash(hash, views) {
   const name = String(hash || "").replace(/^#\/?/, "").split("?")[0];
+  // Keep the stored start screen and permissions keyed by the original id.
+  if (name === "mode" && views.includes("ips")) return "ips";
   return views.includes(name) ? name : "";
 }
 
 export function hashOf(view) {
-  return "#" + view;
+  return view === "ips" ? "#mode" : "#" + view;
 }
 
 // syncGroups hides a group of the menu when all of its entries are hidden,

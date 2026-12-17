@@ -1,4 +1,4 @@
-// The mode block of the Components screen: IDS or IPS. Switching to IPS can
+// The shared mode block on Components and Mode: IDS or IPS. Switching to IPS can
 // cut the host off the network when the rules are wrong, so it is confirmed
 // first, and then a countdown runs: unless "Confirm IPS" is pressed
 // before it ends, the server takes the mode back to IDS by itself.
@@ -14,7 +14,15 @@ export function start(api, els, onError) {
   let busy = false;
   let last = { mode: "ids", method: "", pending: false, remaining_sec: 0 };
 
+  els.status.textContent = "";
+  els.message.textContent = "";
+  els.message.dataset.keep = "";
+  els.ips.disabled = els.ids.disabled = els.confirm.hidden = true;
+  if (els.badge) els.badge.hidden = true;
+
   function fail(err) {
+    if (!running) return;
+    if (els.badge) els.badge.hidden = true;
     if (err.status === 401) return onError(err);
     els.error.textContent = err.message;
   }
@@ -46,6 +54,10 @@ export function start(api, els, onError) {
   // render takes the state from the server and starts or stops the countdown.
   function render(st) {
     stopTicker();
+    if (els.badge) {
+      els.badge.textContent = st.mode.toUpperCase();
+      els.badge.hidden = false;
+    }
     pending = st.pending;
     remaining = st.remaining_sec;
     paint(st);
@@ -63,10 +75,11 @@ export function start(api, els, onError) {
 
   // keepError: the read after a failed switch must not wipe the message that
   // says why it failed (the same fault as R86 on the interfaces block).
-  async function load(keepError = false) {
+  async function load(keepError = false, afterPost = false) {
+    if (!running) return;
     try {
       const st = await api("/api/mode");
-      if (!running) return;
+      if (!running || (busy && !afterPost)) return;
       if (!keepError) els.error.textContent = "";
       render(st);
     } catch (err) {
@@ -90,16 +103,18 @@ export function start(api, els, onError) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body || {}),
       });
+      if (!running) return;
       els.message.textContent = res.output || "Done";
       els.message.dataset.keep = "1";
       if (res.mode) render(res.mode);
-      else await load();
+      else await load(false, true);
     } catch (err) {
+      if (!running) return;
       els.message.textContent = "";
       fail(err);
-      await load(true); // the mode as the server has it, the error stays
+      await load(true, true); // the mode as the server has it, the error stays
     } finally {
-      setBusy(false);
+      if (running) setBusy(false);
     }
   }
 
@@ -115,8 +130,13 @@ export function start(api, els, onError) {
   els.confirm.onclick = () => post("/api/mode/confirm");
 
   load();
+  let ticks = 0;
   poller = setInterval(() => {
-    if (!pending) load();
+    // Elsewhere only the menu badge needs a refresh, once a minute.
+    if (!pending && !busy && (els.active?.() !== false || ++ticks >= 12)) {
+      ticks = 0;
+      load();
+    }
   }, POLL_MS);
   return () => {
     running = false;
