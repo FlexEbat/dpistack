@@ -42,9 +42,9 @@ test("a partial failure leaves other readings, a manual check refreshes, and IPS
   assert.equal(areas.cards.children[0].children[1].children[1].textContent, "No data");
   assert.equal(areas.cards.children[1].children[1].children.at(-1).textContent, "3");
   await update(true);
-  assert.equal(calls, 5);
+  assert.equal(calls, 6);
   await update(true, true);
-  assert.equal(calls, 10);
+  assert.equal(calls, 12);
   await update(false);
   assert.equal(areas.root.hidden, true);
   assert.equal(areas.cards.children.length, 0);

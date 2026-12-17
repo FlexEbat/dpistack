@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v186** (2026-12-16)
-**Program version: v0.119.0**
+**Document version: v187** (2026-12-17)
+**Program version: v0.120.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Keep the five most recent entries. Older versions are in the Git history.
+- v0.120.0: Task 94 (18.110). Mode counts recent IDS alerts by severity.
 - v0.119.0: Task 94 (18.110). Mode shows capture quality over 24 hours and rates by interface.
 - v0.118.0: Task 94 (18.110). Mode shows detection coverage by rule source.
 - v0.117.0: Task 94 (18.110). Added IDS capture, detection and visibility readings to Mode.
 - v0.116.0: Task 94 (18.110). Mode shows the active mode and shares the confirmed switch with Components.
-- v0.115.1: Fixed automatic certificate renewal through the installed command (18.77).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v187: v0.120.0. Mode counts recent IDS alerts by severity. (18.110, D459)
 - v186: Task branches can merge directly into main through a tested pull request (12.3, D458).
 - v185: v0.119.0. Mode shows capture quality over 24 hours and rates by interface. (18.110, D457)
 - v184: v0.118.0. Mode shows detection coverage by rule source. (18.110, D456)
 - v183: v0.117.0. Added IDS capture, detection and visibility readings to Mode. (18.110, D455)
-- v182: v0.116.0. Mode shows the active mode and shares the confirmed switch with Components. (18.110, D454)
 
 ---
 
@@ -4702,9 +4702,10 @@ The HTTPS notice moves nowhere (a pop-up of the page); Security has a standing n
 | D455 | **IDS readings (slice 2, v0.117.0).** Use the capture ports from `/api/system`, the current packet and kernel drop rates from `/api/metrics`, the enabled, disabled and local counts from `/api/rules/stats` and the existing visibility report from `/api/status`. Refresh every 30 seconds or with Check again. A gap in the current sample shows as missing. Hide IPS packet counters and recent blocks in IDS and keep the readiness checks, drop rule counts and offline tools available. |
 | D456 | **Detection coverage (slice 3, v0.118.0).** Show the merged set, local rules and each configured source from `/api/rules/stats` separately. A source may overlap another. The bar uses enabled, disabled and missing counts in that order. Show the last update or fetch time and age when known. A source without a download has no bar. Source names do not identify rule categories. |
 | D457 | **Capture quality (slice 4, v0.119.0).** Show sensor packet and kernel drop rates from `/api/metrics?range=24h`, using Unix seconds for the time grid. Show incoming packet and drop totals for capture ports from `/api/system`. Compute rates by interface name over consecutive observations in the open screen. Leave gaps on reset, missing data or intervals over 90 seconds. The interface totals and the sensor series measure different things. |
+| D459 | **IDS alerts (slice 5, v0.120.0).** Request the last 24 hours from `/api/eve?type=alert` with the existing limit of 500. Count retained alerts by severity. Distinguish an unavailable reader, a missing log, an empty window and a full buffer. Do not infer rule actions from alert text. |
 
 **Tests for slice 2.** The panel tests cover unavailable readings, zero rates, partial failures, manual refresh and a late reply after leaving IDS. A development panel with a simulated sensor was checked at 1440, 768 and 390 pixels.
 
 **Tests for slices 3 and 4.** Check overlapping and missing rule sources, time labels, interface reorder, resets, missing counters and long pauses. In a development panel, check the coverage rows, both 24 hour charts and the transition from unavailable rates to measured rates with simulated readings at 1440, 768 and 390 pixels.
 
-**Remaining in task 94.** Alert summaries, the seven day review of drop rules, coverage by rule category, historical packet rates for individual interfaces, intentional exclusions and the IDS defaults of D393.
+**Remaining in task 94.** Ranked rules and hosts, the seven day review of drop rules, coverage by rule category, historical packet rates for individual interfaces, intentional exclusions and the IDS defaults of D393.

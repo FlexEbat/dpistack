@@ -113,6 +113,8 @@ Open **Mode** under **Protect** to see whether Suricata is watching (IDS) or can
 
 In IDS, **Capture** lists monitored interfaces and packet rates. Capture drops mean the sensor missed packets. **Detection** shows rule counts. **Capture visibility** shows the latest watchdog report when available. Choose **Check again** to refresh the readings. Missing samples appear as **No data**.
 **Detection coverage** shows the merged rules, local rules and each source. Read the bar from left to right for enabled, disabled and unloaded rules. Sources can overlap, so adding their counts can count the same rule twice. The last column shows when the merged set changed or the source was fetched.
+**Alerts in the last 24 hours** counts Suricata alerts by severity. The panel retains up to 500 recent alerts. On busy sensors the counts may cover only part of the day.
+
 
 **Capture quality** shows packet and drop rates across the sensor for the last 24 hours. The interface table tracks incoming packets separately. Leave Mode open for two readings to see rates. A dash means no rate can be calculated yet. If losses continue, check interface errors and CPU load before increasing capture buffers.
 
