@@ -1,0 +1,57 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { capturePolicy, bypassReading, flowURL, flowSample, fraction } from "../modules/ids-visibility.js";
+
+const settings = (obj) => ({ keys: Object.entries(obj).map(([key, value]) => ({ key, value })) });
+test("an absent filter and a deliberately empty filter are different", () => {
+  assert.equal(capturePolicy(null).filter, null);
+  assert.equal(capturePolicy(settings({ BPF_FILTER: "" })).filter, "");
+  const cfg = settings({ BPF_FILTER: "not port 22", EVE_FILE: "yes", EVE_TYPES: "flow,tls", NIC_OFFLOADS_OFF: "no" });
+  assert.deepEqual(capturePolicy(cfg), { filter: "not port 22", fileOff: false, types: ["flow", "tls"], offloads: "no" });
+  cfg.keys[0].secret = true;
+  assert.equal(capturePolicy(cfg).filter, null);
+});
+
+test("disabled logging never advertises configured events as recorded", () => {
+  const policy = capturePolicy(settings({ EVE_FILE: "no", EVE_TYPES: "alert,stats" }));
+  assert.equal(policy.fileOff, true);
+  assert.equal(policy.types, null);
+});
+
+test("bypass uses the last timestamped scalar counter, including a real zero", () => {
+  const time = "2026-12-17T00:00:00Z";
+  const response = (bypassed) => ({ available: true, events: [{ time, event: { stats: { flow: { bypassed } } } }] });
+  for (const count of [0, 27]) assert.deepEqual(bypassReading(response(count)), { time, count });
+  for (const count of [null, -1, "7", {}, undefined]) assert.equal(bypassReading(response(count)), null);
+  assert.equal(bypassReading({ ...response(9), file_present: false }), null);
+  assert.equal(bypassReading(null), null);
+});
+
+const now = Date.parse("2026-12-17T00:00Z");
+const record = (up, down, app_proto, age = 0) => ({
+  type: "flow", time: new Date(now - age).toISOString(),
+  event: { app_proto, dest_port: 443, flow: { pkts_toserver: up, pkts_toclient: down } },
+});
+
+test("flow visibility uses the existing EVE window and excludes unrelated records", () => {
+  const q = new URL(flowURL(now), "https://localhost").searchParams;
+  assert.equal(q.get("limit"), "500");
+  assert.equal(q.get("type"), "flow");
+  assert.equal(Date.parse(q.get("since")), now - 86400000);
+  const events = [record(2, 0, "tls", 86400000), record(0, 9, "QUIC"), record(9, 3, "http"),
+    record(1, 0, "tls", 86400001), record(1, 0, "quic", -1), null, { ...record(1, 1, "tls"), type: "alert" }];
+  assert.deepEqual(flowSample({ events }, now), { total: 3, known: 3, oneWay: 2, tls: 1, quic: 1 });
+});
+
+test("missing counters are not one way and port 443 alone does not establish encryption", () => {
+  const events = [record(1, undefined, "tls"), record(0, 0), record(-1, 2), record("0", 2), record(1, 1)];
+  assert.deepEqual(flowSample({ events }, now), { total: 5, known: 1, oneWay: 0, tls: 1, quic: 0 });
+  assert.equal(fraction(0, 0), "No data");
+  assert.match(fraction(0, 1), /^0 \/ 1/);
+});
+
+test("disabled logging, missing file and no recorded flows stay distinct", () => {
+  assert.ok(flowSample(null, now).error);
+  assert.notEqual(flowSample({ available: false }, now).error, flowSample({ file_present: false }, now).error);
+  assert.equal(flowSample({ events: [] }, now).total, 0);
+});

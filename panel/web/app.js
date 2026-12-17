@@ -256,7 +256,7 @@ const SCREENS = {
   ips: () =>
     startIps(
       api,
-      { ids: { root: $("ids-panel"), cards: $("ids-cards"), rankings: $("ids-rankings"), visibility: $("ids-visibility"), coverage: $("ids-coverage"), ports: $("ids-ports"), charts: $("ids-charts") },
+      { ids: { root: $("ids-panel"), policy: $("ids-policy"), bypass: $("ids-bypass"), flows: $("ids-flows"), cards: $("ids-cards"), rankings: $("ids-rankings"), visibility: $("ids-visibility"), coverage: $("ids-coverage"), ports: $("ids-ports"), charts: $("ids-charts") },
         ipsOnly: [$("ips-live"), $("ips-latest")], refresh: $("ips-refresh"),
         error: $("ips-error"), summary: $("ips-summary"), checks: $("ips-checks"), counters: $("ips-counters"), rules: $("ips-rules"), blocked: $("ips-blocked"), sids: $("ips-sids"), run: $("ips-run"), note: $("ips-test-note"), result: $("ips-test-result"), pcap: { file: $("ips-pcap-file"), run: $("ips-pcap-run"), msg: $("ips-pcap-msg"), result: $("ips-pcap-result") }, hosts: { block: $("ips-block"), allow: $("ips-allow"), address: $("ips-host-address"), days: $("ips-host-days"), note: $("ips-host-note"), addBlock: $("ips-host-block"), addAllow: $("ips-host-allow"), msg: $("ips-host-msg") } },
       showLogin,
@@ -528,8 +528,10 @@ const SCREENS = {
 };
 
 let current = "";
+let navigation = 0;
 
 function showView(name) {
+  const ticket = ++navigation;
   current = name;
   if (name === "ips") history.replaceState(null, "", shell.hashOf(name));
   if (shell.viewFromHash(location.hash, VIEWS) !== name) location.hash = shell.hashOf(name);
@@ -537,6 +539,7 @@ function showView(name) {
   if (btn) $("page-title").textContent = (name === "ips" ? $("mode-label") : btn).textContent.trim();
   show("overview"); // the signed-in page
   const swap = () => {
+    if (ticket !== navigation) return;
     stopView?.();
     if (name === "ips" || name === "components") $(name === "ips" ? "page-mode" : "components-mode").append($("mode"));
     for (const v of VIEWS) $("view-" + v).hidden = v !== name;
@@ -548,8 +551,13 @@ function showView(name) {
   };
   // A change of screen is a cross fade where the browser can do it (the View
   // Transitions API), and a plain swap where it cannot or motion is reduced.
-  if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(swap);
-  else swap();
+  if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    // A newer navigation can skip this animation before its first frame.
+    // The browser still calls swap, so the ticket also guards screen startup.
+    document.startViewTransition(swap).ready.catch((err) => {
+      if (err.name !== "AbortError" || ticket === navigation) throw err;
+    });
+  } else swap();
 }
 
 let stopMode = null;
@@ -627,6 +635,7 @@ async function showOverview() {
 function showLogin() {
   prefsSync?.stop();
   prefsSync = null;
+  navigation++;
   stopMode?.();
   stopMode = null;
   stopVersion?.();

@@ -140,6 +140,17 @@ const quiet = (on) =>
   }, on);
 await quiet(true);
 
+// Interrupt several animations before the first frame. The final screen
+// must win and the pageerror listener must see no rejected transitions.
+await page.evaluate(() => {
+  for (const name of ["network", "components", "ips", "overview", "settings", "network"]) {
+    document.querySelector(`button[data-view="${name}"]`).click();
+  }
+});
+await page.waitForSelector("#view-network", { visible: true });
+const lastView = await page.evaluate(() => [location.hash, document.querySelector('#nav button[aria-current="page"]')?.dataset.view]);
+if (lastView.join() !== "#network,network") problems.push("rapid navigation: " + lastView.join());
+
 // Old bookmarks still open the shared switch without adding a history entry.
 await page.evaluate(() => { location.hash = "#ips"; });
 await page.waitForSelector("#page-mode #mode-ids:enabled", { visible: true });

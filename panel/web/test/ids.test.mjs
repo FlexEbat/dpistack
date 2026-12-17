@@ -25,7 +25,7 @@ test("missing counters, a gap in the current sample and unavailable rules are no
 function fixture() {
   const el = () => ({ children: [], append(...xs) { this.children.push(...xs); }, replaceChildren(...xs) { this.children = xs; } });
   globalThis.document = { createElement: el };
-  return { cards: el(), rankings: el(), visibility: el(), coverage: el(), ports: el(), charts: el(), root: { hidden: true } };
+  return { flows: el(), policy: el(), bypass: el(), cards: el(), rankings: el(), visibility: el(), coverage: el(), ports: el(), charts: el(), root: { hidden: true } };
 }
 
 test("a partial failure leaves other readings, a manual check refreshes, and IPS clears the cards", async () => {
@@ -42,9 +42,9 @@ test("a partial failure leaves other readings, a manual check refreshes, and IPS
   assert.equal(areas.cards.children[0].children[1].children[1].textContent, "No data");
   assert.equal(areas.cards.children[1].children[1].children.at(-1).textContent, "3");
   await update(true);
-  assert.equal(calls, 6);
+  assert.equal(calls, 9);
   await update(true, true);
-  assert.equal(calls, 12);
+  assert.equal(calls, 18);
   await update(false);
   assert.equal(areas.root.hidden, true);
   assert.equal(areas.cards.children.length, 0);
@@ -85,4 +85,18 @@ test("incomplete counts and future timestamps do not invent proportions or ages"
   assert.deepEqual(row.shares, []);
   assert.equal(row.age, "");
   assert.deepEqual(coverageRows(null), []);
+});
+
+test("slow settings do not delay readings or restore stale policy after leaving IDS", async () => {
+  const areas = fixture();
+  let resolve;
+  const settings = new Promise((done) => { resolve = done; });
+  const update = idsPanel(async (path) => path === "/api/settings" ? settings : {}, areas, assert.fail);
+  await update(true);
+  assert.equal(areas.root.hidden, false);
+  assert.equal(areas.policy.children.length, 0);
+  await update(false);
+  resolve({ keys: [{ key: "BPF_FILTER", value: "port 443" }] });
+  await new Promise((done) => setImmediate(done));
+  assert.equal(areas.policy.children.length, 0);
 });

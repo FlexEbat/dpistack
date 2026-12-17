@@ -1,0 +1,114 @@
+// Saved configuration is distinct from observed traffic. Missing settings
+// and counters must not imply that filtering or bypass is off.
+import { dateLocale, numberLocale } from "./i18n.js";
+
+export function capturePolicy(settings) {
+  const keys = Array.isArray(settings?.keys) ? settings.keys : [];
+  function read(name) {
+    const row = keys.find((k) => k?.key === name);
+    return row && !row.secret && typeof row.value === "string" ? row.value : null;
+  }
+  const file = read("EVE_FILE");
+  return {
+    filter: read("BPF_FILTER"),
+    types: file === "yes" ? read("EVE_TYPES")?.split(",").filter(Boolean) : null,
+    fileOff: file === "no",
+    offloads: read("NIC_OFFLOADS_OFF"),
+  };
+}
+
+export function bypassReading(res) {
+  if (!res?.available || res.file_present === false) return null;
+  const row = res.events?.[0];
+  const count = row?.event?.stats?.flow?.bypassed;
+  if (!Number.isSafeInteger(count) || count < 0 || !Number.isFinite(Date.parse(row.time))) return null;
+  return { count, time: row.time };
+}
+
+function el(tag, text) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function section(title, text, detail) {
+  const box = el("section");
+  box.className = "card ids-fact";
+  box.append(el("h3", title), el("p", text));
+  if (detail) {
+    const note = el("p", detail);
+    note.className = "muted";
+    box.append(note);
+  }
+  return box;
+}
+
+export function renderPolicy(area, settings) {
+  const policy = capturePolicy(settings);
+  const filter = section("Capture filter", policy.filter === null ? "No data" :
+    policy.filter ? "Only packets matching this filter reach Suricata." : "No capture filter is configured.");
+  if (policy.filter) filter.append(el("code", policy.filter));
+  const types = policy.fileOff ? "Event file logging is off." : policy.types?.length ? policy.types.join(", ") : "No data";
+  const offloads = policy.offloads === "yes" ? "The installer is set to disable packet offloads on capture interfaces." :
+    policy.offloads === "no" ? "The installer leaves packet offloads unchanged." : "No data";
+  area.replaceChildren(filter, section("Event types in the log file", types),
+    section("Packet offloads", offloads, "The network adapter can combine packets before inspection. This setting does not report the live adapter state."));
+}
+
+export function renderBypass(area, res) {
+  const sample = bypassReading(res);
+  const flow = section("Flow bypass", "When Suricata bypasses a flow, later packets can skip inspection.");
+  if (sample) {
+    flow.append(el("strong", "Bypassed flows"), el("span", sample.count.toLocaleString(numberLocale())),
+      el("small", new Date(sample.time).toLocaleString(dateLocale())));
+  } else flow.append(el("small", "No bypass count was reported."));
+  area.replaceChildren(flow, section("Queue bypass", "In IPS with NFQUEUE, traffic passes unchecked if no process is listening on the queue. This does not apply to IDS."));
+}
+
+// Work with retained flow records, not bytes or packets. Only records with
+// both counters and some traffic have a known direction.
+const DAY = 86400000;
+export function flowURL(now) {
+  return "/api/eve?type=flow&limit=500&since=" + encodeURIComponent(new Date(now - DAY).toISOString());
+}
+
+export function flowSample(res, now) {
+  if (res?.available === false) return { error: "The event view is off." };
+  if (res?.file_present === false) return { error: "eve.json does not exist yet: Suricata has not created it." };
+  if (!Array.isArray(res?.events)) return { error: "No data" };
+  const sample = { total: 0, known: 0, oneWay: 0, tls: 0, quic: 0 };
+  for (const row of res.events) {
+    const time = Date.parse(row?.time);
+    const flow = row?.event?.flow;
+    if (row?.type !== "flow" || !flow || !(time >= now - DAY && time <= now)) continue;
+    sample.total++;
+    const app = String(row.event.app_proto || "").toLowerCase();
+    if (app === "tls") sample.tls++;
+    if (app === "quic") sample.quic++;
+    const up = flow.pkts_toserver;
+    const down = flow.pkts_toclient;
+    if (![up, down].every((v) => Number.isSafeInteger(v) && v >= 0) || up + down === 0) continue;
+    sample.known++;
+    if (up === 0 || down === 0) sample.oneWay++;
+  }
+  return sample;
+}
+
+export function fraction(count, total) {
+  if (!total) return "No data";
+  const percent = (count / total).toLocaleString(numberLocale(), { style: "percent", maximumFractionDigits: 1 });
+  return count + " / " + total + " · " + percent;
+}
+
+export function renderFlows(area, sample) {
+  if (!sample.total) {
+    area.replaceChildren(el("p", sample.error || "No flow records in this sample."));
+    return;
+  }
+  const direction = section("Flows seen in one direction", fraction(sample.oneWay, sample.known),
+    "Only records with usable packet counts are included. A missing reply can be normal. If you expect replies, check both mirror directions and the return route.");
+  const encrypted = section("Flows identified as TLS or QUIC", fraction(sample.tls + sample.quic, sample.total),
+    "The sensor can observe timing and sizes but cannot decrypt the payload. Other encrypted protocols may also be present.");
+  encrypted.append(el("small", "TLS " + sample.tls + " · QUIC " + sample.quic));
+  area.replaceChildren(direction, encrypted);
+}
