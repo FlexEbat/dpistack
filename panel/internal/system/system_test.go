@@ -26,6 +26,7 @@ func fixture(t *testing.T) *Reader {
 	put(t, d, "proc/stat", "cpu  100 0 100 700 100 0 0 0 0 0\ncpu0 50 0 50 350 50 0 0 0 0 0\ncpu1 50 0 50 350 50 0 0 0 0 0\nintr 1\n")
 	put(t, d, "proc/meminfo", "MemTotal:        8000000 kB\nMemFree:          100000 kB\nMemAvailable:    5000000 kB\nSwapTotal:       2000000 kB\nSwapFree:        1500000 kB\n")
 	put(t, d, "sys/class/net/eth0/operstate", "up\n")
+	put(t, d, "sys/class/net/eth0/flags", "0x1103\n")
 	put(t, d, "sys/class/net/eth0/address", "aa:bb:cc:dd:ee:ff\n")
 	put(t, d, "sys/class/net/eth0/mtu", "1500\n")
 	put(t, d, "sys/class/net/eth0/speed", "1000\n")
@@ -67,6 +68,9 @@ func TestInterfaces(t *testing.T) {
 		t.Fatalf("interfaces: %+v", info.Interfaces)
 	}
 	eth, lo := info.Interfaces[0], info.Interfaces[1]
+	if eth.Promiscuous == nil || !*eth.Promiscuous || lo.Promiscuous != nil {
+		t.Fatal("missing or incorrect promiscuous flag")
+	}
 	if eth.SpeedMbps == nil || *eth.SpeedMbps != 1000 || eth.RxBytes != 1000 || eth.TxBytes != 2000 || eth.RxDropped != 7 || eth.Virtual || eth.MTU != 1500 {
 		t.Errorf("eth0: %+v", eth)
 	}

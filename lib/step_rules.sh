@@ -82,13 +82,14 @@ rules_register_sources() {
 		echo "warning: the index of rule sources could not be updated, the index bundled with suricata-update is used" >&2
 
 	local name
-	local IFS=','
+	local IFS=' ,'
 	for name in ${CONF[RULES_SOURCES]:-}; do
 		[[ -z "$name" ]] && continue
 		run suricata-update enable-source -D "$data_dir" "$name"
 	done
 
 	local url i=1
+	IFS=','
 	for url in ${CONF[RULES_URLS]:-}; do
 		[[ -z "$url" ]] && continue
 		run suricata-update add-source -D "$data_dir" "$(rules_custom_source_name "$i")" "$url"

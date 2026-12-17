@@ -410,3 +410,15 @@ find_fixture() {
 	run "$CTL" rules-facets
 	[ "$(jq_ '.classes | length' <<<"$output")" = "0" ]
 }
+
+@test "Mode reads the actual action and category split even for a commented rule" {
+	find_fixture
+	sed -i 's/alert /drop /' "$MERGED"
+	run "$CTL" rules-describe 1000001 1000002
+	[ "$status" -eq 0 ]
+	jq -e '.rules | length == 2 and all(.action=="drop") and (.[1].enabled==false)' <<<"$output"
+	run "$CTL" rules-find --text 1000001
+	jq -e '.results[0].action=="drop"' <<<"$output"
+	run "$CTL" rules-facets
+	jq -e '.classes[0] | .enabled==1 and .disabled==1' <<<"$output"
+}

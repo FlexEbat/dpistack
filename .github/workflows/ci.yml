@@ -69,6 +69,10 @@ jobs:
           sudo git config --global --add safe.directory "$GITHUB_WORKSPACE"
           set -o pipefail
           sudo -E env "PATH=$PATH" bash scripts/gate.sh --no-bats 2>&1 | tee "$RUNNER_TEMP/gate.log"
+      - name: Replay offline IDS traffic with the distribution engine
+        run: |
+          bash scripts/ci-install.sh suricata
+          bats tests/ids_live.bats
       - name: Report failing checks
         if: failure() && steps.gate.outcome == 'failure'
         env:

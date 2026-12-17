@@ -93,6 +93,11 @@ func TestInterfaceHistoryNeedsASessionAndAnswersWithTheRecorder(t *testing.T) {
 	if w := e.do(req{method: "GET", path: "/api/system/interfaces/history"}); w.Code != http.StatusUnauthorized {
 		t.Errorf("without a session: %d", w.Code)
 	}
+	for rng, want := range map[string]int{"1h": 200, "24h": 200, "7d": 400} {
+		if got := e.as("vi", "GET", "/api/system/interfaces/history?range="+rng, "").Code; got != want {
+			t.Errorf("%s returned %d", rng, got)
+		}
+	}
 	w := e.as("vi", "GET", "/api/system/interfaces/history", "")
 	if w.Code != 200 {
 		t.Fatalf("%d %s", w.Code, w.Body)
@@ -112,6 +117,11 @@ func TestInterfaceHistoryIsOffWithoutARecorder(t *testing.T) {
 		_ = os.WriteFile(path, []byte(usersJSON(false)), 0o640)
 		c.UsersFile = path
 	})
+	for rng, want := range map[string]int{"1h": 404, "24h": 404, "7d": 404} {
+		if got := e.as("vi", "GET", "/api/system/interfaces/history?range="+rng, "").Code; got != want {
+			t.Errorf("%s returned %d", rng, got)
+		}
+	}
 	if w := e.as("vi", "GET", "/api/system/interfaces/history", ""); w.Code != http.StatusNotFound {
 		t.Errorf("%d", w.Code)
 	}
@@ -174,5 +184,12 @@ func TestTrafficHistoryByDeviceAndOfOneDevice(t *testing.T) {
 		if code, _, body := get("range=1h&" + q); code != http.StatusBadRequest {
 			t.Errorf("%s must be refused: %d %s", q, code, body)
 		}
+	}
+}
+
+func TestOffloadsUnknownIsNotDisabled(t *testing.T) {
+	f := offloadFlags("generic-receive-offload: on\nlarge-receive-offload: off [fixed]\ntcp-segmentation-offload: unknown\nother: on")
+	if len(f) != 2 || !f["gro"] || f["lro"] {
+		t.Fatal(f)
 	}
 }

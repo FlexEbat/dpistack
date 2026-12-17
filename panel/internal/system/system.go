@@ -19,21 +19,25 @@ import (
 // Iface is one network interface. Speed is in Mbit/s and nil when the
 // interface does not report one (a bridge, a veth, a down link).
 type Iface struct {
-	Name      string `json:"name"`
-	State     string `json:"state"`
-	MAC       string `json:"mac,omitempty"`
-	MTU       int    `json:"mtu,omitempty"`
-	SpeedMbps *int   `json:"speed_mbps"`
-	RxBytes   uint64 `json:"rx_bytes"`
-	TxBytes   uint64 `json:"tx_bytes"`
-	RxPackets uint64 `json:"rx_packets"`
-	TxPackets uint64 `json:"tx_packets"`
-	RxErrors  uint64 `json:"rx_errors"`
-	TxErrors  uint64 `json:"tx_errors"`
-	RxDropped uint64 `json:"rx_dropped"`
-	TxDropped uint64 `json:"tx_dropped"`
-	Virtual   bool   `json:"virtual"`
-	Capture   *bool  `json:"capture,omitempty"` // set by the caller: is it in IFACES
+	Promiscuous    *bool           `json:"promiscuous,omitempty"`
+	Offloads       map[string]bool `json:"offloads,omitempty"`
+	MissingPackets bool            `json:"-"`
+	MissingDrops   bool            `json:"-"`
+	Name           string          `json:"name"`
+	State          string          `json:"state"`
+	MAC            string          `json:"mac,omitempty"`
+	MTU            int             `json:"mtu,omitempty"`
+	SpeedMbps      *int            `json:"speed_mbps"`
+	RxBytes        uint64          `json:"rx_bytes"`
+	TxBytes        uint64          `json:"tx_bytes"`
+	RxPackets      uint64          `json:"rx_packets"`
+	TxPackets      uint64          `json:"tx_packets"`
+	RxErrors       uint64          `json:"rx_errors"`
+	TxErrors       uint64          `json:"tx_errors"`
+	RxDropped      uint64          `json:"rx_dropped"`
+	TxDropped      uint64          `json:"tx_dropped"`
+	Virtual        bool            `json:"virtual"`
+	Capture        *bool           `json:"capture,omitempty"` // set by the caller: is it in IFACES
 }
 
 type Memory struct {
@@ -232,6 +236,10 @@ func (r *Reader) interfaces() []Iface {
 		name := e.Name()
 		dir := filepath.Join(base, name)
 		i := Iface{Name: name, State: readFile(filepath.Join(dir, "operstate")), MAC: readFile(filepath.Join(dir, "address"))}
+		if flags, err := strconv.ParseUint(readFile(filepath.Join(dir, "flags")), 0, 32); err == nil {
+			active := flags&syscall.IFF_PROMISC != 0
+			i.Promiscuous = &active
+		}
 		i.MTU = int(readUint(filepath.Join(dir, "mtu")))
 		// A link with no speed reads -1 or fails with EINVAL.
 		if v, err := strconv.Atoi(readFile(filepath.Join(dir, "speed"))); err == nil && v > 0 {
@@ -239,9 +247,13 @@ func (r *Reader) interfaces() []Iface {
 		}
 		st := filepath.Join(dir, "statistics")
 		i.RxBytes, i.TxBytes = readUint(filepath.Join(st, "rx_bytes")), readUint(filepath.Join(st, "tx_bytes"))
-		i.RxPackets, i.TxPackets = readUint(filepath.Join(st, "rx_packets")), readUint(filepath.Join(st, "tx_packets"))
+		rxPackets, err := strconv.ParseUint(readFile(filepath.Join(st, "rx_packets")), 10, 64)
+		i.RxPackets, i.MissingPackets = rxPackets, err != nil
+		i.TxPackets = readUint(filepath.Join(st, "tx_packets"))
 		i.RxErrors, i.TxErrors = readUint(filepath.Join(st, "rx_errors")), readUint(filepath.Join(st, "tx_errors"))
-		i.RxDropped, i.TxDropped = readUint(filepath.Join(st, "rx_dropped")), readUint(filepath.Join(st, "tx_dropped"))
+		rxDropped, err := strconv.ParseUint(readFile(filepath.Join(st, "rx_dropped")), 10, 64)
+		i.RxDropped, i.MissingDrops = rxDropped, err != nil
+		i.TxDropped = readUint(filepath.Join(st, "tx_dropped"))
 		// A real device has a "device" link; lo, bridges, veth and tunnels do not.
 		_, derr := os.Stat(filepath.Join(dir, "device"))
 		i.Virtual = derr != nil

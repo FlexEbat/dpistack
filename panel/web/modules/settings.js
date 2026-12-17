@@ -1,3 +1,4 @@
+import { preset } from "./ids-presets.js";
 // The Settings screen: every key of dpistack.conf, from the schema the server
 // reports, in three columns: the categories and a search, the keys, and the
 // details of the key in focus with the staged change and the profiles. A key
@@ -72,6 +73,7 @@ function el(tag, className, text) {
 
 export function start(api, els, onError) {
   let running = true;
+  let requested = els.preset;
   let keys = [];
   let edits = {};
   let showAdvanced = false;
@@ -528,7 +530,15 @@ export function start(api, els, onError) {
       const res = await api("/api/settings");
       if (!running) return;
       keys = res.keys;
-      edits = {};
+      edits = loadProfile(keys, preset(requested, keys)).edits;
+      if (requested) say("");
+      if (requested) {
+        showAdvanced = true;
+        els.advanced.checked = true;
+        category = "capture";
+        if (requested !== "tune") say(Object.keys(edits).length ? "Review the staged IDS settings and check them before applying." : "No IDS changes were staged. Check the current mode and saved settings.");
+        requested = "";
+      }
       checkedSig = null;
       els.error.textContent = "";
       render();

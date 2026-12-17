@@ -13,7 +13,7 @@ func (c *clock) now() time.Time { return c.t }
 
 func TestRatesCounterResetAndCapacity(t *testing.T) {
 	ck := &clock{t: time.Unix(1000, 0)}
-	cnt := []Counters{{"eth0", 1000, 500}}
+	cnt := []Counters{{Name: "eth0", Rx: 1000, Tx: 500}}
 	r := New(Config{Read: func() []Counters { return cnt }, Now: ck.now, Capacity: 3})
 
 	r.Sample() // the first reading has nothing to subtract
@@ -22,7 +22,7 @@ func TestRatesCounterResetAndCapacity(t *testing.T) {
 	}
 
 	ck.t = ck.t.Add(10 * time.Second)
-	cnt = []Counters{{"eth0", 3000, 1500}}
+	cnt = []Counters{{Name: "eth0", Rx: 3000, Tx: 1500}}
 	r.Sample()
 	q := r.Query()
 	if len(q.Interfaces) != 1 || q.Interfaces[0].Name != "eth0" {
@@ -34,7 +34,7 @@ func TestRatesCounterResetAndCapacity(t *testing.T) {
 
 	// the counter went down: a gap, not a negative or an enormous rate
 	ck.t = ck.t.Add(10 * time.Second)
-	cnt = []Counters{{"eth0", 10, 1600}}
+	cnt = []Counters{{Name: "eth0", Rx: 10, Tx: 1600}}
 	r.Sample()
 	q = r.Query()
 	if q.Interfaces[0].Rx[1] != nil {
@@ -47,7 +47,7 @@ func TestRatesCounterResetAndCapacity(t *testing.T) {
 	// capacity: only the newest 3 points stay
 	for i := 0; i < 5; i++ {
 		ck.t = ck.t.Add(10 * time.Second)
-		cnt = []Counters{{"eth0", cnt[0].Rx + 10, cnt[0].Tx + 10}}
+		cnt = []Counters{{Name: "eth0", Rx: cnt[0].Rx + 10, Tx: cnt[0].Tx + 10}}
 		r.Sample()
 	}
 	if q = r.Query(); len(q.Times) != 3 || len(q.Interfaces[0].Rx) != 3 {
@@ -57,11 +57,11 @@ func TestRatesCounterResetAndCapacity(t *testing.T) {
 
 func TestNewInterfaceAndNothingToRead(t *testing.T) {
 	ck := &clock{t: time.Unix(1000, 0)}
-	cnt := []Counters{{"eth0", 0, 0}}
+	cnt := []Counters{{Name: "eth0", Rx: 0, Tx: 0}}
 	r := New(Config{Read: func() []Counters { return cnt }, Now: ck.now})
 	r.Sample()
 	ck.t = ck.t.Add(5 * time.Second)
-	cnt = []Counters{{"eth0", 50, 0}, {"wlan0", 7, 7}} // wlan0 appears now: no rate yet
+	cnt = []Counters{{Name: "eth0", Rx: 50, Tx: 0}, {Name: "wlan0", Rx: 7, Tx: 7}} // wlan0 appears now: no rate yet
 	r.Sample()
 	q := r.Query()
 	if len(q.Interfaces) != 1 || q.Interfaces[0].Name != "eth0" {
@@ -78,7 +78,7 @@ func filledRecorder(t *testing.T, file string, ck *clock, cnt *[]Counters) *Reco
 	r.Sample()
 	for i := 1; i <= 3; i++ {
 		ck.t = ck.t.Add(10 * time.Second)
-		*cnt = []Counters{{"eth0", uint64(i * 1000), uint64(i * 100)}}
+		*cnt = []Counters{{Name: "eth0", Rx: uint64(i * 1000), Tx: uint64(i * 100)}}
 		r.Sample()
 	}
 	return r
@@ -87,11 +87,11 @@ func filledRecorder(t *testing.T, file string, ck *clock, cnt *[]Counters) *Reco
 func TestTheHistoryComesBackAfterARestartAndTheDowntimeIsAGap(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "sub", "interfaces.json")
 	ck := &clock{t: time.Unix(10_000, 0)}
-	cnt := []Counters{{"eth0", 0, 0}}
+	cnt := []Counters{{Name: "eth0", Rx: 0, Tx: 0}}
 	r := filledRecorder(t, file, ck, &cnt)
 	// a counter that went down leaves a gap that must survive the file too
 	ck.t = ck.t.Add(10 * time.Second)
-	cnt = []Counters{{"eth0", 5, 400}}
+	cnt = []Counters{{Name: "eth0", Rx: 5, Tx: 400}}
 	r.Sample()
 	if err := r.Save(); err != nil {
 		t.Fatal(err)
@@ -100,7 +100,7 @@ func TestTheHistoryComesBackAfterARestartAndTheDowntimeIsAGap(t *testing.T) {
 
 	// the panel is down for 50 seconds, then starts again
 	ck.t = ck.t.Add(50 * time.Second)
-	cnt = []Counters{{"eth0", 900, 900}}
+	cnt = []Counters{{Name: "eth0", Rx: 900, Tx: 900}}
 	r2 := New(Config{File: file, Read: func() []Counters { return cnt }, Now: ck.now, Step: 10 * time.Second, Capacity: 10})
 	back := r2.Query()
 	if len(back.Times) != len(before.Times) || len(back.Interfaces) != 1 {
@@ -120,7 +120,7 @@ func TestTheHistoryComesBackAfterARestartAndTheDowntimeIsAGap(t *testing.T) {
 	// point, with empty points between for the time nobody read the counters
 	r2.Sample()
 	ck.t = ck.t.Add(10 * time.Second)
-	cnt = []Counters{{"eth0", 1900, 1000}}
+	cnt = []Counters{{Name: "eth0", Rx: 1900, Tx: 1000}}
 	r2.Sample()
 	q := r2.Query()
 	last := len(q.Times) - 1
@@ -144,7 +144,7 @@ func TestTheHistoryComesBackAfterARestartAndTheDowntimeIsAGap(t *testing.T) {
 func TestOldPointsAndFilesThatAreNotUsedAreLeftOut(t *testing.T) {
 	dir := t.TempDir()
 	ck := &clock{t: time.Unix(10_000, 0)}
-	cnt := []Counters{{"eth0", 0, 0}}
+	cnt := []Counters{{Name: "eth0", Rx: 0, Tx: 0}}
 	file := filepath.Join(dir, "i.json")
 	filledRecorder(t, file, ck, &cnt).save()
 
@@ -182,7 +182,7 @@ func TestOldPointsAndFilesThatAreNotUsedAreLeftOut(t *testing.T) {
 
 func TestNothingIsWrittenWithoutAFileOrAChange(t *testing.T) {
 	ck := &clock{t: time.Unix(10_000, 0)}
-	cnt := []Counters{{"eth0", 0, 0}}
+	cnt := []Counters{{Name: "eth0", Rx: 0, Tx: 0}}
 	if err := filledRecorder(t, "", ck, &cnt).Save(); err != nil {
 		t.Errorf("no file, no error: %v", err)
 	}
@@ -199,5 +199,32 @@ func TestNothingIsWrittenWithoutAFileOrAChange(t *testing.T) {
 	}
 	if _, err := os.Stat(file); err == nil {
 		t.Error("a second Save with no new point must not write again")
+	}
+}
+
+func TestDayPacketsPersistenceAndGaps(t *testing.T) {
+	ck := &clock{t: time.Unix(10000, 0)}
+	c := Counters{Name: "mirror0", Packets: 100, Dropped: 2}
+	cfg := Config{Now: ck.now, File: filepath.Join(t.TempDir(), "history"), Read: func() []Counters { return []Counters{c} }}
+	r := New(cfg)
+	r.Sample()
+	ck.t = ck.t.Add(Step)
+	c.Packets += 300
+	r.Sample()
+	ck.t = ck.t.Add(Step)
+	c.Packets = 0
+	c.MissingDrops = true
+	r.Sample()
+	if err := r.Save(); err != nil {
+		t.Fatal(err)
+	}
+	ck.t = ck.t.Add(2 * time.Hour)
+	r = New(cfg)
+	if len(r.Query().Times) != 0 {
+		t.Fatal("old data leaked into Network")
+	}
+	row := r.Day().Interfaces[0]
+	if *row.PPS[0] != 10 || *row.Drops[0] != 0 || row.PPS[1] != nil || row.Drops[1] != nil {
+		t.Fatalf("bad rates %+v", row)
 	}
 }

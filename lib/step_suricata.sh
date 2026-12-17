@@ -748,6 +748,9 @@ step_suricata_apply() {
 }
 
 suricata_apply_config() {
+	if [[ "${CONF[SURICATA_MODE]:-ids}" == ids ]] && ! command -v ethtool >/dev/null 2>&1; then
+		pkg_install ethtool || echo "warning: ethtool is unavailable, the panel cannot show live packet offloads" >&2
+	fi
 	if docker_wanted suricata; then
 		runtime_release_native "$SURICATA_UNIT" || return 1
 		suricata_log_access || return 1

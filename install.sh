@@ -455,7 +455,13 @@ cmd_install() {
 	# before anything writes the config: what is new or empty in it
 	pending_record
 	migrate_run
+	local fresh=0
+	if [[ ! -e "$(path_conf)" ]]; then
+		fresh=1
+		config_install_ids_defaults
+	fi
 	maybe_run_install_menu
+	if ((fresh)); then config_install_ids_defaults; fi
 	panel_password_apply
 	config_generate_metrics_token_if_needed
 	validate_or_die

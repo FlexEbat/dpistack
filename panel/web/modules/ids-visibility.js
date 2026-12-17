@@ -203,5 +203,5 @@ export function renderLoss(area, counters, metrics) {
     "The estimate uses only intervals with both packet and drop rates.");
   if (hour) estimate.append(el("small", "Intervals with both rates"), el("span", hour.matched + " / " + hour.total));
   area.replaceChildren(latest, estimate, section("If capture drops persist",
-    "Check CAPTURE_THREADS and CAPTURE_RING_SIZE in Settings. Increase the ring size only if memory allows."));
+    "Start with CAPTURE_THREADS set to auto. Try CAPTURE_RING_SIZE of 8192 if memory allows. Full IDS uses memory limits of 256 MB for flows, 128 MB for streams and 512 MB for reassembly."));
 }
