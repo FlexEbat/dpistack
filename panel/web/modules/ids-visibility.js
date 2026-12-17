@@ -95,22 +95,54 @@ export function pairPanel(area) {
   };
 }
 
-// Work with retained flow records, not bytes or packets. Only records with
-// both counters and some traffic have a known direction.
 const DAY = 86400000;
-export function flowURL(now) {
-  return "/api/eve?type=flow&limit=500&since=" + encodeURIComponent(new Date(now - DAY).toISOString());
+export function sampleURL(type, now) {
+  return `/api/eve?type=${type}&limit=500&since=${encodeURIComponent(new Date(now - DAY).toISOString())}`;
 }
 
+function sampleError(res) {
+  if (res?.available === false) return "The event view is off.";
+  if (res?.file_present === false) return "eve.json does not exist yet: Suricata has not created it.";
+  return Array.isArray(res?.events) ? null : "No data";
+}
+
+function recent(row, type, now) {
+  const time = Date.parse(row?.time);
+  return row?.type === type && time >= now - DAY && time <= now;
+}
+
+// A TLS event can have an empty tls object. It still belongs in the
+// denominator. Do not retain server names or correlate events with flows.
+export function tlsSample(res, now) {
+  const error = sampleError(res);
+  if (error) return { error };
+  let total = 0, named = 0;
+  for (const row of res.events) {
+    if (!recent(row, "tls", now)) continue;
+    const tls = row.event?.tls;
+    if (!tls || typeof tls !== "object" || Array.isArray(tls)) continue;
+    total++;
+    if (typeof tls.sni === "string" && tls.sni.trim()) named++;
+  }
+  return { total, named };
+}
+
+export function renderTLS(area, sample) {
+  const value = sample.error || (sample.total ? fraction(sample.named, sample.total) : "No TLS events in this sample.");
+  area.replaceChildren(section("TLS events with a server name", value,
+    "Up to 500 TLS events from the last 24 hours. The server name (SNI) may be absent from the log even when TLS traffic is present."),
+    section("What remains visible",
+      "Timing, sizes and sometimes a server name or a JA3 client fingerprint can be logged. The panel cannot read encrypted content or confirm DNS over HTTPS from a server name alone."));
+}
+
+// Only records with both counters and some traffic have a known direction.
 export function flowSample(res, now, endpoints = []) {
-  if (res?.available === false) return { error: "The event view is off." };
-  if (res?.file_present === false) return { error: "eve.json does not exist yet: Suricata has not created it." };
-  if (!Array.isArray(res?.events)) return { error: "No data" };
+  const error = sampleError(res);
+  if (error) return { error };
   const sample = { total: 0, known: 0, oneWay: 0, tls: 0, quic: 0, bytes: 0, encryptedBytes: 0, measured: 0 };
   for (const row of res.events) {
-    const time = Date.parse(row?.time);
     const flow = row?.event?.flow;
-    if (row?.type !== "flow" || !flow || !(time >= now - DAY && time <= now)) continue;
+    if (!flow || !recent(row, "flow", now)) continue;
     sample.total++;
     endpoints.push([row.event.src_ip, row.event.dest_ip]);
     const app = String(row.event.app_proto || "").toLowerCase();

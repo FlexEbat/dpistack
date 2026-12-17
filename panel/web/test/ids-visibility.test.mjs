@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { capturePolicy, bypassReading, flowURL, flowSample, fraction } from "../modules/ids-visibility.js";
+import { capturePolicy, bypassReading, sampleURL, tlsSample, flowSample, fraction } from "../modules/ids-visibility.js";
 
 const settings = (obj) => ({ keys: Object.entries(obj).map(([key, value]) => ({ key, value })) });
 test("an absent filter and a deliberately empty filter are different", () => {
@@ -34,7 +34,7 @@ const record = (up, down, app_proto, age = 0) => ({
 });
 
 test("flow visibility uses the existing EVE window and excludes unrelated records", () => {
-  const q = new URL(flowURL(now), "https://localhost").searchParams;
+  const q = new URL(sampleURL("flow", now), "https://localhost").searchParams;
   assert.equal(q.get("limit"), "500");
   assert.equal(q.get("type"), "flow");
   assert.equal(Date.parse(q.get("since")), now - 86400000);
@@ -78,4 +78,24 @@ test("zero bytes and unsafe totals have no reported share", () => {
     const s = flowSample({ events }, now);
     assert.equal(fraction(s.encryptedBytes, s.bytes), "No data");
   }
+});
+
+test("SNI counts TLS events with a name without retaining names or assuming one event per flow", () => {
+  const q = new URL(sampleURL("tls", now), "https://localhost").searchParams;
+  assert.equal(q.get("type"), "tls");
+  assert.equal(q.get("limit"), "500");
+  assert.equal(Date.parse(q.get("since")), now - 86400000);
+  const event = (tls, age = 0) => ({ type: "tls", time: new Date(now - age).toISOString(), event: { tls } });
+  const named = { sni: "example.com" };
+  const events = [event(named), event(named, 86400000), event({}), event({ sni: " " }), event({ sni: 1 }),
+    event(named, -1), event(named, 86400001), event(null), event([]), null, { ...event(named), type: "flow" }];
+  assert.deepEqual(tlsSample({ events }, now), { total: 5, named: 2 });
+});
+
+test("TLS distinguishes disabled, missing, empty and unnamed samples", () => {
+  assert.notEqual(tlsSample({ available: false }, now).error, tlsSample({ file_present: false }, now).error);
+  assert.ok(tlsSample(undefined, now).error);
+  assert.deepEqual(tlsSample({ events: [] }, now), { total: 0, named: 0 });
+  const events = [{ type: "tls", time: new Date(now).toISOString(), event: { tls: {} } }];
+  assert.deepEqual(tlsSample({ events }, now), { total: 1, named: 0 });
 });

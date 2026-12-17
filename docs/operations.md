@@ -123,6 +123,8 @@ The two lists rank up to five rules and five addresses by alert count. Each addr
 
 **Flow visibility** uses up to 500 recent flow records from the last 24 hours. The direction check needs packet counts in both directions. If expected replies are absent, check the mirror and return route. The TLS and QUIC share uses all sampled flows and counts only protocols identified by Suricata. Each record carries equal weight in the flow share. The byte share counts bytes in both directions for flows with both counters. A large transfer can account for most of the bytes even when few flows use TLS or QUIC. No traffic is decrypted.
 
+A separate sample of up to 500 TLS events over 24 hours shows how often the log includes a server name (SNI). Each event counts once, even if a name repeats. A missing name does not rule out TLS. The panel cannot confirm DNS over HTTPS from a name alone.
+
 Mode counts distinct pairs of addresses inside the saved `HOME_NET` in the same flow sample. Replies count with the original pair. A zero means the sample contains usable addresses but no matching pair. The `auto` setting uses 10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16.
 
 **Capture quality** shows packet and drop rates across the sensor for the last 24 hours. The interface table tracks incoming packets separately. Leave Mode open for two readings to see rates. A dash means no rate can be calculated yet. If losses continue, check interface errors and CPU load before increasing capture buffers.
