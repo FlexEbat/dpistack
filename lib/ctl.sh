@@ -58,7 +58,9 @@ Usage: dpistack <command> [arguments]
   tokens list [--user U] [--json] | revoke ID [--user U]
                                      the tokens (never the secret) and ending one
   security check [--json]            the security of the panel as a list: access, TLS, default ports, stale accounts, file permissions
-  alerts list [--state S] [--source S] [--severity S] [--assignee NAME|none] [--json]
+  alerts deliveries --json | test CHANNEL | note KEY --note TEXT [--by NAME]
+                                     recent delivery results, one test message or an independent note
+  alerts list [--range 1h|6h|24h|7d] [--state S] [--source S] [--severity S] [--assignee NAME|none] [--json]
                                      the alerts of the watchdog and of Suricata with their states
   alerts history [--limit N] [--json]  what people did and the status changes of the watchdog, newest first
   alerts ack|resolve|reopen <key> [--note T] [--by NAME] | snooze <key> --for 1h|4h|24h|7d
@@ -2011,7 +2013,10 @@ cmd_test() {
 	VERIFY_BT_LIVE=$(conf_get TEST_BT_LIVE no)
 	# shellcheck disable=SC2034 # read by lib/step_verify.sh
 	VERIFY_IFACES=$(cmd_iface list | paste -sd, -)
-	verify_run "$json" "${names[@]}" || exit 1
+	verify_run "$json" "${names[@]}" || {
+		alerts_failure check
+		exit 1
+	}
 }
 
 # ---------------------------------------------------------------- health
@@ -3245,7 +3250,11 @@ cmd_backup() {
 	list) backup_list "$@" ;;
 	verify) backup_verify "$@" ;;
 	restore) backup_restore "$@" ;;
-	run) backup_run "$@" ;;
+	run) (backup_run "$@") || {
+		local rc=$?
+		alerts_failure backup
+		return "$rc"
+	} ;;
 	*) fail 2 "backup: create [--out FILE] | list [--json] | run | verify FILE [--identity KEY] | restore FILE [--dry-run] [--identity KEY]" ;;
 	esac
 }
@@ -3265,7 +3274,7 @@ audit_wanted() {
 	exceptions) [[ "$sub" == add || "$sub" == remove ]] ;;
 	tokens) [[ "$sub" == create || "$sub" == revoke ]] ;;
 	geoip) [[ "$sub" == update ]] ;;
-	alerts) [[ "$sub" == ack || "$sub" == snooze || "$sub" == resolve || "$sub" == reopen ]] ;;
+	alerts) [[ "$sub" == note || "$sub" == test || "$sub" == ack || "$sub" == snooze || "$sub" == resolve || "$sub" == reopen ]] ;;
 	backup) [[ "$sub" == create || "$sub" == restore ]] ;;
 	mode) [[ "$sub" == ids || "$sub" == ips ]] ;;
 	*) return 1 ;;

@@ -11,9 +11,9 @@ import (
 // against the same patterns as the verb.
 
 // AlertsList runs `alerts list --json`; an empty filter is left out.
-func (r *Runner) AlertsList(ctx context.Context, state, source, severity, assignee string) ([]byte, error) {
+func (r *Runner) AlertsList(ctx context.Context, state, source, severity, assignee, period string) ([]byte, error) {
 	args := []string{"alerts", "list", "--json"}
-	for _, f := range [][2]string{{"--state", state}, {"--source", source}, {"--severity", severity}, {"--assignee", assignee}} {
+	for _, f := range [][2]string{{"--state", state}, {"--source", source}, {"--severity", severity}, {"--assignee", assignee}, {"--range", period}} {
 		if f[1] != "" {
 			args = append(args, f[0], f[1])
 		}
@@ -34,7 +34,7 @@ func (r *Runner) AlertsHistory(ctx context.Context, limit int) ([]byte, error) {
 // user, so the state names who decided, not the account of the panel.
 func (r *Runner) AlertsAct(ctx context.Context, action, key, dur, note, by string) ([]byte, error) {
 	switch action {
-	case "ack", "snooze", "resolve", "reopen":
+	case "note", "ack", "snooze", "resolve", "reopen":
 	default:
 		return nil, fmt.Errorf("ctl: unknown alerts action %q", action)
 	}
@@ -65,4 +65,12 @@ func (r *Runner) AlertsAssign(ctx context.Context, key, to, note, by string) ([]
 		args = append(args, "--by", by)
 	}
 	return r.runWith(ctx, maxOutput, writeTimeout, nil, args...)
+}
+
+func (r *Runner) AlertDeliveries(ctx context.Context) ([]byte, error) {
+	return r.runWith(ctx, maxOutput, rulesTimeout, nil, "alerts", "deliveries", "--json")
+}
+func (r *Runner) AlertTest(ctx context.Context, channel string) error {
+	_, err := r.runWith(ctx, maxOutput, writeTimeout, nil, "alerts", "test", channel)
+	return err
 }

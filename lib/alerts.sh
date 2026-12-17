@@ -36,7 +36,7 @@ alerts_eve_lines() {
 	local eve
 	eve=$(path_suricata_eve_json)
 	[[ -r "$eve" ]] || return 0
-	tail -c "$ALERTS_EVE_TAIL" "$eve" 2>/dev/null | grep -F '"event_type":"alert"' |
+	tail -c "$ALERTS_EVE_TAIL" "$eve" 2>/dev/null | grep -E '"event_type"[[:space:]]*:[[:space:]]*"alert"' |
 		jq -cR 'fromjson? | select(.event_type == "alert")' 2>/dev/null || true
 }
 
@@ -64,13 +64,13 @@ alerts_conditions() {
 	idx=$(path_alerts_index)
 	if [[ -r "$idx" ]]; then
 		local merged
-		merged=$(jq -nc --argjson tail "$suri" --slurpfile index "$idx" '
+		merged=$(jq -nc --slurpfile recent <(printf '%s' "$suri") --slurpfile index "$idx" '
 			([($index[0] // {}) | to_entries[] | .value | {key: ("sid:" + (.sid | tostring)), source: "suricata",
 				severity: (if (.severity // 3) <= 1 then "crit" elif .severity == 2 then "warn" else "info" end),
 				title: .msg, detail: (.category // ""), first_seen: .first_seen, last_seen: .last_seen, count: .count, count_7d, hours_covered, activity: .last_seen}]) as $i
-			| ($tail + $i) | group_by(.key) | map(sort_by(.last_seen) | .[-1] + {count_7d: (map(.count_7d)|max), hours_covered: (map(.hours_covered)|max), first_seen: (map(.first_seen) | min), count: (map(.count) | max), activity: (map(.activity) | max)})' 2>/dev/null) && suri="$merged"
+			| ($recent[0] + $i) | group_by(.key) | map(sort_by(.last_seen) | .[-1] + {count_7d: (map(.count_7d)|max), hours_covered: (map(.hours_covered)|max), first_seen: (map(.first_seen) | min), count: (map(.count) | max), activity: (map(.activity) | max)})' 2>/dev/null) && suri="$merged"
 	fi
-	jq -nc --argjson a "$watch" --argjson b "$suri" '$a + $b'
+	jq -nc --argjson a "$watch" --slurpfile b <(printf '%s' "$suri") '$a + $b[0]'
 }
 
 alerts_state_read() {
@@ -86,10 +86,10 @@ alerts_state_read() {
 # alerts_merge <conditions> <state> <now> - every alert with its effective
 # state, the ones that cleared after a decision included (state resolved).
 alerts_merge() {
-	jq -nc --argjson conds "$1" --argjson st "$2" --argjson now "$3" '
+	jq -nc --slurpfile conditions <(printf '%s' "$1") --slurpfile state <(printf '%s' "$2") --argjson now "$3" '
 		def rank: {new: 0, acknowledged: 1, snoozed: 2, resolved: 3}[.];
 		def sev: {crit: 0, warn: 1, info: 2}[.];
-		($st.alerts // {}) as $dec
+		$conditions[0] as $conds | $state[0] as $st | ($st.alerts // {}) as $dec
 		| ($conds | map(. as $c | ($dec[$c.key] // null) as $d
 			| del(.activity) + {
 				state: (if $d == null then "new"
@@ -117,12 +117,19 @@ alerts_counts() {
 
 # alerts_list [--state S] [--source S] [--severity S] [--assignee NAME|none] [--json]
 alerts_list() {
-	local json=0 fs="" fsrc="" fsev="" fasg=""
+	local period="" json=0 fs="" fsrc="" fsev="" fasg=""
 	while (($#)); do
 		case "$1" in
 		--json)
 			json=1
 			shift
+			;;
+		--range)
+			case "${2:-}" in
+			1h | 6h | 24h | 7d) period="$2" ;;
+			*) fail 5 "alerts list: invalid range" ;;
+			esac
+			shift 2
 			;;
 		--state | --source | --severity | --assignee)
 			[[ $# -ge 2 ]] || fail 2 "alerts list: $1 needs a value"
@@ -153,12 +160,20 @@ alerts_list() {
 	local now all counts shown
 	now=$(alerts_now)
 	all=$(alerts_merge "$(alerts_conditions)" "$(alerts_state_read)" "$now")
+	if [[ -n "$period" ]]; then
+		local hours="${period%h}"
+		[[ "$period" == 7d ]] && hours=168
+		all=$(alerts_enrich "$hours" "$now" <<<"$all") || fail 1 "could not read alert context"
+	fi
 	counts=$(alerts_counts "$all")
 	shown=$(jq -c --arg s "$fs" --arg src "$fsrc" --arg sev "$fsev" --arg asg "$fasg" \
 		'map(select(($s == "" or .state == $s) and ($src == "" or .source == $src) and ($sev == "" or .severity == $sev)
 			and ($asg == "" or ($asg == "none" and .assignee == null) or .assignee == $asg)))' <<<"$all")
 	local doc
-	doc=$(jq -nc --arg ts "$(alerts_iso "$now")" --argjson a "$shown" --argjson c "$counts" '{ts: $ts, alerts: $a, counts: $c}')
+	local coverage=null
+	if [[ -n "$period" ]]; then coverage=$(alerts_coverage); fi
+	doc=$(jq -c --arg ts "$(alerts_iso "$now")" --argjson c "$counts" --argjson coverage "$coverage" '
+		{ts:$ts, alerts:., counts:$c} + (if $coverage then {coverage:$coverage} else {} end)' <<<"$shown")
 	if ((json)); then
 		printf '%s\n' "$doc"
 		return 0
@@ -234,6 +249,7 @@ alerts_act() {
 	elif [[ -n "$to" ]]; then
 		fail 5 "alerts $action: --to is only for assign"
 	fi
+	[[ "$action" != note || -n "${note// /}" ]] || fail 5 "alerts note: missing text"
 	local secs=0
 	if [[ "$action" == snooze ]]; then
 		case "$dur" in
@@ -278,7 +294,8 @@ alerts_act() {
 		def live: (.key as $x | $conds | map(.key) | index($x)) != null;
 		$st
 		| .assign = (.assign // {})
-		| if $action == "reopen" then del(.alerts[$k])
+		| if $action == "note" then .
+		  elif $action == "reopen" then del(.alerts[$k])
 		  elif $action == "assign" then .assign[$k] = {to: $to, by: $by, at: $at, note: $note}
 		  elif $action == "unassign" then del(.assign[$k])
 		  else .alerts[$k] = ($snap + {state: decision, at: $at, by: $by, note: $note,
@@ -295,6 +312,7 @@ alerts_act() {
 	mv -f "$tmp" "$(path_alerts_state)"
 	exec {lock_fd}>&-
 	case "$action" in
+	note) log INFO "note added to alert $key by $by" ;;
 	ack) log INFO "alert $key acknowledged by $by" ;;
 	snooze) log INFO "alert $key snoozed for $dur by $by" ;;
 	resolve) log INFO "alert $key resolved by $by" ;;
@@ -311,7 +329,90 @@ cmd_alerts() {
 	case "$sub" in
 	list) alerts_list "$@" ;;
 	history) alerts_history "$@" ;;
+	note)
+		alerts_act note "$@"
+		;;
+	deliveries)
+		[[ $# == 1 && "$1" == --json ]] || fail 2 "alerts deliveries --json"
+		tail -n 50 "$(path_state_dir)/deliveries.jsonl" 2>/dev/null | jq -s '{deliveries:reverse}' || true
+		;;
+	test)
+		[[ $# == 1 && "$1" =~ ^(log|tg|mail|webhook|syslog)$ ]] || fail 5 "alerts test: invalid channel"
+		"$(path_watch_bin)" --test-channel "$1" || fail 1 "channel test failed. See delivery log"
+		;;
 	ack | snooze | resolve | reopen | assign | unassign) alerts_act "$sub" "$@" ;;
 	*) fail 2 "alerts: list [--state S] [--source S] [--severity S] [--assignee NAME|none] [--json] | history [--limit N] [--json] | ack|resolve|reopen|unassign <key> [--note T] | snooze <key> --for 1h|4h|24h|7d [--note T] | assign <key> --to NAME [--note T]" ;;
 	esac
+}
+
+alerts_failure() {
+	local watch
+	watch=$(path_watch_bin)
+	[[ -x "$watch" && ",$(conf_get ALERT_ROUTES '')" == *",$1:"* ]] || return 0
+	"$watch" --failure "$1" >/dev/null 2>&1 || true
+}
+
+# One count per enabled SID and technique, including local rules.
+alerts_coverage() {
+	local file
+	for file in "$(path_suricata_ruleset)" "$(path_suricata_local_rules)"; do
+		if [[ -r "$file" ]]; then
+			cat "$file"
+			echo
+		fi
+	done | awk '/^[ \t]*(alert|pass|drop|reject[a-z]*) / && /mitre_technique_id/ {
+		# Ignore keywords that occur only in a quoted message or content.
+		gsub(/"([^"\\]|\\.)*"/,"")
+		if (!match($0,/[;(][ \t]*sid:[ ]*[0-9]+;/)) next
+		sid=substr($0,RSTART,RLENGTH); gsub(/[^0-9]/,"",sid)
+		if (!match($0,/[;(][ \t]*metadata:[^;]+;/)) next
+		s=substr($0,RSTART,RLENGTH)
+		while (match(s,/mitre_technique_id[ ]+[Tt][0-9]+([.][0-9]+)?/)) {
+			id=substr(s,RSTART,RLENGTH); s=substr(s,RSTART+RLENGTH)
+			sub(/^.* /,"",id); id=toupper(id)
+			if ((length(id)==5 || length(id)==9) && !seen[id,sid]++) count[id]++
+		}
+	} END {for (id in count) print id,count[id]}' | jq -Rn 'reduce inputs as $s ({}; ($s|split(" ")) as $p | .[$p[0]]=($p[1]|tonumber))'
+}
+
+# Join after filtering. Payloads travel only over pipes, never via argv, the
+# index, decision history or the delivery log. Context is bounded by the EVE tail.
+alerts_enrich() {
+	local hours="$1" stamp="$2" index eve
+	index=$(path_alerts_index)
+	eve=$(path_suricata_eve_json)
+	[[ -r "$index" ]] || index=/dev/null
+	jq -c --argjson hours "$hours" --argjson now "$stamp" --arg payload "$(conf_get EVE_ALERT_PAYLOAD no)" \
+		--slurpfile idx <(jq -c . "$index" 2>/dev/null) --slurpfile state <(alerts_state_read) \
+		--slurpfile events <(tail -c "$ALERTS_EVE_TAIL" "$eve" 2>/dev/null | jq -Rc '
+			fromjson? | select(.timestamp|type=="string") |
+			{timestamp,src_ip,dest_ip,flow_id:(.flow_id|if . then tostring else null end)} +
+			(if .event_type=="alert" then {sid:(.alert.signature_id|tostring),src_port,dest_port,proto,app_proto,
+				techniques:([.alert.metadata.mitre_technique_id[]? | strings | ascii_upcase | select(test("^T[0-9]{4}([.][0-9]{3})?$"))]|unique),
+				payload_printable:(.payload_printable // "" | strings | .[:256])} else {} end)') '
+		def epoch: try (capture("^(?<t>[0-9T:-]{19})(?:[.][0-9]+)?(?<z>Z|[+-][0-9]{2}:?[0-9]{2})$")
+			| (.z|gsub(":";"")) as $z | (.t+"Z"|fromdateiso8601) -
+			(if $z=="Z" then 0 else ((($z[1:3]|tonumber)*60+($z[3:5]|tonumber))*60*(if $z[0:1]=="-" then -1 else 1 end)) end)) catch empty;
+		def clip: until(utf8bytelength<=256; .[:-1]);
+		($now/3600|floor) as $h |
+		($events | map(. + {time:([.timestamp | epoch][0] // 0)})) as $ev |
+		($ev | map(select(.sid and .time>=$now-$hours*3600 and .time<=$now)) | group_by(.sid) | map({key:.[0].sid,value:.})|from_entries) as $groups |
+		($now - $hours*3600) as $cutoff |
+		map(select((.source=="watchdog" and .cleared!=true)
+			or (([.last_seen|strings|epoch][0] // 0) >= $cutoff)
+			or (([.decided_at|strings|epoch][0] // 0) >= $cutoff))) |
+		map(.key as $key | .notes=[$state[0].history[]? | select(.key==$key and (.note//"")!="") | {ts,by,note}] |
+			if .source!="suricata" then . else
+			($key[4:]) as $sid | ($idx[0][$sid] // {}) as $i |
+			($groups[$sid] // []) as $recent |
+			($recent|max_by(.time)) as $e |
+			.range_count=([($i.hourly // {} | to_entries | map(select((.key|tonumber)>$h-$hours and (.key|tonumber)<=$h)|.value)|add // 0),($recent|length)]|max) |
+			.techniques=($e.techniques // $i.techniques // []) |
+			.context=(if $e then ($e|{src_ip,dest_ip,src_port,dest_port,proto,app_proto,flow_id}) +
+				(if $payload=="yes" and $e.payload_printable!="" then {payload_printable:($e.payload_printable|clip)} else {} end)
+				else ($i.context // {}) end) |
+			.context += {same_flow:(if .context.flow_id then .context.flow_id as $f | [$ev[]|select(.flow_id==$f)]|length else null end),
+				host_hour:(if $e.src_ip then [$ev[]|select(.time>$e.time-3600 and .time<=$e.time and (.src_ip==$e.src_ip or .dest_ip==$e.src_ip))]|length else null end),
+				hosts:([$recent[].src_ip|strings]|unique|length)}
+			end)'
 }

@@ -297,7 +297,10 @@ const SCREENS = {
       { error: $("ac-error"), summary: $("ac-summary"), state: $("ac-state"), source: $("ac-source"), severity: $("ac-severity"), assignee: $("ac-assignee"), note: $("ac-note"), refresh: $("ac-refresh"), list: $("ac-list"), history: $("ac-history") },
       showLogin,
       me.perms.includes("events.ack"),
-      me.name,
+      me.name, { perms: me.perms, showView, runSearch, geo, stage(values, search) {
+        idsPreset = { values, search };
+        showView("settings");
+      } },
     );
     const feed = startAlerts(
       api,
@@ -526,7 +529,7 @@ let idsPreset = "";
 let current = "";
 let navigation = 0;
 
-function showView(name) {
+function showView(name, ready) {
   const ticket = ++navigation;
   current = name;
   if (name === "ips") history.replaceState(null, "", shell.hashOf(name));
@@ -545,6 +548,7 @@ function showView(name) {
     }
     stopView = SCREENS[name]();
     idsPreset = "";
+    ready?.();
   };
   // A change of screen is a cross fade where the browser can do it (the View
   // Transitions API), and a plain swap where it cannot or motion is reduced.

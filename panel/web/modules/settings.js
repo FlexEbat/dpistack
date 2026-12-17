@@ -261,6 +261,10 @@ export function start(api, els, onError) {
     fields.clear();
     const card = el("section", "card settings-group");
     card.append(el("h2", "", ABOUT_TITLE));
+    const license = el("details");
+    license.append(el("summary", "", "MITRE ATT&CK®"));
+    card.append(license);
+    api("/vendor/attack.json").then(data => license.append(el("p", "", data.license))).catch(fail);
     const body = el("div");
     card.append(body);
     els.groups.replaceChildren(card);
@@ -530,9 +534,15 @@ export function start(api, els, onError) {
       const res = await api("/api/settings");
       if (!running) return;
       keys = res.keys;
-      edits = loadProfile(keys, preset(requested, keys)).edits;
+      const routing = requested && typeof requested === "object";
+      edits = loadProfile(keys, routing ? requested.values : preset(requested, keys)).edits;
       if (requested) say("");
-      if (requested) {
+      if (routing) {
+        showAdvanced = els.advanced.checked = true;
+        category = "watch";
+        query = els.search.value = requested.search;
+        requested = "";
+      } else if (requested) {
         showAdvanced = true;
         els.advanced.checked = true;
         category = "capture";

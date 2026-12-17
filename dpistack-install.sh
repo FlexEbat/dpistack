@@ -496,7 +496,10 @@ cmd_install() {
 		config_install_ids_defaults
 	fi
 	maybe_run_install_menu
-	if ((fresh)); then config_install_ids_defaults; fi
+	if ((fresh)); then
+		config_install_ids_defaults
+		config_alert_routes
+	fi
 	panel_password_apply
 	config_generate_metrics_token_if_needed
 	validate_or_die
@@ -1514,6 +1517,7 @@ channel_on() {
 }
 
 channel_error() {
+	DELIVERY_REASON="$2"
 	echo "dpistack-watch: channel $1: $2" >&2
 }
 
@@ -1529,7 +1533,10 @@ curl_cfg_escape() {
 
 alert_log() {
 	local sev="$1" msg="$2"
-	logger -t dpistack-watch -p "daemon.$sev" -- "$msg" || channel_error log "logger failed"
+	logger -t dpistack-watch -p "daemon.$sev" -- "$msg" || {
+		channel_error log "logger failed"
+		return 1
+	}
 }
 
 alert_tg() {
@@ -1641,15 +1648,76 @@ alert_syslog() {
 # delivery channel. The panel is not here: it has its own record (events.jsonl
 # for a health change). A failing channel reports itself and is not an error of
 # the run.
-deliver() {
+send_channel() {
 	case "$1" in
 	log) alert_log "$2" "$4" ;;
 	tg) alert_tg "$4" ;;
 	mail) alert_mail "$3" "$4" ;;
 	webhook) alert_webhook "$2" "$3" "$4" ;;
 	syslog) alert_syslog "$2" "$4" ;;
+	*) return 1 ;;
 	esac
-	return 0
+}
+
+# One writer under .watch.lock, fixed channel names. Never retain a transport
+# response, URL, payload or command output in the panel log.
+delivery_record() {
+	local file
+	file="$(path_state_dir)/deliveries.jsonl"
+	{
+		tail -n 49 "$file" 2>/dev/null || true
+		jq -nc --arg ts "$(iso "$(now)")" --arg channel "$1" --arg event "$2" --arg result "$3" --arg summary "${4:0:160}" --arg reason "${5:-}" \
+			'{ts:$ts,channel:$channel,event:$event,result:$result,summary:$summary,reason:$reason}'
+	} | atomic_write "$file" 0600
+}
+
+quiet_now() {
+	local hours="${CONF[ALERT_QUIET_HOURS]:-}" start end current
+	[[ -n "$hours" ]] || return 1
+	start="${hours%-*}"
+	end="${hours#*-}"
+	current=$(date -d "@$(now)" +%H:%M)
+	if [[ "$start" > "$end" ]]; then
+		[[ "$current" < "$end" || ! "$current" < "$start" ]]
+	else
+		[[ ! "$current" < "$start" && "$current" < "$end" ]]
+	fi
+}
+
+deliver() {
+	local channel="$1" event="${5:-legacy}" subject="$3" msg="$4" result=sent DELIVERY_REASON=""
+	if ! send_channel "$channel" "$2" "$subject" "$msg"; then result=failed; fi
+	delivery_record "$channel" "$event" "$result" "$subject" "$DELIVERY_REASON"
+	[[ "$result" == sent ]]
+}
+
+route_event() {
+	local event="$1" sev="$2" title="$3" message="$4" identity="$5" c state stamp key last count window
+	[[ ",${CONF[ALERT_ROUTES]}" == *",$event:"* ]] || return 0
+	stamp=$(now)
+	window=$((CONF[DETECT_NOTIFY_DEDUP_MIN] * 60))
+	key=$(printf '%s' "$event/$identity" | sha256sum | cut -d' ' -f1)
+	[[ "${CONF[ALERT_MESSAGE]}" == detailed ]] || message="$title"
+	for c in log tg mail webhook syslog; do
+		[[ ",${CONF[ALERT_ROUTES]}," == *",$event:$c,"* ]] || continue
+		if [[ "$sev" != err ]] && quiet_now; then
+			delivery_record "$c" "$event" quiet "$title"
+			continue
+		fi
+		state="$(path_state_dir)/deliver-$c.tsv"
+		read -r last count < <(awk -v now="$stamp" -v k="$key" '$2==k {last=$1} $1>now-3600 {n++} END{print last+0,n+0}' "$state" 2>/dev/null || echo '0 0')
+		if ((last && stamp - last < window)); then
+			delivery_record "$c" "$event" deduped "$title"
+		elif ((count >= CONF[DETECT_NOTIFY_MAX_PER_HOUR])); then
+			delivery_record "$c" "$event" rate_limited "$title"
+		else
+			{
+				awk -v now="$stamp" '$1>now-86400' "$state" 2>/dev/null || true
+				printf '%s\t%s\n' "$stamp" "$key"
+			} | atomic_write "$state" 0600
+			deliver "$c" "$sev" "$title" "$message" "$event" || true
+		fi
+	done
 }
 
 # notify <id> <from> <to> <detail> <kind> <since>
@@ -1669,11 +1737,17 @@ notify() {
 	esac
 	[[ "$to" == "crit" ]] && sev=err
 
-	if channel_on panel; then
+	if [[ -n "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" ]] || channel_on panel; then
 		jq -nc --arg ts "$(iso "$(now)")" --arg check "$id" --arg from "$from" --arg to "$to" \
 			--arg detail "$detail" --arg kind "$kind" \
 			'{ts: $ts, check: $check, from: $from, to: $to, detail: $detail, kind: $kind}' >>"$(path_events_jsonl)"
 		chmod 0644 "$(path_events_jsonl)"
+	fi
+	if [[ -n "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" ]]; then
+		local event="$to"
+		[[ "$kind" == recovery ]] && event="$from"
+		route_event "$event" "$sev" "dpistack: $id $to" "$msg" "$id/$to/$kind"
+		return 0
 	fi
 	local c
 	for c in log tg mail webhook syslog; do
@@ -1782,7 +1856,7 @@ detect_notify() {
 	eve=$(path_suricata_eve_json)
 	[[ -r "$eve" ]] || return 0
 	mapfile -t DETECT_CHANNELS < <(detect_channels)
-	((${#DETECT_CHANNELS[@]} > 0)) || return 0
+	[[ -n "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" ]] || ((${#DETECT_CHANNELS[@]} > 0)) || return 0
 	state_file=$(path_detect_notify_json)
 	now_s=$(now)
 	inode=$(stat -c %i "$eve")
@@ -1818,7 +1892,7 @@ detect_notify() {
 
 	# The hour turned: say what the limit held back.
 	if ((now_s - hour >= 3600)); then
-		if ((held > 0)); then
+		if ((held > 0)) && [[ -z "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" ]]; then
 			local top
 			top=$(for k in "${!DETECT_HELD_SIG[@]}"; do printf '%s\t%s\n' "${DETECT_HELD_SIG[$k]}" "$k"; done |
 				sort -rn | head -n 3 | awk -F'\t' '{printf "%s%s (%s)", sep, $2, $1; sep = "; "}')
@@ -1849,16 +1923,24 @@ detect_notify() {
 
 	local max_rank max_hour="${CONF[DETECT_NOTIFY_MAX_PER_HOUR]:-20}" this_run=0
 	max_rank=$(detect_severity_rank "${CONF[DETECT_NOTIFY_SEVERITY]:-high}")
-	local host rank sid sig cat src sport dst dport proto app action key label
+	[[ -n "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" ]] && max_rank=3
+	local host rank sid sig cat src sport dst dport proto app action key label line
 	host=$(hostname -s 2>/dev/null || echo host)
 	if ((consumed > 0)); then
-		while IFS=$'\t' read -r rank sid sig cat src sport dst dport proto app action; do
+		while IFS=$'\t' read -r line rank sid sig cat src sport dst dport proto app action; do
 			[[ -n "$rank" ]] || continue
 			key="$sid|$src|$dst"
-			if ((window > 0)) && [[ -n "${DETECT_SEEN[$key]:-}" ]]; then
+			if [[ -z "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" ]] && ((window > 0)) && [[ -n "${DETECT_SEEN[$key]:-}" ]]; then
 				continue
 			fi
-			if ((sent >= max_hour || this_run >= DETECT_MAX_PER_RUN)); then
+			if [[ -n "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" ]]; then
+				[[ ",${CONF[ALERT_ROUTES]}" == *",sev$rank:"* ]] || continue
+				if ((this_run >= DETECT_MAX_PER_RUN)); then
+					# Resume at this alert on the next tick.
+					consumed=$(head -n "$((line - 1))" "$tmp" | wc -c)
+					break
+				fi
+			elif ((sent >= max_hour || this_run >= DETECT_MAX_PER_RUN)); then
 				held=$((held + 1))
 				DETECT_HELD_SIG[$sig]=$((${DETECT_HELD_SIG[$sig]:-0} + 1))
 				continue
@@ -1868,21 +1950,31 @@ detect_notify() {
 			2) label=MEDIUM ;;
 			*) label=LOW ;;
 			esac
+			[[ "$app" == "-" ]] && app=""
+			[[ "$cat" == "-" ]] && cat=""
 			local flow="$src:$sport -> $dst:$dport $proto"
 			[[ -n "$app" && "$app" != "failed" ]] && flow+="/$app"
 			local what="$sig (sid $sid"
 			[[ -n "$cat" ]] && what+=", $cat"
 			what+=")"
 			[[ "$action" == "blocked" ]] && what+=" blocked"
+			if [[ -n "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" ]]; then
+				local priority=notice
+				[[ "$rank" == 1 ]] && priority=err
+				[[ "$rank" == 2 ]] && priority=warning
+				route_event "sev$rank" "$priority" "$label $sig $src -> $dst" "[dpistack] $host: $label detection: $what $flow" "$key"
+				this_run=$((this_run + 1))
+				continue
+			fi
 			detect_send "$rank" "dpistack: $label $sig" "[dpistack] $host: $label detection: $what $flow"
 			DETECT_SEEN[$key]="$now_s"
 			sent=$((sent + 1))
 			this_run=$((this_run + 1))
 		done < <(head -c "$consumed" "$tmp" | jq -rR --argjson max "$max_rank" '
 			fromjson? | select(.event_type == "alert" and ((.alert.severity // 3) <= $max))
-			| [(.alert.severity // 3), (.alert.signature_id // 0), ((.alert.signature // "") | .[0:200]),
+			| [input_line_number, (.alert.severity // 3), (.alert.signature_id // 0), ((.alert.signature // "") | .[0:200]),
 			   (.alert.category // ""), (.src_ip // ""), (.src_port // 0), (.dest_ip // ""), (.dest_port // 0),
-			   (.proto // ""), (.app_proto // ""), (.alert.action // "allowed")] | @tsv' 2>/dev/null)
+			   (.proto // ""), (.app_proto // ""), (.alert.action // "allowed")] | map(if .=="" then "-" else . end) | @tsv' 2>/dev/null)
 	fi
 	rm -f "$tmp"
 	detect_save "$inode" "$((offset + consumed))" "$hour" "$sent" "$held"
@@ -2048,6 +2140,10 @@ history_devices() {
 		local d host
 		host=$(hostname -s 2>/dev/null || echo host)
 		for d in $new; do
+			if [[ -n "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" ]]; then
+				route_event device warning "dpistack: new device $d" "[dpistack] $host: new device on the network: $d" "$d"
+				continue
+			fi
 			detect_send 2 "dpistack: new device $d" "[dpistack] $host: new device on the network: $d (first seen in the traffic of Suricata)"
 		done
 	fi
@@ -2105,6 +2201,8 @@ alerts_index_update() {
 		reduce (inputs | fromjson? | select(.event_type=="alert" and (.alert.signature_id|type)=="number" and (.timestamp|type)=="string")) as $e
 			($old[0]; ($e.alert.signature_id|tostring) as $id |
 			 .[$id] |= ((. // {}) + {
+				techniques:([$e.alert.metadata.mitre_technique_id[]? | strings | ascii_upcase | select(test("^T[0-9]{4}([.][0-9]{3})?$"))]|unique),
+				context:($e|{src_ip,src_port,dest_ip,dest_port,proto,app_proto,flow_id:(.flow_id|if . then tostring else null end)}),
 				sid:$e.alert.signature_id, msg:($e.alert.signature // ""), category:($e.alert.category // ""),
 				severity:($e.alert.severity // 3), first_seen:([.first_seen,$e.timestamp]|min_by(. // "z")),
 				last_seen:([.last_seen,$e.timestamp]|max), count:((.count // 0)+1)}
@@ -2222,7 +2320,7 @@ prune_exceptions() {
 main() {
 	mkdir -p "$(path_state_dir)"
 	exec 9>"$(path_state_dir)/.watch.lock"
-	flock -n 9 || exit 0
+	if (($#)); then flock -w 12 9 || exit 1; else flock -n 9 || exit 0; fi
 
 	config_reset
 	config_load_defaults
@@ -2230,6 +2328,18 @@ main() {
 	[[ -r "$(path_secrets)" ]] && config_load_kv_file "$(path_secrets)"
 	IFS=',' read -ra CHANNELS <<<"${CONF[ALERT_CHANNELS]}"
 
+	case "${1:-}" in
+	--test-channel)
+		[[ "${2:-}" =~ ^(log|tg|mail|webhook|syslog)$ ]] || exit 2
+		deliver "$2" notice "dpistack TEST" "dpistack TEST - channel delivery check" test
+		exit $?
+		;;
+	--failure)
+		[[ "${2:-}" =~ ^(check|backup)$ ]] || exit 2
+		route_event "$2" warning "dpistack: $2 failed" "dpistack: $2 failed. See the audit log." "$2"
+		exit 0
+		;;
+	esac
 	load_component_states
 	check_status_read
 	local id
@@ -2301,7 +2411,7 @@ alerts_eve_lines() {
 	local eve
 	eve=$(path_suricata_eve_json)
 	[[ -r "$eve" ]] || return 0
-	tail -c "$ALERTS_EVE_TAIL" "$eve" 2>/dev/null | grep -F '"event_type":"alert"' |
+	tail -c "$ALERTS_EVE_TAIL" "$eve" 2>/dev/null | grep -E '"event_type"[[:space:]]*:[[:space:]]*"alert"' |
 		jq -cR 'fromjson? | select(.event_type == "alert")' 2>/dev/null || true
 }
 
@@ -2329,13 +2439,13 @@ alerts_conditions() {
 	idx=$(path_alerts_index)
 	if [[ -r "$idx" ]]; then
 		local merged
-		merged=$(jq -nc --argjson tail "$suri" --slurpfile index "$idx" '
+		merged=$(jq -nc --slurpfile recent <(printf '%s' "$suri") --slurpfile index "$idx" '
 			([($index[0] // {}) | to_entries[] | .value | {key: ("sid:" + (.sid | tostring)), source: "suricata",
 				severity: (if (.severity // 3) <= 1 then "crit" elif .severity == 2 then "warn" else "info" end),
 				title: .msg, detail: (.category // ""), first_seen: .first_seen, last_seen: .last_seen, count: .count, count_7d, hours_covered, activity: .last_seen}]) as $i
-			| ($tail + $i) | group_by(.key) | map(sort_by(.last_seen) | .[-1] + {count_7d: (map(.count_7d)|max), hours_covered: (map(.hours_covered)|max), first_seen: (map(.first_seen) | min), count: (map(.count) | max), activity: (map(.activity) | max)})' 2>/dev/null) && suri="$merged"
+			| ($recent[0] + $i) | group_by(.key) | map(sort_by(.last_seen) | .[-1] + {count_7d: (map(.count_7d)|max), hours_covered: (map(.hours_covered)|max), first_seen: (map(.first_seen) | min), count: (map(.count) | max), activity: (map(.activity) | max)})' 2>/dev/null) && suri="$merged"
 	fi
-	jq -nc --argjson a "$watch" --argjson b "$suri" '$a + $b'
+	jq -nc --argjson a "$watch" --slurpfile b <(printf '%s' "$suri") '$a + $b[0]'
 }
 
 alerts_state_read() {
@@ -2351,10 +2461,10 @@ alerts_state_read() {
 # alerts_merge <conditions> <state> <now> - every alert with its effective
 # state, the ones that cleared after a decision included (state resolved).
 alerts_merge() {
-	jq -nc --argjson conds "$1" --argjson st "$2" --argjson now "$3" '
+	jq -nc --slurpfile conditions <(printf '%s' "$1") --slurpfile state <(printf '%s' "$2") --argjson now "$3" '
 		def rank: {new: 0, acknowledged: 1, snoozed: 2, resolved: 3}[.];
 		def sev: {crit: 0, warn: 1, info: 2}[.];
-		($st.alerts // {}) as $dec
+		$conditions[0] as $conds | $state[0] as $st | ($st.alerts // {}) as $dec
 		| ($conds | map(. as $c | ($dec[$c.key] // null) as $d
 			| del(.activity) + {
 				state: (if $d == null then "new"
@@ -2382,12 +2492,19 @@ alerts_counts() {
 
 # alerts_list [--state S] [--source S] [--severity S] [--assignee NAME|none] [--json]
 alerts_list() {
-	local json=0 fs="" fsrc="" fsev="" fasg=""
+	local period="" json=0 fs="" fsrc="" fsev="" fasg=""
 	while (($#)); do
 		case "$1" in
 		--json)
 			json=1
 			shift
+			;;
+		--range)
+			case "${2:-}" in
+			1h | 6h | 24h | 7d) period="$2" ;;
+			*) fail 5 "alerts list: invalid range" ;;
+			esac
+			shift 2
 			;;
 		--state | --source | --severity | --assignee)
 			[[ $# -ge 2 ]] || fail 2 "alerts list: $1 needs a value"
@@ -2418,12 +2535,20 @@ alerts_list() {
 	local now all counts shown
 	now=$(alerts_now)
 	all=$(alerts_merge "$(alerts_conditions)" "$(alerts_state_read)" "$now")
+	if [[ -n "$period" ]]; then
+		local hours="${period%h}"
+		[[ "$period" == 7d ]] && hours=168
+		all=$(alerts_enrich "$hours" "$now" <<<"$all") || fail 1 "could not read alert context"
+	fi
 	counts=$(alerts_counts "$all")
 	shown=$(jq -c --arg s "$fs" --arg src "$fsrc" --arg sev "$fsev" --arg asg "$fasg" \
 		'map(select(($s == "" or .state == $s) and ($src == "" or .source == $src) and ($sev == "" or .severity == $sev)
 			and ($asg == "" or ($asg == "none" and .assignee == null) or .assignee == $asg)))' <<<"$all")
 	local doc
-	doc=$(jq -nc --arg ts "$(alerts_iso "$now")" --argjson a "$shown" --argjson c "$counts" '{ts: $ts, alerts: $a, counts: $c}')
+	local coverage=null
+	if [[ -n "$period" ]]; then coverage=$(alerts_coverage); fi
+	doc=$(jq -c --arg ts "$(alerts_iso "$now")" --argjson c "$counts" --argjson coverage "$coverage" '
+		{ts:$ts, alerts:., counts:$c} + (if $coverage then {coverage:$coverage} else {} end)' <<<"$shown")
 	if ((json)); then
 		printf '%s\n' "$doc"
 		return 0
@@ -2499,6 +2624,7 @@ alerts_act() {
 	elif [[ -n "$to" ]]; then
 		fail 5 "alerts $action: --to is only for assign"
 	fi
+	[[ "$action" != note || -n "${note// /}" ]] || fail 5 "alerts note: missing text"
 	local secs=0
 	if [[ "$action" == snooze ]]; then
 		case "$dur" in
@@ -2543,7 +2669,8 @@ alerts_act() {
 		def live: (.key as $x | $conds | map(.key) | index($x)) != null;
 		$st
 		| .assign = (.assign // {})
-		| if $action == "reopen" then del(.alerts[$k])
+		| if $action == "note" then .
+		  elif $action == "reopen" then del(.alerts[$k])
 		  elif $action == "assign" then .assign[$k] = {to: $to, by: $by, at: $at, note: $note}
 		  elif $action == "unassign" then del(.assign[$k])
 		  else .alerts[$k] = ($snap + {state: decision, at: $at, by: $by, note: $note,
@@ -2560,6 +2687,7 @@ alerts_act() {
 	mv -f "$tmp" "$(path_alerts_state)"
 	exec {lock_fd}>&-
 	case "$action" in
+	note) log INFO "note added to alert $key by $by" ;;
 	ack) log INFO "alert $key acknowledged by $by" ;;
 	snooze) log INFO "alert $key snoozed for $dur by $by" ;;
 	resolve) log INFO "alert $key resolved by $by" ;;
@@ -2576,9 +2704,92 @@ cmd_alerts() {
 	case "$sub" in
 	list) alerts_list "$@" ;;
 	history) alerts_history "$@" ;;
+	note)
+		alerts_act note "$@"
+		;;
+	deliveries)
+		[[ $# == 1 && "$1" == --json ]] || fail 2 "alerts deliveries --json"
+		tail -n 50 "$(path_state_dir)/deliveries.jsonl" 2>/dev/null | jq -s '{deliveries:reverse}' || true
+		;;
+	test)
+		[[ $# == 1 && "$1" =~ ^(log|tg|mail|webhook|syslog)$ ]] || fail 5 "alerts test: invalid channel"
+		"$(path_watch_bin)" --test-channel "$1" || fail 1 "channel test failed. See delivery log"
+		;;
 	ack | snooze | resolve | reopen | assign | unassign) alerts_act "$sub" "$@" ;;
 	*) fail 2 "alerts: list [--state S] [--source S] [--severity S] [--assignee NAME|none] [--json] | history [--limit N] [--json] | ack|resolve|reopen|unassign <key> [--note T] | snooze <key> --for 1h|4h|24h|7d [--note T] | assign <key> --to NAME [--note T]" ;;
 	esac
+}
+
+alerts_failure() {
+	local watch
+	watch=$(path_watch_bin)
+	[[ -x "$watch" && ",$(conf_get ALERT_ROUTES '')" == *",$1:"* ]] || return 0
+	"$watch" --failure "$1" >/dev/null 2>&1 || true
+}
+
+# One count per enabled SID and technique, including local rules.
+alerts_coverage() {
+	local file
+	for file in "$(path_suricata_ruleset)" "$(path_suricata_local_rules)"; do
+		if [[ -r "$file" ]]; then
+			cat "$file"
+			echo
+		fi
+	done | awk '/^[ \t]*(alert|pass|drop|reject[a-z]*) / && /mitre_technique_id/ {
+		# Ignore keywords that occur only in a quoted message or content.
+		gsub(/"([^"\\]|\\.)*"/,"")
+		if (!match($0,/[;(][ \t]*sid:[ ]*[0-9]+;/)) next
+		sid=substr($0,RSTART,RLENGTH); gsub(/[^0-9]/,"",sid)
+		if (!match($0,/[;(][ \t]*metadata:[^;]+;/)) next
+		s=substr($0,RSTART,RLENGTH)
+		while (match(s,/mitre_technique_id[ ]+[Tt][0-9]+([.][0-9]+)?/)) {
+			id=substr(s,RSTART,RLENGTH); s=substr(s,RSTART+RLENGTH)
+			sub(/^.* /,"",id); id=toupper(id)
+			if ((length(id)==5 || length(id)==9) && !seen[id,sid]++) count[id]++
+		}
+	} END {for (id in count) print id,count[id]}' | jq -Rn 'reduce inputs as $s ({}; ($s|split(" ")) as $p | .[$p[0]]=($p[1]|tonumber))'
+}
+
+# Join after filtering. Payloads travel only over pipes, never via argv, the
+# index, decision history or the delivery log. Context is bounded by the EVE tail.
+alerts_enrich() {
+	local hours="$1" stamp="$2" index eve
+	index=$(path_alerts_index)
+	eve=$(path_suricata_eve_json)
+	[[ -r "$index" ]] || index=/dev/null
+	jq -c --argjson hours "$hours" --argjson now "$stamp" --arg payload "$(conf_get EVE_ALERT_PAYLOAD no)" \
+		--slurpfile idx <(jq -c . "$index" 2>/dev/null) --slurpfile state <(alerts_state_read) \
+		--slurpfile events <(tail -c "$ALERTS_EVE_TAIL" "$eve" 2>/dev/null | jq -Rc '
+			fromjson? | select(.timestamp|type=="string") |
+			{timestamp,src_ip,dest_ip,flow_id:(.flow_id|if . then tostring else null end)} +
+			(if .event_type=="alert" then {sid:(.alert.signature_id|tostring),src_port,dest_port,proto,app_proto,
+				techniques:([.alert.metadata.mitre_technique_id[]? | strings | ascii_upcase | select(test("^T[0-9]{4}([.][0-9]{3})?$"))]|unique),
+				payload_printable:(.payload_printable // "" | strings | .[:256])} else {} end)') '
+		def epoch: try (capture("^(?<t>[0-9T:-]{19})(?:[.][0-9]+)?(?<z>Z|[+-][0-9]{2}:?[0-9]{2})$")
+			| (.z|gsub(":";"")) as $z | (.t+"Z"|fromdateiso8601) -
+			(if $z=="Z" then 0 else ((($z[1:3]|tonumber)*60+($z[3:5]|tonumber))*60*(if $z[0:1]=="-" then -1 else 1 end)) end)) catch empty;
+		def clip: until(utf8bytelength<=256; .[:-1]);
+		($now/3600|floor) as $h |
+		($events | map(. + {time:([.timestamp | epoch][0] // 0)})) as $ev |
+		($ev | map(select(.sid and .time>=$now-$hours*3600 and .time<=$now)) | group_by(.sid) | map({key:.[0].sid,value:.})|from_entries) as $groups |
+		($now - $hours*3600) as $cutoff |
+		map(select((.source=="watchdog" and .cleared!=true)
+			or (([.last_seen|strings|epoch][0] // 0) >= $cutoff)
+			or (([.decided_at|strings|epoch][0] // 0) >= $cutoff))) |
+		map(.key as $key | .notes=[$state[0].history[]? | select(.key==$key and (.note//"")!="") | {ts,by,note}] |
+			if .source!="suricata" then . else
+			($key[4:]) as $sid | ($idx[0][$sid] // {}) as $i |
+			($groups[$sid] // []) as $recent |
+			($recent|max_by(.time)) as $e |
+			.range_count=([($i.hourly // {} | to_entries | map(select((.key|tonumber)>$h-$hours and (.key|tonumber)<=$h)|.value)|add // 0),($recent|length)]|max) |
+			.techniques=($e.techniques // $i.techniques // []) |
+			.context=(if $e then ($e|{src_ip,dest_ip,src_port,dest_port,proto,app_proto,flow_id}) +
+				(if $payload=="yes" and $e.payload_printable!="" then {payload_printable:($e.payload_printable|clip)} else {} end)
+				else ($i.context // {}) end) |
+			.context += {same_flow:(if .context.flow_id then .context.flow_id as $f | [$ev[]|select(.flow_id==$f)]|length else null end),
+				host_hour:(if $e.src_ip then [$ev[]|select(.time>$e.time-3600 and .time<=$e.time and (.src_ip==$e.src_ip or .dest_ip==$e.src_ip))]|length else null end),
+				hosts:([$recent[].src_ip|strings]|unique|length)}
+			end)'
 }
 DPISTACK_BUNDLE_END
 put lib/blocklist.sh 644 <<'DPISTACK_BUNDLE_END'
@@ -2883,7 +3094,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.129.0"
+DPISTACK_VERSION="0.130.0"
 
 : "${DRY_RUN:=0}"
 
@@ -3394,6 +3605,29 @@ config_apply_set() {
 	config_set_kv "$key" "$value"
 }
 
+# Convert an old configuration once. An explicitly empty matrix is panel-only.
+config_alert_routes() {
+	[[ -z "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" ]] || return 0
+	local c event rank routes="" threshold=1
+	local -a channels=()
+	IFS=, read -ra channels <<<"${CONF[ALERT_CHANNELS]}"
+	for c in "${channels[@]}"; do
+		[[ "$c" != panel ]] || continue
+		for event in crit warn; do routes+=",$event:$c"; done
+	done
+	case "${CONF[DETECT_NOTIFY_SEVERITY]}" in
+	medium) threshold=2 ;;
+	low) threshold=3 ;;
+	esac
+	IFS=, read -ra channels <<<"${CONF[DETECT_NOTIFY_CHANNELS]:-${CONF[ALERT_CHANNELS]}}"
+	for c in "${channels[@]}"; do
+		[[ "$c" != panel ]] || continue
+		routes+=",device:$c"
+		for ((rank = 1; rank <= threshold; rank++)); do routes+=",sev$rank:$c"; done
+	done
+	config_set_kv ALERT_ROUTES "${routes#,}"
+}
+
 # config_validate
 # Prints every problem found (schema + cross-field, section 4.3) and
 # returns the number of errors.
@@ -3550,9 +3784,15 @@ config_validate() {
 		errors=$((errors + 1))
 	fi
 
-	local channel
+	local channel active="${CONF[ALERT_CHANNELS]:-}"
+	if [[ -n "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" ]]; then
+		active=panel
+		for channel in log tg mail webhook syslog; do
+			[[ ",${CONF[ALERT_ROUTES]}," == *":$channel,"* ]] && active+=",$channel"
+		done
+	fi
 	local -a channels=()
-	IFS=',' read -ra channels <<<"${CONF[ALERT_CHANNELS]:-}"
+	IFS=',' read -ra channels <<<"$active"
 	for channel in "${channels[@]}"; do
 		case "$channel" in
 		panel | log | tg | mail | webhook | syslog) ;;
@@ -3562,23 +3802,23 @@ config_validate() {
 			;;
 		esac
 	done
-	if [[ ",${CONF[ALERT_CHANNELS]:-}," == *",tg,"* ]]; then
+	if [[ ",$active," == *",tg,"* ]]; then
 		if [[ -z "${SECRETS[ALERT_TG_TOKEN]:-}" || -z "${CONF[ALERT_TG_CHAT_ID]:-}" ]]; then
 			echo "ALERT_CHANNELS contains tg: needs ALERT_TG_TOKEN and ALERT_TG_CHAT_ID"
 			errors=$((errors + 1))
 		fi
 	fi
-	if [[ ",${CONF[ALERT_CHANNELS]:-}," == *",mail,"* ]]; then
+	if [[ ",$active," == *",mail,"* ]]; then
 		if [[ -z "${SECRETS[ALERT_SMTP_URL]:-}" || -z "${CONF[ALERT_MAIL_TO]:-}" || -z "${CONF[ALERT_MAIL_FROM]:-}" ]]; then
 			echo "ALERT_CHANNELS contains mail: needs ALERT_SMTP_URL, ALERT_MAIL_TO and ALERT_MAIL_FROM"
 			errors=$((errors + 1))
 		fi
 	fi
-	if [[ ",${CONF[ALERT_CHANNELS]:-}," == *",webhook,"* && -z "${SECRETS[ALERT_WEBHOOK_URL]:-}" ]]; then
+	if [[ ",$active," == *",webhook,"* && -z "${SECRETS[ALERT_WEBHOOK_URL]:-}" ]]; then
 		echo "ALERT_CHANNELS contains webhook: needs ALERT_WEBHOOK_URL"
 		errors=$((errors + 1))
 	fi
-	if [[ ",${CONF[ALERT_CHANNELS]:-}," == *",syslog,"* && -z "${CONF[ALERT_SYSLOG_TARGET]:-}" ]]; then
+	if [[ ",$active," == *",syslog,"* && -z "${CONF[ALERT_SYSLOG_TARGET]:-}" ]]; then
 		echo "ALERT_CHANNELS contains syslog: needs ALERT_SYSLOG_TARGET"
 		errors=$((errors + 1))
 	fi
@@ -3609,7 +3849,7 @@ config_validate() {
 	# Detection alerts go to the channels of DETECT_NOTIFY_CHANNELS, or to those
 	# of ALERT_CHANNELS when it is empty; the panel is not a delivery channel for
 	# them (the Alert Center lists them already), so a list with only that is empty.
-	if [[ "${CONF[DETECT_NOTIFY]:-no}" == "yes" ]]; then
+	if [[ -z "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" && "${CONF[DETECT_NOTIFY]:-no}" == "yes" ]]; then
 		local dlist="${CONF[DETECT_NOTIFY_CHANNELS]:-${CONF[ALERT_CHANNELS]:-}}" dch dany=no
 		local -a dchannels=()
 		IFS=',' read -ra dchannels <<<"$dlist"
@@ -3906,7 +4146,9 @@ Usage: dpistack <command> [arguments]
   tokens list [--user U] [--json] | revoke ID [--user U]
                                      the tokens (never the secret) and ending one
   security check [--json]            the security of the panel as a list: access, TLS, default ports, stale accounts, file permissions
-  alerts list [--state S] [--source S] [--severity S] [--assignee NAME|none] [--json]
+  alerts deliveries --json | test CHANNEL | note KEY --note TEXT [--by NAME]
+                                     recent delivery results, one test message or an independent note
+  alerts list [--range 1h|6h|24h|7d] [--state S] [--source S] [--severity S] [--assignee NAME|none] [--json]
                                      the alerts of the watchdog and of Suricata with their states
   alerts history [--limit N] [--json]  what people did and the status changes of the watchdog, newest first
   alerts ack|resolve|reopen <key> [--note T] [--by NAME] | snooze <key> --for 1h|4h|24h|7d
@@ -5859,7 +6101,10 @@ cmd_test() {
 	VERIFY_BT_LIVE=$(conf_get TEST_BT_LIVE no)
 	# shellcheck disable=SC2034 # read by lib/step_verify.sh
 	VERIFY_IFACES=$(cmd_iface list | paste -sd, -)
-	verify_run "$json" "${names[@]}" || exit 1
+	verify_run "$json" "${names[@]}" || {
+		alerts_failure check
+		exit 1
+	}
 }
 
 # ---------------------------------------------------------------- health
@@ -7093,7 +7338,11 @@ cmd_backup() {
 	list) backup_list "$@" ;;
 	verify) backup_verify "$@" ;;
 	restore) backup_restore "$@" ;;
-	run) backup_run "$@" ;;
+	run) (backup_run "$@") || {
+		local rc=$?
+		alerts_failure backup
+		return "$rc"
+	} ;;
 	*) fail 2 "backup: create [--out FILE] | list [--json] | run | verify FILE [--identity KEY] | restore FILE [--dry-run] [--identity KEY]" ;;
 	esac
 }
@@ -7113,7 +7362,7 @@ audit_wanted() {
 	exceptions) [[ "$sub" == add || "$sub" == remove ]] ;;
 	tokens) [[ "$sub" == create || "$sub" == revoke ]] ;;
 	geoip) [[ "$sub" == update ]] ;;
-	alerts) [[ "$sub" == ack || "$sub" == snooze || "$sub" == resolve || "$sub" == reopen ]] ;;
+	alerts) [[ "$sub" == note || "$sub" == test || "$sub" == ack || "$sub" == snooze || "$sub" == resolve || "$sub" == reopen ]] ;;
 	backup) [[ "$sub" == create || "$sub" == restore ]] ;;
 	mode) [[ "$sub" == ids || "$sub" == ips ]] ;;
 	*) return 1 ;;
@@ -9621,7 +9870,11 @@ declare -gA KEY_HINT=(
 	[WATCH_RULES_CRIT_DAYS]='Age of the rules (days) for an alarm.'
 	[WATCH_REPEAT_MIN]='After how many minutes to repeat the same alert.'
 	[WATCH_AUTORESTART]='Restart a failed component automatically (at most three times an hour).'
-	[ALERT_CHANNELS]='Where to send alerts: panel, log, tg (Telegram), mail, webhook, syslog (comma separated).'
+	[ALERT_ROUTES]='Notification routes as pairs of events and channels separated by commas. Example crit:log,warn:mail. The panel always receives alerts.'
+	[ALERT_QUIET_HOURS]='Quiet hours in local time, for example 22:00-07:00. Only critical and severity 1 messages pass. Leave empty to disable.'
+	[ALERT_MESSAGE]='Send a short message or include event details.'
+	[EVE_ALERT_PAYLOAD]='Write printable payloads to alert records. They can contain private data.'
+	[ALERT_CHANNELS]='Legacy channels used during migration. Manage current routes under Alerts, Notifications.'
 	[ALERT_TG_CHAT_ID]='Telegram chat for alerts.'
 	[ALERT_MAIL_TO]='Mail recipients, comma separated.'
 	[ALERT_MAIL_FROM]='Sender address.'
@@ -9643,8 +9896,8 @@ declare -gA KEY_HINT=(
 	[HISTORY_ENABLE]='Keep a daily summary of traffic, applications, devices and alerts, for dpistack report and dpistack devices.'
 	[HISTORY_DAYS]='How many days of daily summaries to keep.'
 	[DEVICE_NEW_NOTIFY]='Send a message when an address of a private range shows up that was never seen before. Needs HISTORY_ENABLE=yes.'
-	[DETECT_NOTIFY_SEVERITY]='Weakest severity to send: high, medium (also high) or low (all).'
-	[DETECT_NOTIFY_CHANNELS]='Channels for detections, comma separated, from ALERT_CHANNELS. Empty: the channels of ALERT_CHANNELS except panel.'
+	[DETECT_NOTIFY_SEVERITY]='Legacy severity used during migration to ALERT_ROUTES.'
+	[DETECT_NOTIFY_CHANNELS]='Legacy detection channels used during migration to ALERT_ROUTES.'
 	[DETECT_NOTIFY_MAX_PER_HOUR]='Most detection messages in an hour. The rest are counted and one summary is sent.'
 	[DETECT_NOTIFY_DEDUP_MIN]='The same signature between the same two addresses is sent once in this many minutes (0: every alert).'
 	[BACKUP_SCHEDULE]='When to make a backup of the configuration: off, or a systemd calendar such as daily, weekly or Mon *-*-* 03:00:00.'
@@ -11425,8 +11678,9 @@ put lib/migrate.sh 644 <<'DPISTACK_BUNDLE_END'
 # The recipe numbers and build_recipe_have are in lib/state.sh: the build steps
 # read them and some of them are loaded without this file.
 
-MIGRATION_VERSIONS=(0.50.0 0.51.0 0.61.0)
+MIGRATION_VERSIONS=(0.50.0 0.51.0 0.61.0 0.130.0)
 declare -A MIGRATION_TEXT=(
+	["0.130.0"]="convert watchdog channels and detection settings to ALERT_ROUTES, keeping existing message details"
 	["0.50.0"]="EVE_MAX_SIZE_MB gets its default of 100 when it was saved empty; a saved EVE_REDIS value is a live Redis output from now on; a Suricata built from source is rebuilt with Redis support"
 	["0.61.0"]="a certificate is mandatory: PANEL_TLS=none and NGINX_TLS=none are gone, a saved none becomes selfsigned (a certificate made here; use PANEL_TLS=existing or dpistack tls import for one from Cloudflare, Certbot or another authority), and the panel is reached over https from then on"
 	["0.51.0"]="the Redis output is a bounded stream (EVE_REDIS_MAXLEN) instead of a list: the old list of events that nobody read is deleted, because a stream cannot be added to a key that holds a list"
@@ -11531,6 +11785,12 @@ migrate_0_61_0() {
 		fi
 	done
 	return 0
+}
+
+migrate_0_130_0() {
+	config_alert_routes
+	[[ -n "${CONFIG_EXPLICIT[ALERT_MESSAGE]:-}" ]] || config_set_kv ALERT_MESSAGE detailed
+	echo "migrate 0.130.0: ALERT_ROUTES replaces ALERT_CHANNELS, DETECT_NOTIFY_SEVERITY and DETECT_NOTIFY_CHANNELS"
 }
 
 # migrate_plan - what an upgrade from the recorded version does, as text.
@@ -13985,6 +14245,8 @@ SCHEMA_PATTERN[PANEL_KEY]='^/[A-Za-z0-9._/@+-]+$'
 SCHEMA_PATTERN[NGINX_CERT]='^/[A-Za-z0-9._/@+-]+$'
 SCHEMA_PATTERN[NGINX_KEY]='^/[A-Za-z0-9._/@+-]+$'
 SCHEMA_PATTERN[METRICS_RETENTION]='^[0-9]+[dhwmy]?$'
+SCHEMA_PATTERN[ALERT_ROUTES]='^((sev[123]|crit|warn|device|check|backup):(log|tg|mail|webhook|syslog)(,(sev[123]|crit|warn|device|check|backup):(log|tg|mail|webhook|syslog))*)?$'
+SCHEMA_PATTERN[ALERT_QUIET_HOURS]='^(([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9])?$'
 SCHEMA_PATTERN[ALERT_CHANNELS]='^[a-z]+(,[a-z]+)*$'
 SCHEMA_PATTERN[ALERT_TG_CHAT_ID]='^(-?[0-9]+|@[A-Za-z0-9_]+)$'
 SCHEMA_PATTERN[ALERT_MAIL_TO]='^[A-Za-z0-9._%+@-]+(,[A-Za-z0-9._%+@-]+)*$'
@@ -14128,6 +14390,10 @@ schema_init() {
 	_schema_add 'WATCH_RULES_CRIT_DAYS|int|30|0..3650|advanced|watch|watch|light|no'
 	_schema_add 'WATCH_REPEAT_MIN|int|60|0..1440|advanced|watch|watch|light|no'
 	_schema_add 'WATCH_AUTORESTART|enum|no|yes,no|advanced|watch|watch|light|no'
+	_schema_add 'ALERT_ROUTES|free|crit:log,warn:log,device:log,sev1:log||basic|watch|watch|light|no'
+	_schema_add 'ALERT_QUIET_HOURS|free|||advanced|watch|watch|light|no'
+	_schema_add 'ALERT_MESSAGE|enum|short|short,detailed|advanced|watch|watch|light|no'
+	_schema_add 'EVE_ALERT_PAYLOAD|enum|no|yes,no|advanced|eve|suricata|light|no'
 	_schema_add 'ALERT_CHANNELS|free|panel,log||basic|watch|watch|light|no'
 	_schema_add 'ALERT_TG_CHAT_ID|free|||advanced|watch|watch|light|no'
 	_schema_add 'ALERT_MAIL_TO|free|||advanced|watch|watch|light|no'
@@ -14592,6 +14858,7 @@ SCHEMA_SINCE_TABLE="
 0.64.0: PANEL_2FA_REQUIRED
 0.68.0: PANEL_2FA_GRACE_DAYS
 0.113.0: CAPTURE_TOPOLOGY
+0.130.0: ALERT_ROUTES ALERT_MESSAGE ALERT_QUIET_HOURS EVE_ALERT_PAYLOAD
 0.115.0: CAPTURE_TUNNEL_TYPE CAPTURE_TUNNEL_LOCAL CAPTURE_TUNNEL_REMOTE CAPTURE_TUNNEL_KEY
 "
 
@@ -18223,6 +18490,11 @@ suricata_render_eve_types_block() {
 		# Series 7 rejects these modules. Keep the saved list so they
 		# become active when the installation moves to Suricata 8.
 		if [[ "$series" == 7.* && ("$t" == arp || "$t" == ldap) ]]; then
+			continue
+		fi
+		if [[ "$t" == alert && "${CONF[EVE_ALERT_PAYLOAD]:-no}" == yes ]]; then
+			echo "        - alert:"
+			echo "            payload-printable: yes"
 			continue
 		fi
 		if [[ "$t" == tls ]]; then

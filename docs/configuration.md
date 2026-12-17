@@ -84,6 +84,7 @@ The file is made by `scripts/gen-config-doc.sh` from the key schema; do not edit
 | `EVEBOX_DB` | sqlite \| elasticsearch | `sqlite` | heavy | Where EveBox stores events. (advanced) |
 | `EVEBOX_ES_URL` | string | empty | light | Elasticsearch address for the elasticsearch mode. (advanced) |
 | `EVEBOX_RETENTION_DAYS` | integer 0..36500 | `30` | light | How many days EveBox keeps events (0: no limit). (advanced) |
+| `EVE_ALERT_PAYLOAD` | yes \| no | `no` | light | Write printable payloads to alert records. They can contain private data. (advanced) |
 
 ## Rules
 
@@ -150,7 +151,10 @@ The file is made by `scripts/gen-config-doc.sh` from the key schema; do not edit
 | `WATCH_RULES_CRIT_DAYS` | integer 0..3650 | `30` | light | Age of the rules (days) for an alarm. (advanced) |
 | `WATCH_REPEAT_MIN` | integer 0..1440 | `60` | light | After how many minutes to repeat the same alert. (advanced) |
 | `WATCH_AUTORESTART` | yes \| no | `no` | light | Restart a failed component automatically (at most three times an hour). (advanced) |
-| `ALERT_CHANNELS` | string | `panel,log` | light | Where to send alerts: panel, log, tg (Telegram), mail, webhook, syslog (comma separated). |
+| `ALERT_ROUTES` | string | `crit:log,warn:log,device:log,sev1:log` | light | Notification routes as pairs of events and channels separated by commas. Example crit:log,warn:mail. The panel always receives alerts. |
+| `ALERT_QUIET_HOURS` | string | empty | light | Quiet hours in local time, for example 22:00-07:00. Only critical and severity 1 messages pass. Leave empty to disable. (advanced) |
+| `ALERT_MESSAGE` | short \| detailed | `short` | light | Send a short message or include event details. (advanced) |
+| `ALERT_CHANNELS` | string | `panel,log` | light | Legacy channels used during migration. Manage current routes under Alerts, Notifications. |
 | `ALERT_TG_CHAT_ID` | string | empty | light | Telegram chat for alerts. (advanced) |
 | `ALERT_MAIL_TO` | string | empty | light | Mail recipients, comma separated. (advanced) |
 | `ALERT_MAIL_FROM` | string | empty | light | Sender address. (advanced) |
@@ -163,8 +167,8 @@ The file is made by `scripts/gen-config-doc.sh` from the key schema; do not edit
 | `HISTORY_ENABLE` | yes \| no | `no` | light | Keep a daily summary of traffic, applications, devices and alerts, for dpistack report and dpistack devices. (advanced) |
 | `HISTORY_DAYS` | integer 1..3650 | `90` | light | How many days of daily summaries to keep. (advanced) |
 | `DEVICE_NEW_NOTIFY` | yes \| no | `no` | light | Send a message when an address of a private range shows up that was never seen before. Needs HISTORY_ENABLE=yes. (advanced) |
-| `DETECT_NOTIFY_SEVERITY` | high \| medium \| low | `high` | light | Weakest severity to send: high, medium (also high) or low (all). (advanced) |
-| `DETECT_NOTIFY_CHANNELS` | string | empty | light | Channels for detections, comma separated, from ALERT_CHANNELS. Empty: the channels of ALERT_CHANNELS except panel. (advanced) |
+| `DETECT_NOTIFY_SEVERITY` | high \| medium \| low | `high` | light | Legacy severity used during migration to ALERT_ROUTES. (advanced) |
+| `DETECT_NOTIFY_CHANNELS` | string | empty | light | Legacy detection channels used during migration to ALERT_ROUTES. (advanced) |
 | `DETECT_NOTIFY_MAX_PER_HOUR` | integer 1..1000 | `20` | light | Most detection messages in an hour. The rest are counted and one summary is sent. (advanced) |
 | `DETECT_NOTIFY_DEDUP_MIN` | integer 0..1440 | `60` | light | The same signature between the same two addresses is sent once in this many minutes (0: every alert). (advanced) |
 | `BACKUP_SCHEDULE` | string | `off` | light | When to make a backup of the configuration: off, or a systemd calendar such as daily, weekly or Mon *-*-* 03:00:00. (advanced) |

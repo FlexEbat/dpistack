@@ -13,6 +13,9 @@ ACCESS_MODE=localhost
 # auto: 127.0.0.1 (localhost) or 0.0.0.0 (lan); or an IPv4 address of this host, for example 192.168.1.156
 BIND_ADDR=auto
 ALERT_CHANNELS=panel,log
+ALERT_ROUTES=crit:log,warn:log,device:log,sev1:log
+ALERT_MESSAGE=short
+ALERT_QUIET_HOURS=
 ALERT_MAIL_FROM=
 ALERT_MAIL_TO=
 ALERT_SYSLOG_PROTO=udp
@@ -70,6 +73,7 @@ EVE_REDIS=
 EVE_REDIS_MAXLEN=100000
 EVE_ROTATE=daily
 EVE_SYSLOG=no
+EVE_ALERT_PAYLOAD=no
 EVE_TYPES=alert,flow,dns,tls,http,stats
 EXCEPTIONS_DEFAULT_DAYS=30
 FIREWALL_MANAGE=no

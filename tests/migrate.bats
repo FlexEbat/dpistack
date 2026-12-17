@@ -53,14 +53,14 @@ lib() {
 }
 
 @test "a recorded version at or above a migration skips it, a lower one runs it" {
-	run lib 'state_write_value install.finished yes; state_write_value install.version 0.61.0' 'migrate_pending'
+	run lib 'state_write_value install.finished yes; state_write_value install.version 0.130.0' 'migrate_pending'
 	[ -z "$output" ]
 	run lib 'state_write_value install.finished yes; state_write_value install.version 0.51.0' 'migrate_pending'
-	[ "$output" = "0.61.0" ]
+	[ "$output" = "$(printf '0.61.0\n0.130.0')" ]
 	run lib 'state_write_value install.finished yes; state_write_value install.version 0.50.0' 'migrate_pending'
-	[ "$output" = "$(printf '0.51.0\n0.61.0')" ]
+	[ "$output" = "$(printf '0.51.0\n0.61.0\n0.130.0')" ]
 	run lib 'state_write_value install.finished yes; state_write_value install.version 0.49.0' 'migrate_pending'
-	[ "$output" = "$(printf '0.50.0\n0.51.0\n0.61.0')" ]
+	[ "$output" = "$(printf '0.50.0\n0.51.0\n0.61.0\n0.130.0')" ]
 	# a migration of a version above this one is not run by an older program
 	run lib 'state_write_value install.finished yes; state_write_value install.version 0.1.0; DPISTACK_VERSION=0.49.0' 'migrate_pending'
 	[ -z "$output" ]
@@ -229,4 +229,11 @@ old_host() {
 	[ "$status" -eq 2 ]
 	DPISTACK_CALLER=panel run bash "$REPO_DIR/install.sh" migrate
 	[ "$status" -eq 2 ]
+}
+
+@test "0.130.0 converts delivery settings once and preserves explicit routes" {
+	run lib 'CONF[ALERT_CHANNELS]=panel,log,tg; CONF[DETECT_NOTIFY_CHANNELS]=tg; CONF[DETECT_NOTIFY_SEVERITY]=medium' 'migrate_0_130_0; echo "${CONF[ALERT_ROUTES]}"'
+	[[ "$output" == *"crit:log,warn:log,crit:tg,warn:tg,device:tg,sev1:tg,sev2:tg" ]]
+	run lib 'config_set_kv ALERT_ROUTES crit:mail' 'migrate_0_130_0; echo "${CONF[ALERT_ROUTES]}"'
+	[[ "$output" == *"crit:mail" ]]
 }

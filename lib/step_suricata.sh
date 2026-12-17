@@ -70,6 +70,11 @@ suricata_render_eve_types_block() {
 		if [[ "$series" == 7.* && ("$t" == arp || "$t" == ldap) ]]; then
 			continue
 		fi
+		if [[ "$t" == alert && "${CONF[EVE_ALERT_PAYLOAD]:-no}" == yes ]]; then
+			echo "        - alert:"
+			echo "            payload-printable: yes"
+			continue
+		fi
 		if [[ "$t" == tls ]]; then
 			# A bare "- tls" makes Suricata 8.0.8 log only the certificate: no sni,
 			# no version, no ja3 (seen on a real host, replaying one capture: empty

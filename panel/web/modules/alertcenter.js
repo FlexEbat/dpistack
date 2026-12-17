@@ -4,8 +4,9 @@
 // again. Without the permission events.ack there are no buttons. Only a 401
 // signs the user out.
 
+import { workspace } from "./inbox.js";
 import { dateLocale } from "./i18n.js";
-import { stateWord, severityWord, severityLevel, stateLevel, actionsFor, assignActions, query, summaryLine, stateDetail, sourceWord, seenText, decisions, actionWord, bodyFor, SNOOZE_CHOICES } from "./alertcenter-model.js";
+import { actionsFor, assignActions, query, summaryLine, decisions, actionWord, bodyFor, SNOOZE_CHOICES } from "./alertcenter-model.js";
 
 const POLL_MS = 10000;
 
@@ -16,20 +17,10 @@ function el(tag, className, text) {
   return node;
 }
 
-function badge(level, text) {
-  return el("span", "badge " + (level || "na"), text);
-}
-
-function cell(...nodes) {
-  const td = el("td");
-  td.append(...nodes);
-  return td;
-}
-
-export function start(api, areas, onError, canAck, me) {
+export function start(api, areas, onError, canAck, me, options = { perms: [] }) {
   let running = true;
   let timer = null;
-  let busy = false;
+  let busy = false, pending = false;
   let acting = false;
 
   function fail(err) {
@@ -37,26 +28,10 @@ export function start(api, areas, onError, canAck, me) {
     areas.error.textContent = err.message;
   }
 
-  function filters() {
-    return { state: areas.state.value, source: areas.source.value, severity: areas.severity.value, assignee: areas.assignee ? areas.assignee.value : "" };
-  }
+  const inbox = workspace(api, areas, me, options, fail, once, canAck ? act : null, row);
 
   function row(alert) {
-    const tr = el("tr");
-    tr.className = "sev-" + ({ crit: 1, warn: 2 }[alert.severity] || 0);
-    const state = el("div");
-    state.append(badge(stateLevel(alert.state), stateWord(alert.state)));
-    const detail = stateDetail(alert);
-    if (detail) state.append(el("div", "muted", detail));
-    const what = el("div");
-    what.append(el("div", "", alert.title), el("div", "muted", `${sourceWord(alert)} ${alert.key}${alert.detail ? ": " + alert.detail : ""}`));
-    if (alert.assignee) {
-      const who = el("div", "muted");
-      who.append(el("span", "", "Assigned to"), " ", el("strong", "", alert.assignee)); // the name is a node of its own
-      what.append(who);
-    }
-    tr.append(cell(badge(severityLevel(alert.severity), severityWord(alert.severity))), cell(what), cell(el("span", "", seenText(alert))), cell(state));
-    const td = el("td");
+    const td = el("div", "toolbar");
     if (canAck) {
       for (const a of [...actionsFor(alert), ...assignActions(alert, me)]) {
         if (a.action === "snooze") {
@@ -79,23 +54,7 @@ export function start(api, areas, onError, canAck, me) {
         }
       }
     }
-    tr.append(td);
-    return tr;
-  }
-
-  function render(res) {
-    areas.summary.textContent = summaryLine(res.counts);
-    const alerts = res.alerts || [];
-    if (!alerts.length) {
-      areas.list.replaceChildren(el("p", "muted empty", "No alerts match."));
-      return;
-    }
-    const t = el("table");
-    const head = el("tr");
-    for (const h of ["Level", "Alert", "Seen", "State", canAck ? "Do" : ""]) head.append(el("th", "", h));
-    t.append(head);
-    for (const a of alerts) t.append(row(a));
-    areas.list.replaceChildren(t);
+    return td;
   }
 
   function renderHistory(res) {
@@ -120,18 +79,21 @@ export function start(api, areas, onError, canAck, me) {
   }
 
   async function once() {
-    if (busy) return;
+    if (busy) { pending = true; return; }
+    const period = inbox.period.value;
     busy = true;
     try {
-      const [list, hist] = await Promise.all([api("/api/alert-center" + query(filters())), api("/api/alert-center/history")]);
-      if (!running) return;
+      const [list, hist] = await Promise.all([api("/api/alert-center" + query({ range: period })), api("/api/alert-center/history")]);
+      if (!running || period !== inbox.period.value) return;
       areas.error.textContent = "";
-      render(list);
+      areas.summary.textContent = summaryLine(list.counts);
+      inbox.update(list);
       renderHistory(hist);
     } catch (err) {
       if (running) fail(err);
     } finally {
       busy = false;
+      if (running && pending) { pending = false; once(); }
     }
   }
 
@@ -162,15 +124,16 @@ export function start(api, areas, onError, canAck, me) {
     if (running && refused) areas.error.textContent = refused;
   }
 
-  const onChange = () => once();
+  const onChange = () => inbox.render();
   for (const k of ["state", "source", "severity", "assignee"]) if (areas[k]) areas[k].addEventListener("change", onChange);
-  areas.refresh.addEventListener("click", onChange);
+  areas.refresh.addEventListener("click", once);
   once();
   timer = setInterval(once, POLL_MS);
   return () => {
     running = false;
     if (timer !== null) clearInterval(timer);
     for (const k of ["state", "source", "severity", "assignee"]) if (areas[k]) areas[k].removeEventListener("change", onChange);
-    areas.refresh.removeEventListener("click", onChange);
+    inbox.stop();
+    areas.refresh.removeEventListener("click", once);
   };
 }

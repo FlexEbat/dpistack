@@ -1,11 +1,14 @@
 package api
 
 import (
+	"github.com/FlexEbat/dpistack/panel/internal/auth"
+
 	"encoding/json"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strconv"
+	"strings"
 )
 
 // The Alert Center. It sits beside GET /api/alerts, the feed
@@ -34,7 +37,14 @@ func (s *server) alertCenterList(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad filter: state is new, acknowledged, snoozed or resolved; source is watchdog or suricata; severity is crit, warn or info; assignee is a user name, mine or none")
 		return
 	}
-	out, err := s.cfg.Ctl.AlertsList(r.Context(), state, source, sev, asg)
+	period := q.Get("range")
+	switch period {
+	case "", "1h", "6h", "24h", "7d":
+	default:
+		writeError(w, 400, "invalid alert range")
+		return
+	}
+	out, err := s.cfg.Ctl.AlertsList(r.Context(), state, source, sev, asg, period)
 	if err != nil {
 		opError(w, err)
 		return
@@ -86,7 +96,7 @@ func (s *server) alertCenterAct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch body.Action {
-	case "ack", "resolve", "reopen", "unassign":
+	case "note", "ack", "resolve", "reopen", "unassign":
 		if body.For != "" {
 			writeError(w, http.StatusBadRequest, "for is only for snooze")
 			return
@@ -120,7 +130,7 @@ func (s *server) alertCenterAct(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "key is watch:<check> or sid:<number>")
 		return
 	}
-	if !alertNote.MatchString(body.Note) {
+	if !alertNote.MatchString(body.Note) || (body.Action == "note" && strings.TrimSpace(body.Note) == "") {
 		writeError(w, http.StatusBadRequest, "the note is 80 characters of letters, digits and . _ : / @ + , = -")
 		return
 	}
@@ -143,4 +153,38 @@ func (s *server) alertCenterAct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *server) alertDeliveries(w http.ResponseWriter, r *http.Request) {
+	out, err := s.cfg.Ctl.AlertDeliveries(r.Context())
+	if err != nil {
+		opError(w, err)
+		return
+	}
+	passJSON(w, out)
+}
+func (s *server) alertTest(w http.ResponseWriter, r *http.Request) {
+	if !who(r).Has(auth.PermTestsRun) {
+		writeError(w, http.StatusForbidden, "permission denied")
+		return
+	}
+	var b struct {
+		Channel string `json:"channel"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&b) != nil {
+		writeError(w, 400, "expected channel")
+		return
+	}
+	switch b.Channel {
+	case "log", "tg", "mail", "webhook", "syslog":
+	default:
+		writeError(w, 400, "invalid delivery channel")
+		return
+	}
+	auditDetail(r, "channel test "+b.Channel)
+	if err := s.cfg.Ctl.AlertTest(r.Context(), b.Channel); err != nil {
+		opError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

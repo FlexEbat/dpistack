@@ -46,7 +46,7 @@ export function assignActions(alert, me) {
 // query is the query string of the filters; an empty choice is left out.
 export function query(filters) {
   const q = new URLSearchParams();
-  for (const k of ["state", "source", "severity", "assignee"]) if (filters && filters[k]) q.set(k, filters[k]);
+  for (const k of ["state", "source", "severity", "assignee", "range"]) if (filters && filters[k]) q.set(k, filters[k]);
   const s = q.toString();
   return s ? "?" + s : "";
 }
@@ -83,7 +83,7 @@ export function decisions(history) {
   return ((history && history.history) || []).filter((h) => h.kind === "action");
 }
 
-const ACTION_WORD = { ack: "acknowledged", snooze: "snoozed", resolve: "resolved", reopen: "reopened", assign: "assigned", unassign: "unassigned" };
+const ACTION_WORD = { note: "Note", ack: "acknowledged", snooze: "snoozed", resolve: "resolved", reopen: "reopened", assign: "assigned", unassign: "unassigned" };
 export const actionWord = (a) => ACTION_WORD[a] || a;
 
 // bodyFor builds the POST body; the note is checked here and by the server.

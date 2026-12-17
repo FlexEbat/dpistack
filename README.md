@@ -88,6 +88,8 @@ Every setting is described in [docs/configuration.md](docs/configuration.md).
 
 ## The panel
 
+Open **Alerts** to inspect a detection, add notes, check ATT&CK coverage or [manage notifications](docs/operations.md#watchdog-and-alerts).
+
 Open **Rules → Custom rules** to insert a template, check a draft and test it offline before saving. See the [rules guide](docs/operations.md#rules).
 
 The panel is available in English and Russian (the globe button in the top bar opens a menu of languages). Thirteen screens: Overview, Network, Traffic, Components, Settings, Configs, Rules, Exceptions, Logs, Events, Metrics, Tests and Alerts. The Settings screen is built from the same schema as the installer, so it shows every setting, checks it before applying it, flags changes that start a rebuild and warns about busy ports with a free one to take. More: [docs/dashboard.md](docs/dashboard.md).

@@ -344,3 +344,20 @@ detect_lines() { grep -c 'detection' "$LOGGER_LOG" || true; }
 	[[ "$output" == *"needs ALERT_WEBHOOK_URL"* ]]
 	[[ "$output" == *"needs ALERT_SYSLOG_TARGET"* ]]
 }
+
+@test "matrix logs quiet hours, deduplication, per-channel limits and one explicit test" {
+	export TZ=UTC
+	printf 'ALERT_ROUTES=sev1:log,sev2:log,sev3:webhook\nALERT_QUIET_HOURS=00:00-23:59\nDETECT_NOTIFY_MAX_PER_HOUR=1\n' >>"$CONF_FILE"
+	"$WATCH"
+	alert 2 2 medium 10.0.0.1 1.1.1.2
+	alert 1 1 high 10.0.0.1 1.1.1.1
+	alert 1 1 high 10.0.0.1 1.1.1.1
+	alert 1 3 high 10.0.0.1 1.1.1.3
+	"$WATCH"
+	"$WATCH" --test-channel log
+	"$REPO_DIR/tests/helpers/verbs" alerts deliveries --json | jq -e '[.deliveries[].result]==["sent","rate_limited","deduped","sent","quiet"]'
+	echo ALERT_QUIET_HOURS= >>"$CONF_FILE"
+	alert 3 4 low 10.0.0.1 1.1.1.4
+	"$WATCH"
+	"$REPO_DIR/tests/helpers/verbs" alerts deliveries --json | jq -e '.deliveries[0]|.result=="failed" and .channel=="webhook" and .reason=="ALERT_WEBHOOK_URL is not set"'
+}
