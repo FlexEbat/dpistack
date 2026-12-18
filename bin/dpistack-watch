@@ -27,6 +27,8 @@ for _lib in "$SCRIPT_DIR/../lib" "$SCRIPT_DIR/../lib/dpistack/installer/lib"; do
 		source "$_lib/migrate.sh"
 		# shellcheck source=lib/history.sh
 		source "$_lib/history.sh"
+		# shellcheck source=lib/exceptions.sh
+		source "$_lib/exceptions.sh"
 		# shellcheck source=lib/step_verify.sh
 		source "$_lib/step_verify.sh"
 		break
@@ -859,7 +861,7 @@ detect_notify() {
 			DETECT_SEEN[$key]="$now_s"
 			sent=$((sent + 1))
 			this_run=$((this_run + 1))
-		done < <(head -c "$consumed" "$tmp" | jq -rR --argjson max "$max_rank" '
+		done < <(head -c "$consumed" "$tmp" | exc_visible | jq -rR --argjson max "$max_rank" '
 			fromjson? | select(.event_type == "alert" and ((.alert.severity // 3) <= $max))
 			| [input_line_number, (.alert.severity // 3), (.alert.signature_id // 0), ((.alert.signature // "") | .[0:200]),
 			   (.alert.category // ""), (.src_ip // ""), (.src_port // 0), (.dest_ip // ""), (.dest_port // 0),
@@ -949,7 +951,7 @@ eve_chunk_commit() {
 # the addresses outside this network (not private, not multicast or loopback)
 # of the flows, with their flows and bytes: History turns them into countries.
 history_delta() {
-	jq -cR 'fromjson? | select(.event_type == "flow" or .event_type == "alert")' "$1" 2>/dev/null | jq -sc '
+	jq -cR 'fromjson? | select(.event_type == "flow" or .event_type == "alert")' "$1" 2>/dev/null | exc_visible | jq -sc '
 		def private: (. // "") | test("^(10\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|169\\.254\\.|fe80:|f[cd][0-9a-f]{2}:)");
 		def public: (. // "") != "" and (private | not) and (test("^(127\\.|0\\.|22[4-9]\\.|2[3-5][0-9]\\.|ff[0-9a-f]{2}:|::1?$)") | not);
 		def day: (.timestamp // "")[0:10];
@@ -1068,6 +1070,13 @@ alerts_index_update() {
 	index=$(path_alerts_index)
 	tmp=$(mktemp)
 	eve_chunk_read "$cursor" "$tmp" "$ALERT_INDEX_BOOTSTRAP"
+	if [[ -s "$(path_state_dir)/exceptions.json" ]]; then
+		exc_visible <"$tmp" >"$tmp.filtered" || {
+			rm -f "$tmp" "$tmp.filtered"
+			return 1
+		}
+		mv "$tmp.filtered" "$tmp"
+	fi
 	# Keep sparse UTC hour buckets. Feed jq through files so a large index
 	# never has to fit in a single command-line argument.
 	local days="${CONF[ALERT_INDEX_DAYS]:-30}" cutoff hour
@@ -1253,6 +1262,14 @@ main() {
 	autorestart
 	# Last: delivery can wait on a channel that does not answer, and the
 	# health file above must not wait for it.
+	if [[ -s "$(path_state_dir)/exceptions.json" ]]; then
+		local cursor tmp
+		cursor="$(path_state_dir)/suppressed-cursor.json"
+		tmp=$(mktemp)
+		eve_chunk_read "$cursor" "$tmp" "$ALERT_INDEX_BOOTSTRAP"
+		if exc_panel record <"$tmp" && [[ "$EVE_CHUNK_STATE" != none ]]; then eve_chunk_commit "$cursor"; fi
+		rm -f "$tmp"
+	fi
 	detect_notify
 	history_update
 	alerts_index_update

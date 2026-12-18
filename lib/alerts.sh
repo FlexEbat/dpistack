@@ -36,7 +36,7 @@ alerts_eve_lines() {
 	local eve
 	eve=$(path_suricata_eve_json)
 	[[ -r "$eve" ]] || return 0
-	tail -c "$ALERTS_EVE_TAIL" "$eve" 2>/dev/null | grep -E '"event_type"[[:space:]]*:[[:space:]]*"alert"' |
+	tail -c "$ALERTS_EVE_TAIL" "$eve" 2>/dev/null | exc_visible | grep -E '"event_type"[[:space:]]*:[[:space:]]*"alert"' |
 		jq -cR 'fromjson? | select(.event_type == "alert")' 2>/dev/null || true
 }
 
@@ -384,7 +384,7 @@ alerts_enrich() {
 	[[ -r "$index" ]] || index=/dev/null
 	jq -c --argjson hours "$hours" --argjson now "$stamp" --arg payload "$(conf_get EVE_ALERT_PAYLOAD no)" \
 		--slurpfile idx <(jq -c . "$index" 2>/dev/null) --slurpfile state <(alerts_state_read) \
-		--slurpfile events <(tail -c "$ALERTS_EVE_TAIL" "$eve" 2>/dev/null | jq -Rc '
+		--slurpfile events <(tail -c "$ALERTS_EVE_TAIL" "$eve" 2>/dev/null | exc_visible | jq -Rc '
 			fromjson? | select(.timestamp|type=="string") |
 			{timestamp,src_ip,dest_ip,flow_id:(.flow_id|if . then tostring else null end)} +
 			(if .event_type=="alert" then {sid:(.alert.signature_id|tostring),src_port,dest_port,proto,app_proto,

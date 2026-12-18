@@ -511,7 +511,7 @@ const SCREENS = {
         category: $("ev-category"),
         proto: $("ev-proto"),
         severity: $("ev-severity"),
-        domain: $("ev-domain"),
+        domain: $("ev-domain"), suppressed: $("ev-suppressed"),
         group: $("ev-group"),
         exportJSON: $("ev-export-json"),
         exportCSV: $("ev-export-csv"),

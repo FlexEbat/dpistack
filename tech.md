@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v197** (2026-12-17)
-**Program version: v0.130.0**
+**Document version: v198** (2026-12-17)
+**Program version: v0.131.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Keep the five most recent entries. Older versions are in the Git history.
+- v0.131.0: Task 97 (18.113). Panel exceptions retain alerts and show their impact.
 - v0.130.0: Task 96 (18.112). Alerts v2 adds a ranged inbox, notes, an ATT&CK matrix, channel routing, quiet hours, delivery history and channel tests.
 - v0.129.0: Task 95 (18.111). Rules v3 adds 20 templates, live checks, keyword help, explanations, form editing, seven-day alert counts and offline draft replay.
 - v0.128.0: Task 94 (18.110). Mode adds a seven day drop rule review, category coverage, interface history and IDS presets.
 - v0.127.0: Task 94 (18.110). Mode shows how often TLS events include a server name.
-- v0.126.0: Task 94 (18.110). Mode shows the share of bytes in TLS or QUIC flows.
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v198: v0.131.0. Panel exceptions, preview and suppressed history (18.113, D478).
 - v197: v0.130.0. Alerts v2 adds a ranged inbox, notes, an ATT&CK matrix, channel routing, quiet hours, delivery history and channel tests. (18.112, D474)
 - v196: v0.129.0. Rules v3 adds 20 templates, live checks, keyword help, explanations, form editing, seven-day alert counts and offline draft replay. (18.111, D470)
 - v195: v0.128.0. Mode adds a seven day drop rule review, category coverage, interface history and IDS presets. (18.110, D467)
 - v194: v0.127.0. Mode shows how often TLS events include a server name. (18.110, D466)
-- v193: v0.126.0. Mode shows the share of bytes in TLS or QUIC flows. (18.110, D465)
 
 ---
 
@@ -427,10 +427,10 @@ The only place of the privileged actions of the panel and the watchdog. It works
 | `rules-sources list [--enabled]\|enable\|disable\|add-url\|remove <arg>` | rule sources; `list --enabled` shows the enabled ones |
 | `rules-group enable\|disable\|drop\|alert <group>` | `enable` and `disable` edit `enable.conf`; `drop` adds `group:NAME.rules` to `drop.conf` (suricata-update turns the rules of the group into `drop`), `alert` removes it (task 58) |
 | `rules-sid enable\|disable\|drop\|alert <sid>` | `enable` and `disable` edit `disable.conf`; `drop` adds the sid to `drop.conf`, `alert` removes it; `sid` is a number only (task 58) |
-| `exceptions list [--json]` | the entries of `threshold.config` with their data (18.40); `--json`: `{default_days,today,entries:[{id,kind,sid,track,ip,count,seconds,added,expires,days_left,expired,by,note}]}` |
-| `exceptions add suppress\|limit <sid> [--track src\|dst] [--ip ADDR] [--count N --seconds S] [--days N\|--never] [--note TEXT] [--by NAME]` | adds one entry, checks the file with `suricata -T`, reloads Suricata; prints the id. `suppress` with `--ip` and `--track` is silent for one address, without them for every address (a warning says so); `limit` allows at most N alerts per S seconds for each address of the side `--track`; no `--days` and no `--never` means `EXCEPTIONS_DEFAULT_DAYS` |
-| `exceptions remove <id>` | removes the entry with that id (`kind:sid:track:ip`, `any` for none) |
-| `exceptions prune` | removes the entries past their last day (the watchdog runs it) |
+| `exceptions list [--json]` | Engine entries and current panel entries with scope, dest and paused_until. Panel IDs are panel: followed by 16 lowercase hex digits. See D478. |
+| `exceptions add suppress\|limit <sid> [--scope panel\|engine] [--track src\|dst] [--ip ADDR] [--dest ADDR] [--replace ID] [--pause 24] [--count N --seconds S] [--days N\|--never] [--note TEXT] [--by NAME]` | D478. Preview uses the same arguments with preview in place of add. Engine writes still require the Suricata check and reload. |
+| `exceptions remove <id>` | removes a panel ID or engine entry (`kind:sid:track:ip`, `any` for none) |
+| `exceptions prune` | removes expired engine entries (the watchdog runs it). Panel entries remain available for review. |
 | `rules-search <q>` | up to 50 rules by `sid` or the text of `msg` |
 | `rules-stats [--json]` | `{ruleset:{present,updated,total,enabled,disabled}, local:{total,enabled,disabled}, sources:[{name,cached,total,enabled,disabled,missing,fetched}]}`; a source is counted from its newest cache file and each rule has its state in the merged set (18.41) |
 | `rules-history [--json]` | `{updates:[{time,result,loaded,total,enabled,added,removed,modified,parsed}]}`, the last 50 updates, newest first; `rules-update` writes one line per update (the last 100 are kept) |
@@ -593,7 +593,7 @@ All answers are JSON, an error is `{"error":"text"}` with the code 4xx/5xx. All 
 | `POST /api/rules/groups/{group}/{enable\|disable\|drop\|alert}` | `ctl rules-group` |
 | `POST /api/rules/sid/{sid}/{enable\|disable\|drop\|alert}` | `ctl rules-sid` |
 | `GET /api/exceptions` | `ctl exceptions list --json`; permission `view`; the answer is `{default_days,today,entries:[...]}` of 4.5 |
-| `POST /api/exceptions` | `ctl exceptions add`; permission `rules.edit`; JSON body `{kind,sid,track,ip,count,seconds,days,never,note}`; `--by` is the signed in user, never a body field; 400 for a value ctl refuses (exit 2 or 5), 422 with the `suricata -T` output when the file does not pass (exit 3), 409 when a tool is missing (exit 4), 500 with the reason for exit 1 such as a duplicate |
+| `POST /api/exceptions` | `rules.edit`. Fields kind, sid, track, ip, count, seconds, days, never, note and optional scope, dest, replace, pause. The signed in user supplies the author. See D478. |
 | `POST /api/exceptions/remove` | `ctl exceptions remove <id>`; permission `rules.edit`; body `{id}` (the id holds `:` and `/`, so it travels in the body) |
 | `GET /api/ips/{block\|allow}` | `ctl ips block\|allow list --json`; permission `view`; `{kind, entries: [{address, sid, added, expires, by, note}]}` (task 58) |
 | `POST /api/ips/{block\|allow}` | `ctl ips block\|allow add`; permission `rules.edit`; body `{address, days?, note?}`, `by` is the signed-in user; 400 for a value the verb refuses (exit 2 or 5), 422 for a file that does not pass `suricata -T` |
@@ -4772,3 +4772,13 @@ The owner approved both sets of contract changes under section 15. All tabs ship
 | D477 | **Matrix.** Bundle Enterprise ATT&CK v20.1 with the MITRE licence and copyright under vendor/attack.json and display them in Settings under About and updates. Generate the catalogue with scripts/attack-snapshot.py from the upstream STIX release and ship it with panel updates. Count distinct technique tags per rule. Keep untagged alerts separate. Technique names retain the original catalogue language. |
 
 The browser fixture checks the detail view, matrix drill down and all 48 channel cells. Test both languages and three widths with an isolated development panel. Use mocked transports for delivery checks.
+
+### 18.113 Task 97 — Exceptions v2 (v0.131.0, verification pending)
+
+The owner approved the following extensions under section 15.
+
+| No | Decision |
+| --- | --- |
+| D478 | New suppressions default to panel scope. A destination with a tracked source selects a pair. A replacement keeps its ID. Pause for 24 hours or renew for 30 days. Keep past intervals for event time matching and expired entries for review. Engine rate limits and existing threshold entries retain their behavior. Use IPS Allow only when bypassing inspection is intended. |
+| D479 | POST /api/exceptions/preview returns hidden and total within the latest 8 MiB of EVE for 24 hours. GET /api/exceptions/suppressed?offset=0 runs exceptions suppressed with a row offset and returns size, counts and 25 newest first rows per page. Both require rules.edit. The internal exceptions mark reader takes alert JSON lines on stdin and returns matching IDs in order for the Events badge and filter. |
+| D480 | The CLI and watchdog share a Python 3 matcher. Keep exceptions.json, suppressed.jsonl, suppressed-cursor.json and suppressed-counts.json under the state directory. Retain raw suppressed alerts for seven days and lifetime totals per exception. Notification eligibility estimates use the detection switch and severity before delivery limits. Import threshold lines as panel suppressions or engine limits. |

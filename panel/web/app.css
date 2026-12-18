@@ -782,3 +782,10 @@ body[data-tour] #nav button[data-view]:not(.tour-lit) { opacity: 0.5; }
 @media(max-width:900px) { .ac-split { grid-template-columns:minmax(0,1fr); } #ac-list { max-height:42vh; } }
 #view-alerts, #view-alerts > *, .ac-columns, .ac-scroll { min-width:0; }
 .ac-columns, .ac-scroll { contain:inline-size; width:100%; }
+
+/* Let the exception table scroll without moving the filter controls. */
+.table-wrap { overflow-x: auto; }
+#exc-list td:last-child { min-width: 16rem; }
+#exc-list button { margin: 0.2rem; }
+#exc-rows summary { cursor: pointer; overflow-wrap: anywhere; padding: 0.6rem; }
+#exc-rows pre { max-height: 24rem; overflow: auto; }

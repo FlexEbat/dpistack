@@ -22,6 +22,8 @@ function el(tag, text, cls) {
   if (cls) n.className = cls;
   return n;
 }
+import { setDraft, fromEvent } from "./exceptions-model.js";
+
 function button(label, fn) {
   const b = el("button", label, "small");
   b.onclick = fn;
@@ -98,7 +100,10 @@ export function workspace(api, areas, me, options, fail, refresh, act, actions) 
         if (view === "rules") document.getElementById("rules-search").click();
         });
       }
-      if (perms.includes("rules.edit")) links.append(button("Create exception", () => go("exceptions", "exc-sid", sid)), button("Review rule to disable", () => go("rules", "rules-q", sid)));
+      if (perms.includes("rules.edit")) links.append(button("Create exception", () => {
+        setDraft(fromEvent({type:"alert",event:{...c,alert:{signature_id:Number(sid),signature:a.title}}}));
+        location.hash="#exceptions";
+      }), button("Review rule to disable", () => go("rules", "rules-q", sid)));
       if (ips && c.src_ip) links.append(button("Block in IPS", () => go("ips", "ips-host-address", c.src_ip)));
       detail.append(links);
     }

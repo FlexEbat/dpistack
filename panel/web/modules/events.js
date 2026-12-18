@@ -145,6 +145,7 @@ export function start(api, els, onError, initial = null) {
     const sev = ev.type === "alert" && ev.event && ev.event.alert ? Number(ev.event.alert.severity) : 0;
     if (sev) tr.className = "sev-" + (sev >= 1 && sev <= 3 ? sev : 0);
     const kind = el("td", "", ev.type);
+    if (ev.suppressed_by) kind.append(el("span","chip",`Suppressed by ${ev.suppressed_by}`));
     if (sev) kind.append(" ", el("span", "tag sev-text", SEVERITY_WORD[sev] || "unknown"));
     tr.append(el("td", "", when(ev.time)), kind);
     const td = el("td");
@@ -170,6 +171,12 @@ export function start(api, els, onError, initial = null) {
     if (ev.event && ev.event.alert && Number.isInteger(ev.event.alert.signature_id)) add("History of this rule", () => showHistory(ev, details));
     // An alert has a rule number, so an exception can start from it: the
     // Exceptions screen opens with the rule and the source address filled in.
+    if (ev.type==="flow" && ev.event.src_ip) {
+      add("Create exception",()=>{
+        setDraft({kind:"suppress",sid:"",scope:"one",side:"src",ip:ev.event.src_ip,expiry:"default"});
+        location.hash="#exceptions";
+      });
+    }
     if (fromEvent(ev)) {
       add("Create exception", () => {
         setDraft(fromEvent(ev));
@@ -240,7 +247,7 @@ export function start(api, els, onError, initial = null) {
   }
 
   function shownEvents() {
-    return filterEvents(loaded, filters());
+    return filterEvents(loaded, filters()).filter(e => !els.suppressed.checked || e.suppressed_by);
   }
 
   function render() {
@@ -368,7 +375,7 @@ export function start(api, els, onError, initial = null) {
   }
 
   const onFilter = () => render();
-  const filterEls = [els.ip, els.sid, els.category, els.proto, els.severity, els.domain, els.group];
+  const filterEls = [els.suppressed, els.ip, els.sid, els.category, els.proto, els.severity, els.domain, els.group];
   for (const f of filterEls) f.addEventListener("input", onFilter);
   const onJSON = () => exportAs("json");
   const onCSV = () => exportAs("csv");

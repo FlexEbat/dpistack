@@ -25,7 +25,14 @@ export function takeDraft() {
 const sideWord = (side) => (side === "dst" ? "destination" : "source");
 
 // scopeText is who an entry applies to.
+export function stateOf(e, now = Date.now()) {
+  if (e.expired) return "Expired";
+  if (e.paused_until * 1000 > now) return "Paused";
+  return e.days_left != null && e.days_left <= 7 ? "Expiring" : "Active";
+}
+
 export function scopeText(e) {
+  if (e.dest) return `${e.ip} → ${e.dest}`;
   if (e.kind === "limit") {
     return `at most ${e.count} alerts per ${e.seconds} seconds for each ${sideWord(e.track)} address`;
   }
@@ -35,6 +42,7 @@ export function scopeText(e) {
 
 // expiryText is when an entry ends, in words.
 export function expiryText(e) {
+  if (e.expired && e.scope === "panel") return e.expires;
   if (e.expired) return `expired on ${e.expires}, removed at the next cleanup`;
   if (e.expires === "never" || e.days_left === null || e.days_left === undefined) return "never expires";
   if (e.days_left === 0) return `last day is today (${e.expires})`;
@@ -138,4 +146,45 @@ export function fromEvent(ev) {
     signature: a.signature || "",
     dest_ip: e.dest_ip || "",
   };
+}
+
+// A panel pair has no threshold.config equivalent. Keep its destination
+// in the metadata and never install exported suppressions in Suricata.
+export function thresholdText(entries) {
+  return entries.filter(e => e.kind !== "other").map(e => {
+    const meta = `# dpistack: added=${e.added} expires=${e.expires} by=${e.by}${e.dest ? ` dest=${e.dest}` : ""}${e.note ? ` note=${e.note}` : ""}`;
+    const rule = e.kind === "limit"
+      ? `threshold gen_id 1, sig_id ${e.sid}, type limit, track by_${e.track}, count ${e.count}, seconds ${e.seconds}`
+      : `suppress gen_id 1, sig_id ${e.sid}${e.track === "any" ? "" : `, track by_${e.track}, ip ${e.ip}`}`;
+    return `${meta}\n${rule}\n`;
+  }).join("");
+}
+
+export function parseThreshold(text, today) {
+  const bodies = [];
+  let meta = {};
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (line.startsWith("#")) {
+      if (!line.startsWith("# dpistack:")) continue;
+      const expires = line.match(/ expires=(\S+)/)?.[1];
+      meta = {note: line.match(/ note=(.*)$/)?.[1] || ""};
+      if (expires === "never") meta.never = true;
+      else if (expires) {
+        meta.days = (Date.parse(expires)-Date.parse(today))/86400000;
+        if (!Number.isInteger(meta.days) || meta.days<1 || meta.days>3650) throw new Error("Check the expiry dates before importing.");
+      }
+      const dest = line.split(" note=")[0].match(/ dest=(\S+)/)?.[1];
+      if (dest) meta.dest = dest;
+      continue;
+    }
+    const hide = line.match(/^suppress gen_id 1, sig_id (\d+)(?:, track by_(src|dst), ip ([0-9a-fA-F.:/]+))?$/);
+    const limit = line.match(/^threshold gen_id 1, sig_id (\d+), type limit, track by_(src|dst), count (\d+), seconds (\d+)$/);
+    if (hide) bodies.push({...meta,kind:"suppress",scope:"panel",sid:Number(hide[1]),track:hide[2],ip:hide[3]});
+    else if (limit) bodies.push({...meta,kind:"limit",sid:Number(limit[1]),track:limit[2],count:Number(limit[3]),seconds:Number(limit[4])});
+    else throw new Error("Unsupported threshold entry.");
+    meta = {};
+  }
+  return bodies;
 }

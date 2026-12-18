@@ -29,10 +29,11 @@ const eveOff = "event view is off (EVE_FILE=no)"
 // eveEvent is one event as the screen gets it: the line itself is kept
 // intact under "event".
 type eveEvent struct {
-	ID    uint64          `json:"id"`
-	Type  string          `json:"type"`
-	Time  string          `json:"time,omitempty"`
-	Event json.RawMessage `json:"event"`
+	SuppressedBy string          `json:"suppressed_by,omitempty"`
+	ID           uint64          `json:"id"`
+	Type         string          `json:"type"`
+	Time         string          `json:"time,omitempty"`
+	Event        json.RawMessage `json:"event"`
 }
 
 func toEveEvent(e eve.Event) eveEvent {
@@ -99,6 +100,7 @@ func (s *server) eveList(w http.ResponseWriter, r *http.Request) {
 	for _, e := range s.cfg.Eve.Recent(q) {
 		events = append(events, toEveEvent(e))
 	}
+	s.markExceptions(r.Context(), events)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"available":    true,
 		"file_present": s.cfg.Eve.Present(),
@@ -158,12 +160,17 @@ func (s *server) eveStream(w http.ResponseWriter, r *http.Request) {
 			}
 			// Every type is read so the cursor moves past events of other
 			// types too; the choice of type is applied when sending.
+			var batch []eveEvent
 			for _, e := range s.cfg.Eve.After(cursor, "") {
 				cursor = e.ID
 				if typ != "" && e.Type != typ {
 					continue
 				}
-				data, err := json.Marshal(toEveEvent(e))
+				batch = append(batch, toEveEvent(e))
+			}
+			s.markExceptions(ctx, batch)
+			for _, e := range batch {
+				data, err := json.Marshal(e)
 				if err != nil {
 					continue
 				}
@@ -172,5 +179,32 @@ func (s *server) eveStream(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+	}
+}
+
+// Match a batch with the same historical intervals used by the watchdog.
+// Keep the original EVE JSON intact, including large integer flow IDs.
+func (s *server) markExceptions(ctx context.Context, events []eveEvent) {
+	if s.cfg.Ctl == nil {
+		return
+	}
+	var lines []byte
+	var alerts []*eveEvent
+	for i := range events {
+		if events[i].Type == "alert" {
+			alerts = append(alerts, &events[i])
+			lines = append(lines, events[i].Event...)
+			lines = append(lines, '\n')
+		}
+	}
+	if len(alerts) == 0 {
+		return
+	}
+	marks, err := s.cfg.Ctl.ExceptionMarks(ctx, lines)
+	if err != nil || len(marks) != len(alerts) {
+		return
+	}
+	for i, id := range marks {
+		alerts[i].SuppressedBy = id
 	}
 }
