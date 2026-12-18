@@ -4483,7 +4483,7 @@ The order puts the structure and the foundations first. The flow store (100) is 
 | 94 | Mode and Visibility: the IDS page, the IPS page kept, the redirect from `#ips`, the visibility checks and the list of what is skipped on purpose, the IDS defaults of D393 (all log types, all rule sets, memory and ring sizes; bypass and offloads unchanged), and task 88 (capture modes) brought forward | XL | 92, 88 |
 | 95 | Rules v3 **done** (18.111). Template files and their test, insert at the cursor, syntax language, live problems, completion, Explain, the form | L | 92 |
 | 96 | Alerts v2 **done** (18.112). The inbox detail pane, ATT&CK tags and matrix, the notification matrix, quiet hours, the delivery log, Test | L | 92 |
-| 97 | Exceptions v2: states, the impact preview, the panel level scope, the suppressed log and its counters, the engine scope | M | 96 |
+| 97 | Exceptions v2 **done** (18.113). States, the impact preview, the panel level scope, the suppressed log and its counters, the engine scope | M | 96 |
 | 98 | Tests v2: the new live checks, the history, the schedule, custom checks | M | 96 |
 | 99 | Metrics v2: five groups, the host collectors, the Host group without a fold | M | 92 |
 | 100 | The flow and alert store: the ingester, daily SQLite files, retention, the query layer under search and every table | XL | 92 |
@@ -4773,7 +4773,7 @@ The owner approved both sets of contract changes under section 15. All tabs ship
 
 The browser fixture checks the detail view, matrix drill down and all 48 channel cells. Test both languages and three widths with an isolated development panel. Use mocked transports for delivery checks.
 
-### 18.113 Task 97 — Exceptions v2 (v0.131.0, verification pending)
+### 18.113 Task 97 — Exceptions v2 (v0.131.0)
 
 The owner approved the following extensions under section 15.
 
@@ -4782,3 +4782,5 @@ The owner approved the following extensions under section 15.
 | D478 | New suppressions default to panel scope. A destination with a tracked source selects a pair. A replacement keeps its ID. Pause for 24 hours or renew for 30 days. Keep past intervals for event time matching and expired entries for review. Engine rate limits and existing threshold entries retain their behavior. Use IPS Allow only when bypassing inspection is intended. |
 | D479 | POST /api/exceptions/preview returns hidden and total within the latest 8 MiB of EVE for 24 hours. GET /api/exceptions/suppressed?offset=0 runs exceptions suppressed with a row offset and returns size, counts and 25 newest first rows per page. Both require rules.edit. The internal exceptions mark reader takes alert JSON lines on stdin and returns matching IDs in order for the Events badge and filter. |
 | D480 | The CLI and watchdog share a Python 3 matcher. Keep exceptions.json, suppressed.jsonl, suppressed-cursor.json and suppressed-counts.json under the state directory. Retain raw suppressed alerts for seven days and lifetime totals per exception. Notification eligibility estimates use the detection switch and severity before delivery limits. Import threshold lines as panel suppressions or engine limits. |
+
+**Verification.** A browser session on the isolated panel checked preview, creation, opening the editor and pausing. The page fit at 390, 768 and 1440 pixels. The watchdog fixture processed a matching pair and a near miss twice, retained one suppressed hit and counted only the near miss in the alert index.

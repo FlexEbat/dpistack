@@ -488,7 +488,7 @@ log = root / 'suppressed.jsonl'
 stats = root / 'suppressed-counts.json'
 now = time.time()
 day = 86400
-today = dt.datetime.utcfromtimestamp(now).date()
+today = dt.datetime.fromtimestamp(now, dt.timezone.utc).date()
 
 def save(path, data):
     with tempfile.NamedTemporaryFile(dir=root, delete=False, mode='w') as f:
@@ -618,7 +618,7 @@ else:
         for r in by_sid.get(sid,[]) if isinstance(sid,int) else []:
             if not (max(r['start'],r['paused_until'])<=t<r.get('end',float('inf'))):
                 continue
-            if r['expires']!='never' and str(dt.datetime.utcfromtimestamp(t).date())>r['expires']:
+            if r['expires']!='never' and str(dt.datetime.fromtimestamp(t, dt.timezone.utc).date())>r['expires']:
                 continue
             if not matches(r,event):
                 continue
