@@ -127,3 +127,49 @@ test("a save from the Configs screen sends the version it opened, and a 409 offe
   assert.match(src, /headers\["If-Match"\] = `"\$\{loadedVersion\}"`/);
   assert.match(src, /err\.status === 409 && err\.body\?\.current_version/);
 });
+
+import { start } from "../modules/configs.js";
+
+test("Configs keeps the selected file and version when reads finish out of order", async (t) => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: () => ({}) };
+  t.after(() => { globalThis.document = previous; });
+  const name = {
+    dataset: {},
+    replaceChildren(first) { this.value = first?.value || ""; },
+  };
+  const els = {
+    name, editor: { value: "" }, cm: {}, state: {}, result: {}, history: {}, diff: {},
+    versions: { setAttribute() {} }, save: {}, check: {}, apply: {}, revert: {},
+  };
+  const requests = [];
+  const api = async (path, opts) => {
+    if (path === "/api/config") return { names: ["dpistack.conf", "suricata.yaml"] };
+    return new Promise((resolve) => requests.push({ path, opts, resolve }));
+  };
+  const stop = start(api, els, assert.fail);
+  await Promise.resolve();
+  assert.equal(requests[0].path, "/api/config/dpistack.conf");
+  name.value = "suricata.yaml";
+  const selected = name.onchange();
+  assert.equal(els.save.disabled, true);
+  requests[1].resolve({ content: "vars:", version: "yaml" });
+  await selected;
+  requests[0].resolve({ content: "PANEL_PORT=9800", version: "conf" });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(els.editor.value, "vars:");
+  assert.equal(els.save.disabled, false);
+  const saving = els.save.onclick();
+  assert.equal(requests[2].path, "/api/config/suricata.yaml?apply=0");
+  assert.equal(requests[2].opts.headers["If-Match"], '"yaml"');
+  assert.equal(requests[2].opts.body, "vars:");
+  requests[2].resolve({ version: "saved" });
+  await saving;
+  name.value = "dpistack.conf";
+  const pending = name.onchange();
+  stop();
+  els.editor.value = "next visit";
+  requests[3].resolve({ content: "outdated" });
+  await pending;
+  assert.equal(els.editor.value, "next visit");
+});

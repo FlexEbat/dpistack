@@ -12,7 +12,7 @@ export function mount(host) {
   if (!root.querySelector(".cm-mount")) {
     const link = document.createElement("link");
     link.rel = "stylesheet";
-    link.href = document.querySelector('link[rel="stylesheet"]').href;
+    link.href = document.querySelector('link[rel="stylesheet"][href="app.css"]').href;
     const box = document.createElement("div");
     box.className = "cm-mount";
     root.append(link, box);
@@ -21,6 +21,8 @@ export function mount(host) {
 }
 
 export function createAdapter({ textarea, host, onChange, onCursor }) {
+  let disposed = false;
+  const input = () => onChange?.(textarea.value);
   let cm = null;
   let lib = null;
   let mode = "plain";
@@ -52,9 +54,19 @@ export function createAdapter({ textarea, host, onChange, onCursor }) {
     diff(parent, original) {
       return lib ? lib.createDiff(mount(parent), { original, modified: adapter.value, mode }) : null;
     },
+    destroy() {
+      disposed = true;
+      textarea.removeEventListener?.("input", input);
+      cm?.destroy();
+      cm = null;
+      host.hidden = true;
+      textarea.hidden = false;
+      textarea.value = "";
+    },
     async load() {
       try {
         lib = await import("../vendor/codemirror.js");
+        if (disposed) return;
         cm = lib.createEditor(mount(host), { doc: textarea.value, mode, onChange, onCursor });
         host.hidden = false;
         textarea.hidden = true;
@@ -64,6 +76,6 @@ export function createAdapter({ textarea, host, onChange, onCursor }) {
       }
     },
   };
-  if (textarea.addEventListener) textarea.addEventListener("input", () => onChange && onChange(textarea.value));
+  textarea.addEventListener?.("input", input);
   return adapter;
 }

@@ -33,7 +33,11 @@ await page.evaluateOnNewDocument(() => {
     const result = orig.call(this);
     if (first) {
       const b = this.querySelector("#https-notice-ok");
+      // Probe the disabled button before a slow screenshot or Escape dispatch
+      // can run out the countdown and turn the probe into a real dismissal.
       window.__noticeFirst = { disabled: b.disabled, text: b.textContent };
+      if (b.disabled) b.click();
+      window.__noticeFirst.stayedOpen = this.open;
     }
     return result;
   };
@@ -93,15 +97,7 @@ async function useNotice(label) {
   if (!/blur/.test(first.blur)) problems.push(`${label}: the background of the notice is not blurred (${first.blur})`);
   for (let k = 0; k < 4; k++) await page.keyboard.press("Escape"); // the browser gives in after two
   if (!(await page.evaluate(() => document.querySelector("#https-notice").open))) problems.push(`${label}: Escape closed the notice`);
-  // One step in the page, so a slow browser cannot let the three seconds pass
-  // between looking and clicking: a click while the button is off does nothing.
-  const early = await page.evaluate(() => {
-    const b = document.querySelector("#https-notice-ok");
-    const wasOff = b.disabled;
-    b.click();
-    return { wasOff, open: document.querySelector("#https-notice").open };
-  });
-  if (early.wasOff && !early.open) problems.push(`${label}: a click on the disabled button closed the notice`);
+  if (!first.stayedOpen) problems.push(`${label}: a click on the disabled button closed the notice`);
   if (label === "first load") await page.screenshot({ path: `${out}/https-notice.png` });
   await page.waitForFunction(() => !document.querySelector("#https-notice-ok").disabled, { timeout: 60000 });
   const t = await page.evaluate(() => [window.__noticeOpenedAt, window.__noticeEnabledAt, performance.now()]);
@@ -303,19 +299,32 @@ for (const [w, h] of WIDTHS) {
 {
   await page.setViewport({ width: 1440, height: 900 });
   await page.evaluate(() => document.querySelector('button[data-view="configs"]')?.click());
-  await page.waitForFunction(() => document.querySelector("#cfg-cm:not([hidden])")?.shadowRoot?.querySelector(".cm-editor"), { timeout: 10000 }).catch(() => problems.push("configs: the code editor did not load"));
-  for (const [file, token, shot] of [["suricata.yaml", ".tok-propertyName", "configs-yaml"], ["local.rules", ".tok-keyword", "configs-rules"], ["ntopng.conf", ".tok-keyword", "configs-ntopng"]]) {
+  // The screen has already been opened at each width. Wait for this visit's
+  // file list and editor. The rules and ntopng modes share a token class.
+  await page.waitForSelector("#view-configs:not([hidden]) #cfg-name:enabled option[value='suricata.yaml']");
+  for (const [file, token, key, shot] of [
+    ["suricata.yaml", ".tok-propertyName", "HOME_NET", "configs-yaml"],
+    ["local.rules", ".tok-keyword", "alert", "configs-rules"],
+    ["ntopng.conf", ".tok-keyword", "--redis", "configs-ntopng"],
+  ]) {
     await page.select("#cfg-name", file);
-    // the editor colours text in time slices: wait for the colour, up to 6 seconds
-    await page.waitForFunction((token) => document.querySelector("#cfg-cm")?.shadowRoot?.querySelector(token), { timeout: 6000 }, token).catch(() => {});
-    await new Promise((r) => setTimeout(r, 400));
-    const o = await page.evaluate((token) => ({ lines: document.querySelector("#cfg-cm").shadowRoot.querySelectorAll(".cm-line").length, tokens: document.querySelector("#cfg-cm").shadowRoot.querySelectorAll(token).length, status: document.querySelector("#cfg-state")?.textContent }), token);
+    await page.waitForFunction((token, key) => {
+      const root = document.querySelector("#cfg-cm:not([hidden]):not([inert])")?.shadowRoot;
+      const content = root?.querySelector(".cm-content");
+      if (!content) return false;
+      const plain = getComputedStyle(content).color;
+      return [...content.querySelectorAll(token)].some((e) => e.textContent === key && getComputedStyle(e).color !== plain);
+    }, { timeout: 10000 }, token, key).catch(() => problems.push(`configs: ${file} did not colour ${key} as ${token}`));
+    const o = await page.evaluate(() => {
+      const root = document.querySelector("#cfg-cm").shadowRoot;
+      return {
+        editors: root?.querySelectorAll(".cm-editor").length || 0,
+        lines: root?.querySelectorAll(".cm-line").length || 0,
+        status: document.querySelector("#cfg-state").textContent,
+      };
+    });
+    if (o.editors !== 1) problems.push(`configs: ${file} has ${o.editors} editors`);
     if (o.lines < 3) problems.push(`configs: ${file} shows ${o.lines} lines`);
-    if (!o.tokens) problems.push(`configs: ${file} has no ${token} colouring`);
-    if (file === "ntopng.conf") {
-      // the flag itself is the coloured key (not a KEY=value line of the previous file)
-      await page.waitForFunction(() => [...(document.querySelector("#cfg-cm")?.shadowRoot?.querySelectorAll(".tok-keyword") || [])].some((e) => e.textContent.startsWith("--redis")), { timeout: 6000 }).catch(() => problems.push("configs: ntopng.conf does not colour the flag --redis as a key"));
-    }
     if (o.status !== "Saved") problems.push(`configs: ${file} says "${o.status}" before any edit`);
     await page.mouse.click(700, 450); // a click makes the headless browser paint the new text
     await new Promise((r) => setTimeout(r, 400));
