@@ -15,6 +15,7 @@ const fileVersion = 1
 // file is metrics.json: one row per sample, [time, v0, v1, ...] with null
 // for a value that was not known.
 type file struct {
+	Extra   []Readings   `json:"extra,omitempty"`
 	Version int          `json:"version"`
 	Step    int          `json:"step_seconds"`
 	Saved   int64        `json:"saved"`
@@ -33,6 +34,7 @@ func (c *Collector) Save() error {
 	}
 	c.mu.Lock()
 	f := file{Version: fileVersion, Step: int(c.cfg.Step / time.Second), Saved: c.cfg.Now().Unix()}
+	f.Extra = make([]Readings, len(c.ring))
 	f.Samples = make([][]*float64, len(c.ring))
 	for i, s := range c.ring {
 		row := make([]*float64, 1+int(numSeries))
@@ -44,6 +46,7 @@ func (c *Collector) Save() error {
 				row[1+j] = &v
 			}
 		}
+		f.Extra[i] = s.Extra
 		f.Samples[i] = row
 	}
 	c.mu.Unlock()
@@ -88,7 +91,7 @@ func load(path string, now time.Time, logf func(string, ...any)) []Sample {
 	oldest := now.Add(-Window).Unix()
 	var ring []Sample
 	var last int64
-	for _, row := range f.Samples {
+	for i, row := range f.Samples {
 		if len(row) != 1+int(numSeries) || row[0] == nil {
 			continue
 		}
@@ -97,6 +100,9 @@ func load(path string, now time.Time, logf func(string, ...any)) []Sample {
 			continue // too old, from the future, or out of order
 		}
 		s := Sample{T: t}
+		if len(f.Extra) == len(f.Samples) {
+			s.Extra = f.Extra[i]
+		}
 		for j := range s.V {
 			s.V[j] = nan()
 			if v := row[1+j]; v != nil && !math.IsNaN(*v) && !math.IsInf(*v, 0) {

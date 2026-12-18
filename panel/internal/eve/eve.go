@@ -54,6 +54,8 @@ type Query struct {
 // Reader follows one eve.json. Its methods are safe for concurrent use.
 type Reader struct {
 	path string
+	// Observe receives each parsed event before ring eviction. Set before the first Poll.
+	Observe func(Event)
 
 	mu       sync.Mutex
 	f        *os.File
@@ -222,6 +224,10 @@ func (r *Reader) add(line []byte) {
 	if _, known := r.counts[head.Type]; known || len(r.counts) < MaxCountTypes {
 		r.counts[head.Type]++
 	}
+	ts := parseTime(head.Timestamp)
+	if r.Observe != nil {
+		r.Observe(Event{Type: head.Type, Time: ts, Line: line})
+	}
 	rg := r.rings[head.Type]
 	if rg == nil {
 		if len(r.rings) == MaxTypes {
@@ -233,7 +239,7 @@ func (r *Reader) add(line []byte) {
 	rg.push(Event{
 		ID:   r.nextID,
 		Type: head.Type,
-		Time: parseTime(head.Timestamp),
+		Time: ts,
 		Line: append([]byte(nil), line...),
 	})
 	r.nextID++

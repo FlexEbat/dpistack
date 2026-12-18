@@ -42,8 +42,9 @@ var (
 
 // Sample is one tick: the time (unix seconds) and a value per series.
 type Sample struct {
-	T int64
-	V [numSeries]float64
+	T     int64
+	Extra Readings
+	V     [numSeries]float64
 }
 
 // Stats is the newest `stats` event: the cumulative counters of Suricata.
@@ -70,15 +71,17 @@ type Inputs struct {
 // Config builds a Collector.
 type Config struct {
 	Inputs
-	Now  func() time.Time // nil means time.Now
-	File string           // metrics.json; empty means nothing is saved
-	Step time.Duration    // zero means Step; tests use a short one
-	Logf func(format string, args ...any)
+	Monitor *Monitor
+	Now     func() time.Time // nil means time.Now
+	File    string           // metrics.json; empty means nothing is saved
+	Step    time.Duration    // zero means Step; tests use a short one
+	Logf    func(format string, args ...any)
 }
 
 // Collector samples the inputs and answers range queries.
 type Collector struct {
-	cfg Config
+	cfg      Config
+	sampleMu sync.Mutex
 
 	mu        sync.Mutex
 	ring      []Sample
@@ -114,18 +117,19 @@ func nan() float64 { return math.NaN() }
 // needs the previous stats event; a value that went down means Suricata
 // restarted, and that interval is skipped instead of drawn as a negative.
 func (c *Collector) Sample() {
+	c.sampleMu.Lock()
+	defer c.sampleMu.Unlock()
 	now := c.cfg.Now()
 	s := Sample{T: now.Unix()}
 	for i := range s.V {
 		s.V[i] = nan()
 	}
 
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
 	if c.cfg.Stats != nil {
 		if cur, ok := c.cfg.Stats(); ok {
+			c.mu.Lock()
 			c.statsSeen = true
+			c.mu.Unlock()
 			c.rate(&s, cur)
 		}
 	}
@@ -153,6 +157,11 @@ func (c *Collector) Sample() {
 		}
 	}
 
+	if m := c.cfg.Monitor; m != nil {
+		s.Extra = m.sample(now)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.ring = append(c.ring, s)
 	if len(c.ring) > Capacity {
 		c.ring = append(c.ring[:0], c.ring[len(c.ring)-Capacity:]...)
@@ -180,7 +189,7 @@ func (c *Collector) rate(s *Sample, cur Stats) {
 		return
 	}
 	s.V[PPS] = float64(cur.Packets-prev.Packets) / dt
-	if !cur.NoKernel {
+	if !cur.NoKernel && !prev.NoKernel {
 		s.V[Drops] = float64(cur.Drops-prev.Drops) / dt
 	}
 }
@@ -247,10 +256,11 @@ type SeriesOut struct {
 // Values[k] covering [Start+k*Step, Start+(k+1)*Step), the last one ending
 // at the second of the query.
 type Result struct {
-	Range  string               `json:"range"`
-	Start  int64                `json:"start"`
-	Step   int                  `json:"step"`
-	Series map[string]SeriesOut `json:"series"`
+	Groups map[string]map[string]SeriesOut `json:"groups,omitempty"`
+	Range  string                          `json:"range"`
+	Start  int64                           `json:"start"`
+	Step   int                             `json:"step"`
+	Series map[string]SeriesOut            `json:"series"`
 }
 
 // ranges are the fixed periods of the screen and the grid of each. The
@@ -332,6 +342,9 @@ func (c *Collector) Query(rng string) (Result, error) {
 		}
 		avail, reason := c.available(i)
 		res.Series[Names[i]] = SeriesOut{Unit: Units[i], Available: avail, Reason: reason, Values: values}
+	}
+	if c.cfg.Monitor != nil {
+		res.Groups = grouped(c.ring, start, step, n, now.Unix())
 	}
 	return res, nil
 }

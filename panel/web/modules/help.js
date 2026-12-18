@@ -1,3 +1,4 @@
+import { t } from "./i18n.js";
 // Tooltips from one dictionary. An element that carries data-help="id" gets a
 // small (?) button after its text; the text of the id comes from help/en.json
 // or help/ru.json. The tip opens on hover, on keyboard focus and on a click or
@@ -68,7 +69,7 @@ export function start(cfg) {
   }
 
   function show(btn, keep) {
-    const text = dict[btn.dataset.tip];
+    const text = btn.dataset.explanation ? t(btn.dataset.explanation) : dict[btn.dataset.tip];
     if (!on || !text) return;
     if (open && open !== btn) open.setAttribute("aria-expanded", "false");
     open = btn;

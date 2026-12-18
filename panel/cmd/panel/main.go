@@ -135,7 +135,11 @@ func run(args []string) error {
 		}
 		return out
 	}})
-	collector := metrics.New(metrics.Config{Inputs: inputs, File: *metricsFile, Logf: log.Printf})
+	monitor := &metrics.Monitor{EveFile: *eveFile, HealthFile: *healthFile}
+	if events != nil {
+		events.Observe = monitor.Observe
+	}
+	collector := metrics.New(metrics.Config{Monitor: monitor, Inputs: inputs, File: *metricsFile, Logf: log.Printf})
 
 	// The history by application: in the file named by -traffic-file, in memory
 	// when there is none. It is not derived from the metrics file, because the
@@ -197,6 +201,7 @@ func run(args []string) error {
 		Ctl:          &ctl.Runner{Path: *ctlPath, Sudo: *useSudo, Prefix: splitPrefix(*ctlPrefix)},
 		Eve:          events,
 		Metrics:      collector,
+		Monitor:      monitor,
 		TestsFile:    *testsFile,
 		EventsFile:   *eventsFile,
 		Export:       exporter,

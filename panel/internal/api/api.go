@@ -68,6 +68,7 @@ type Config struct {
 	Ctl         *ctl.Runner
 	Eve         *eve.Reader // nil: viewing events is off (EVE_FILE=no)
 	Metrics     *metrics.Collector
+	Monitor     *metrics.Monitor
 	AppHistory  *apphist.Recorder // the history of /api/traffic/history; nil switches it off
 	IfHist      *ifhist.Recorder  // the history of /api/system/interfaces/history; nil switches it off
 	TestsFile   string            // tests-last.json
@@ -185,6 +186,10 @@ func New(cfg Config) http.Handler {
 	}
 	if cfg.GeoIPDir != "" {
 		s.geo = &geoip.Reader{Dir: cfg.GeoIPDir, Now: cfg.Now}
+	}
+	if cfg.Monitor != nil {
+		cfg.Monitor.Sessions = func() int { return len(s.sessions.List("")) }
+		cfg.Monitor.Geo = s.geo
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/login", s.login)
@@ -337,6 +342,10 @@ func static(next http.Handler) http.Handler {
 // guard applies the address policy to every request, static files included.
 func (s *server) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.cfg.Monitor != nil && strings.HasPrefix(r.URL.Path, "/api/") {
+			start := time.Now()
+			defer func() { s.cfg.Monitor.Latency(time.Since(start)) }()
+		}
 		h := w.Header()
 		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")

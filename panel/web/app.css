@@ -808,3 +808,22 @@ body[data-tour] #nav button[data-view]:not(.tour-lit) { opacity: 0.5; }
   .check-row > :first-child, .check-row > :nth-child(2) { grid-column: 1 / -1; }
   .check-row .toolbar { justify-content: flex-end; }
 }
+
+/* Metrics. Each device keeps its label and readings together. */
+#mx-charts { display: grid; gap: var(--s5); margin-top: var(--s4); grid-template-columns: minmax(0, 1fr); }
+.mx-host .mx-grid { grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr)); }
+.mx-host h2 { margin-bottom: var(--s3); }
+.mx-grid { display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fit, minmax(min(204px, 100%), 1fr)); }
+.mx-tile { min-width: 0; padding: var(--s4); overflow-wrap: anywhere; }
+.mx-tile .help-tip { min-height: 0; }
+.mx-tile h3 { font-size: var(--t-base); }
+.mx-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--s1); }
+.mx-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); gap: var(--s3); margin-top: var(--s3); }
+.mx-cell { min-width: 0; font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
+.mx-cell .spark { width: 100%; margin-block: var(--s1); }
+.mx-wide { grid-column: 1 / -1; }
+button.mx-value { background: transparent; padding: var(--s1) 0; color: var(--accent); font-size: var(--t-sm); border: none; min-height: 0; }
+.mx-cell > .mx-row:first-child button.mx-value { font-size: var(--t-xl); font-weight: 600; }
+button.mx-value:hover, button.mx-value[aria-expanded="true"] { text-decoration: underline; }
+.mx-tile:has(.mx-detail:not(:empty)) { grid-column: 1 / -1; }
+.mx-detail:not(:empty) { margin-top: var(--s4); }
