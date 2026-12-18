@@ -44,7 +44,7 @@ fam() {
 	os_release rocky "rhel centos fedora" 9.4
 	fam 'command() { if [[ "$1" == "-v" ]]; then case "$2" in curl | wget) return 0 ;; *) return 1 ;; esac; else builtin command "$@"; fi; }
 		pkg_install_base' >/dev/null
-	grep -q '^dnf install -y gnupg2 jq git openssl logrotate iproute sudo ca-certificates$' "$CALLS"
+	grep -q '^dnf install -y gnupg2 jq python3 git openssl logrotate iproute sudo ca-certificates$' "$CALLS"
 }
 
 @test "dnf: nothing is installed when every base tool is there" {
