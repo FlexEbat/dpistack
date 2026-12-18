@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v200** (2026-12-18)
-**Program version: v0.133.0**
+**Document version: v201** (2026-12-18)
+**Program version: v0.133.1**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Keep the five most recent entries. Older versions are in the Git history.
+- v0.133.1: Configs keeps the selected file and its version when reads finish out of order (18.116).
 - v0.133.0: Task 99 (18.115). Metrics v2 adds five groups with Host always visible and account preferences for the other groups.
 - v0.132.0: Task 98 (18.114). Tests v2 adds a check catalogue, recent results, daily verification and custom probes.
 - v0.131.0: Task 97 (18.113). Panel exceptions retain alerts and show their impact.
 - v0.130.0: Task 96 (18.112). Alerts v2 adds a ranged inbox, notes, an ATT&CK matrix, channel routing, quiet hours, delivery history and channel tests.
-- v0.129.0: Task 95 (18.111). Rules v3 adds 20 templates, live checks, keyword help, explanations, form editing, seven-day alert counts and offline draft replay.
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v201: v0.133.1. Config editor lifetime and browser regression coverage (18.116, D488).
 - v200: v0.133.0. Grouped metrics and account preferences (18.115, D484).
 - v199: v0.132.0. Tests v2 and the verification timer (18.114, D481).
 - v198: v0.131.0. Panel exceptions, preview and suppressed history (18.113, D478).
 - v197: v0.130.0. Alerts v2 adds a ranged inbox, notes, an ATT&CK matrix, channel routing, quiet hours, delivery history and channel tests. (18.112, D474)
-- v196: v0.129.0. Rules v3 adds 20 templates, live checks, keyword help, explanations, form editing, seven-day alert counts and offline draft replay. (18.111, D470)
 
 ---
 
@@ -4822,3 +4822,11 @@ The groups use these names. Byte counts use bytes, percentages use 0 to 100 and 
 - Pipeline has growth in bytes/hour, freshness by file modification time, events per second by type and redis length alongside eve_size and disk.
 - Traffic has app and country in bits/s by application and country code, queries per second and nx percentage.
 - Alerts and panel has severity per minute by severity number, p50 and p95 in milliseconds and sessions alongside original cpu and rss.
+
+### 18.116 Config editor and CI (v0.133.1)
+
+Two main branch runs lost YAML highlighting after previous visits to Configs. Delaying the first file response reproduced both duplicate editors and the wrong content under the selected filename.
+
+| Decision | Contract |
+| --- | --- |
+| D488 | Each visit owns one editor. Destroy it on exit and discard pending reads from earlier selections and visits. Enable editing and saving only after the selected file loads. Load app.css in the shadow root for syntax colours. The browser check requires one editor and a fixture key with the expected token class and a colour distinct from plain text for each format. The interface test checks the content and If-Match header after a delayed response. The HTTPS notice check probes the disabled button at dialog opening so that slow interactions cannot exhaust the countdown first. No API changes. |
