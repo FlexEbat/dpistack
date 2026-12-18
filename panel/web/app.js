@@ -489,7 +489,7 @@ const SCREENS = {
   metrics: () =>
     startMetrics(
       api,
-      { error: $("metrics-error"), ranges: $("mx-ranges"), charts: $("mx-charts"), customHours: $("mx-custom-hours"), customApply: $("mx-custom-apply"), rangeHint: $("mx-range-hint") },
+      { prefs: prefsSync, error: $("metrics-error"), ranges: $("mx-ranges"), charts: $("mx-charts"), customHours: $("mx-custom-hours"), customApply: $("mx-custom-apply"), rangeHint: $("mx-range-hint") },
       showLogin,
     ),
   events: () =>

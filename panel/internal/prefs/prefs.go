@@ -18,9 +18,13 @@ import (
 // Allowed names every key and the values it may hold. Anything else is
 // refused, so the file cannot become a place to keep arbitrary text.
 var Allowed = map[string][]string{
-	"theme":      {"light", "dark", "system"},
-	"lang":       {"en", "ru"},
-	"system_box": {"0", "1"},
+	"metrics_suricata": {"0", "1"},
+	"metrics_pipeline": {"0", "1"},
+	"metrics_traffic":  {"0", "1"},
+	"metrics_alerts":   {"0", "1"},
+	"theme":            {"light", "dark", "system"},
+	"lang":             {"en", "ru"},
+	"system_box":       {"0", "1"},
 	// geo is how much of the origin and owner of an address the screens show
 	// beside it: nothing, the country, the owner of the network, or both with the city.
 	"geo": {"off", "country", "owner", "full"},

@@ -3,6 +3,10 @@
 // tested without a page.
 
 export const VALUES = {
+  metrics_suricata: ["0", "1"],
+  metrics_pipeline: ["0", "1"],
+  metrics_traffic: ["0", "1"],
+  metrics_alerts: ["0", "1"],
   theme: ["light", "dark", "system"],
   lang: ["en", "ru"],
   system_box: ["0", "1"],

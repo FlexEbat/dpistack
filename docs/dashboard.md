@@ -51,6 +51,12 @@ When the dashboard is opened over plain HTTP (the address starts with `http://`)
 | Security | tabs: the security check of the panel and the host (access mode, default ports, rule files, secret files, accounts that do not sign in, TLS and the second factor) and, for a user who may manage users, Users and roles; a note recommends HTTPS while the page is open over plain HTTP |
 | Account | tabs: Profile (name, role, permissions and second factor, read only), Sign in (password and second factor), Sessions, Tokens, Sign in history, Preferences and My activity (your own last 50 entries of the audit log, for every role) |
 
+## Reading Metrics
+
+Host stays open. Expand or collapse Suricata, Pipeline, Traffic, and Alerts and panel independently. The panel saves each choice for your account. Choose a value to see its detailed chart. Use the question mark for help interpreting the reading.
+
+The panel samples every 30 seconds and keeps 24 hours. A dash means a sample is unavailable. Rates need two readings after a restart. Traffic reflects completed flows and country labels require GeoIP. The engine memory tile sums reported flow, TCP and reassembly allocations. Detection time appears only when the engine reports it. For longer history of exported metrics, configure `METRICS_BACKEND` and Grafana.
+
 ## The Settings screen
 
 The screen is built from the settings schema that the program itself serves, so it shows exactly the keys the installed version knows: what used to be split between the installer and the control command is now in one place.

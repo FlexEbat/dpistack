@@ -158,3 +158,21 @@ func TestStartIsOneOfTheScreens(t *testing.T) {
 		t.Errorf("start = %q, want account", got)
 	}
 }
+
+func TestMetricFoldsBelongToOneAccount(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "prefs.json")
+	s := &Store{File: f}
+	for _, group := range []string{"suricata", "pipeline", "traffic", "alerts"} {
+		key := "metrics_" + group
+		if err := s.Set("alice", map[string]string{key: "0"}); err != nil {
+			t.Fatal(err)
+		}
+		restored := &Store{File: f}
+		if restored.Get("alice")[key] != "0" || restored.Get("bob")[key] != "" {
+			t.Fatal("wrong account", group)
+		}
+	}
+	if s.Set("alice", map[string]string{"metrics_host": "0"}) == nil {
+		t.Fatal("host cannot be closed")
+	}
+}

@@ -18,6 +18,7 @@ const WAIT_MS = 2500;
 // fetch helper (it throws on an error status); theme and i18n are the modules.
 export function start({ api, theme, i18n, storage, wait = WAIT_MS, onGeo = () => {}, onTips = () => {}, onRange = () => {} }) {
   let active = true;
+  const metrics = {};
   const notify = (v) => {
     try {
       onGeo(v);
@@ -62,6 +63,9 @@ export function start({ api, theme, i18n, storage, wait = WAIT_MS, onGeo = () =>
       const got = await api("/api/me/prefs");
       if (!active) return;
       const { apply, upload } = plan(got && got.prefs, local());
+      for (const [k, v] of Object.entries(apply)) {
+        if (k.startsWith("metrics_") && !(k in metrics)) metrics[k] = v;
+      }
       if (apply.theme) theme.set(apply.theme);
       if (apply.lang) await i18n.setLang(apply.lang);
       if (apply.system_box) {
@@ -127,9 +131,11 @@ export function start({ api, theme, i18n, storage, wait = WAIT_MS, onGeo = () =>
 
   return {
     ready,
+    metrics,
     // save tells the server about one change the user made.
     save(key, value) {
       if (!active || !valid(key, value)) return;
+      if (key.startsWith("metrics_")) metrics[key] = value;
       put({ [key]: value }).catch(() => {});
     },
     stop() {
