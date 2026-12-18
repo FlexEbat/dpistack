@@ -313,3 +313,26 @@ func TestTestsNeedASession(t *testing.T) {
 		}
 	}
 }
+
+func TestCatalogueAndCustomPermissions(t *testing.T) {
+	e := usersEnv(t)
+	for _, r := range []struct{ method, path string }{
+		{"POST", "/api/tests/once"}, {"POST", "/api/tests/custom"}, {"GET", "/api/tests/custom"}, {"DELETE", "/api/tests/custom/custom-0123456789abcdef"}, {"POST", "/api/tests/custom-0123456789abcdef"},
+	} {
+		if !isForbidden(e.as("an", r.method, r.path, "{}")) {
+			t.Errorf("analyst allowed on %s", r.path)
+		}
+	}
+	if !isForbidden(e.as("op", "POST", "/api/tests/delivery-mail", "")) {
+		t.Error("operator sent a channel test")
+	}
+	c := newOpsCtl(t)
+	env := setup(t, withOpsCtl(c))
+	cookies, csrf := env.login()
+	for _, name := range []string{"dns", "http", "icmp", "fresh", "ndpi", "geoip", "packets", "disk", "clock", "cert", "backup", "ips", "local", "known"} {
+		w := send(env, "POST", "/api/tests/"+name, "", cookies, csrf)
+		if w.Code != 200 || !c.called(t, "test "+name+" --json") {
+			t.Errorf("%s: %d %s", name, w.Code, w.Body)
+		}
+	}
+}

@@ -183,6 +183,8 @@ The file is made by `scripts/gen-config-doc.sh` from the key schema; do not edit
 
 | Key | Values | Default | Change | Description |
 | --- | --- | --- | --- | --- |
+| `TEST_SCHEDULE` | string | `off` | light | Daily checks at HH:MM on the sensor clock, or off. (advanced) |
+| `TEST_KNOWN_ALERT` | yes \| no | `no` | light | Allow the live alert check to contact http://testmynids.org/uid/index.html. (advanced) |
 | `TEST_HTTPS_URL` | string | `https://example.com` | light | Address for the HTTPS check on the Tests screen. (advanced) |
 | `TEST_BT_LIVE` | yes \| no | `no` | light | Also replay the BitTorrent file out of the capture interface and look for an alert in the live log. Adds one small test rule (sid 9000100) to Suricata. (advanced) |
 | `TEST_ON_INSTALL` | yes \| no | `yes` | light | Run the checks after installation. (advanced) |

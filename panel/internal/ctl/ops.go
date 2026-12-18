@@ -4,28 +4,47 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 )
 
-// TestTimeout bounds `test all`: an offline BitTorrent check, then an HTTPS
-// request (curl --max-time 15) and the wait for its event.
-const TestTimeout = 3 * time.Minute
+// Allow time for bounded live probes and offline replays.
+const TestTimeout = 5 * time.Minute
 
 // IfaceTimeout bounds `iface add|remove`, which runs reconfigure.
 const IfaceTimeout = 3 * time.Minute
 
-// TestRun runs `test <which> --json` and returns its stdout. A test that
-// failed makes ctl exit 1 but still print the results; that is an
-// *ExitError whose Output holds them, and the caller decides.
-func (r *Runner) TestRun(ctx context.Context, which string) ([]byte, error) {
-	switch which {
-	case "bittorrent", "https", "all":
-	default:
-		return nil, fmt.Errorf("ctl: test %q is not allowed", which)
+var customID = regexp.MustCompile(`^custom-[0-9a-f]{16}$`)
+
+func IsTest(name string) bool {
+	switch name {
+	case "bittorrent", "https", "capture", "all", "packets", "fresh", "local", "known", "dns", "http", "icmp", "ndpi", "geoip", "ips", "disk", "clock", "cert", "backup", "delivery-log", "delivery-tg", "delivery-mail", "delivery-webhook", "delivery-syslog", "once":
+		return true
 	}
-	return r.runWith(ctx, maxOutput, TestTimeout, nil, "test", which, "--json")
+	return customID.MatchString(name)
+}
+
+// TestRun passes a one-time check on stdin only. A failed check still
+// returns the result array, with exit code 1.
+func (r *Runner) TestRun(ctx context.Context, which string, body []byte) ([]byte, error) {
+	if !IsTest(which) {
+		return nil, fmt.Errorf("ctl: invalid test")
+	}
+	return r.runWith(ctx, maxOutput, TestTimeout, body, "test", which, "--json")
+}
+
+func (r *Runner) TestData(ctx context.Context, action, id string, body []byte) ([]byte, error) {
+	switch action {
+	case "list", "history", "add":
+		return r.runWith(ctx, 16*maxOutput, callTimeout, body, "test", action, "--json")
+	case "remove":
+		if customID.MatchString(id) {
+			return r.runWith(ctx, maxOutput, callTimeout, nil, "test", "remove", id)
+		}
+	}
+	return nil, fmt.Errorf("ctl: invalid test action")
 }
 
 // IfaceList runs `iface list`: the interfaces in IFACES, one per line.

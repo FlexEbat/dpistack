@@ -1,5 +1,7 @@
 {
  "texts": [
+  "tls.sni",
+  "https://example.org/",
     "threshold gen_id 1, sig_id 0, type limit, track by_0, count 0, seconds 0",
     ", track by_0, ip 0",
     "suppress gen_id 1, sig_id 00",

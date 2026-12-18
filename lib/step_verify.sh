@@ -319,6 +319,15 @@ verify_record() {
 		echo ']}'
 	} | atomic_write "$file"
 	chmod 0644 "$file"
+	local history cutoff
+	history=$(path_tests_history)
+	cutoff=$(date -u -d '90 days ago' +%FT%TZ)
+	{
+		if [[ -f "$history" ]]; then tail -n 9999 "$history"; fi
+		printf '%s\n' "${keep[-1]}"
+	} |
+		jq -Rc --arg since "$cutoff" 'fromjson? | objects | select(.timestamp >= $since)' | atomic_write "$history"
+	chmod 0600 "$history"
 }
 
 # verify_run <json:0|1> <name...> - runs the tests in order, records
@@ -329,7 +338,10 @@ verify_run() {
 	((json)) && printf '['
 	for name in "$@"; do
 		t0=$(($(date +%s%N) / 1000000))
-		"verify_test_$name"
+		case "$name" in
+		bittorrent | https | capture) "verify_test_$name" ;;
+		*) verify_catalogue "$name" ;;
+		esac
 		ms=$(($(date +%s%N) / 1000000 - t0))
 		verify_record "$name" "$VERIFY_STATUS" "$VERIFY_DETAIL" "$ms"
 		if [[ "$VERIFY_STATUS" == "fail" ]]; then
@@ -388,4 +400,239 @@ step_verify_plan() {
 	else
 		echo "verify: TEST_ON_INSTALL=no, the tests do not run"
 	fi
+}
+
+# Validate the same document for saving and running. Resolve once and pin
+# the approved address in curl. Never follow redirects or read a curlrc.
+verify_probe() {
+	local mode="$1" doc="$2" seconds="${3:-30}"
+	timeout "$((seconds + 1))" python3 -I - "$mode" "$(path_suricata_eve_json)" "$seconds" 3<<<"$doc" <<'PY'
+import ipaddress
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from urllib.parse import urlsplit
+
+mode, path, budget = sys.argv[1:]
+def stop(reason):
+    print(reason)
+    sys.exit(1)
+
+try:
+    spec = json.load(os.fdopen(3))
+    required = {'name','kind','address','event','field','value'}
+    if not isinstance(spec,dict) or set(spec)-required-{'timeout'} or not all(
+            isinstance(spec.get(k),str) and 0<len(spec[k])<=253 and spec[k].isprintable() for k in required):
+        stop('Invalid check fields')
+    delay = spec.setdefault('timeout',15)
+    if type(delay) is not int or not 1<=delay<=30 or not spec['name'].strip() or len(spec['name'])>64:
+        stop('Use a name of 1 to 64 characters and a timeout of 1 to 30 seconds')
+    kind, address = spec['kind'], spec['address']
+    event, field, target = spec['event'],spec['field'],spec['value']
+    if kind=='http':
+        url=urlsplit(address)
+        host=url.hostname
+        if not host or not address.startswith(('http://','https://')) or url.netloc.lower()!=host or url.query or url.fragment or not re.fullmatch(r"/[a-zA-Z0-9._~/-]*|",url.path):
+            stop('Use an HTTP or HTTPS address without credentials, port, query or fragment')
+        expected=('tls','sni') if url.scheme=='https' else ('http','hostname')
+    elif kind=='dns':
+        host=address
+        expected=('dns','rrname')
+    elif mode=='internal' and kind in ('icmp','known'):
+        host=address
+        expected=('alert','signature_id') if kind=='known' else ('icmp','dest_ip')
+    else:
+        stop('Unsupported check kind')
+    if not re.fullmatch(r'(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}',host) or (event,field)!=expected:
+        stop('Check the host and expected event field')
+    if mode=='validate':
+        print(json.dumps(spec))
+        sys.exit()
+except (ValueError,TypeError,RecursionError):
+    stop('Invalid check document')
+
+deadline=time.monotonic()+min(delay,int(budget))
+def run(*cmd):
+    try:
+        p=subprocess.run(cmd,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
+                         timeout=max(.01,deadline-time.monotonic()),check=True)
+        return p.stdout.decode('ascii','replace')
+    except (OSError,subprocess.SubprocessError):
+        stop('Request failed or timed out')
+
+try:
+    stream=open(path,'rb')
+    stream.seek(0,2)
+except OSError:
+    stop('No readable eve.json')
+if kind=='dns':
+    run('getent','ahostsv4',host)
+else:
+    found=run('getent','ahostsv4',host).split()
+    if not found:
+        stop('No IPv4 address')
+    ip=ipaddress.ip_address(found[0])
+    if not ip.is_global and not any(ip in ipaddress.ip_network(net) for net in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')):
+        stop('Unsafe destination')
+    if ip.is_multicast or ip.is_reserved or str(ip)=='168.63.129.16':
+        stop('Unsafe destination')
+    if kind=='icmp':
+        target=str(ip)
+        run('ping','-n','-c','1','-W','3',target)
+    else:
+        if kind=='known':
+            address='http://testmynids.org/uid/index.html'
+        port=443 if address.startswith('https:') else 80
+        run('curl','-q','-sS','--globoff','--noproxy','*','--proto','=http,https',
+            '--resolve','%s:%s:%s'%(host,port,ip),'--max-time',str(delay),'-o','/dev/null','--',address)
+while time.monotonic()<deadline:
+    pos=stream.tell()
+    line=stream.readline(1048576)
+    if not line.endswith(b'\n'):
+        if len(line)<1048576:
+            stream.seek(pos)
+            try:
+                st=os.stat(path)
+                if st.st_ino!=os.fstat(stream.fileno()).st_ino or st.st_size<pos:
+                    stream.close()
+                    stream=open(path,'rb')
+            except OSError:
+                pass
+            time.sleep(.15)
+        continue
+    try:
+        row=json.loads(line)
+        if kind=='icmp':
+            hit=row.get('proto')=='ICMP' and row.get('dest_ip')==target and row.get('icmp_type')==8
+        else:
+            body=row.get(event,{})
+            values=[body.get(field)]
+            if event=='dns':
+                values.extend(q.get('rrname') for q in body.get('queries',[]) if isinstance(q,dict))
+            hit=row.get('event_type')==event and any(str(v).lower().rstrip('.')==target.lower().rstrip('.') for v in values if v is not None)
+        if hit:
+            print('Observed %s event with matching %s'%(event,field))
+            sys.exit()
+    except (ValueError,TypeError,AttributeError,RecursionError):
+        continue
+stop('Request completed but no matching event appeared in eve.json')
+PY
+}
+
+verify_live() {
+	local name="$1" doc="" mode=internal wait="$VERIFY_WAIT" out
+	case "$name" in
+	dns) doc='{"name":"dns","kind":"dns","address":"example.org","event":"dns","field":"rrname","value":"example.org"}' ;;
+	http) doc='{"name":"http","kind":"http","address":"http://example.org/","event":"http","field":"hostname","value":"example.org"}' ;;
+	icmp)
+		command -v ping >/dev/null || {
+			verify_set skip "ping is not installed"
+			return
+		}
+		doc='{"name":"icmp","kind":"icmp","address":"example.org","event":"icmp","field":"dest_ip","value":"resolved"}'
+		;;
+	known)
+		[[ "$(conf_get TEST_KNOWN_ALERT no)" == yes ]] || {
+			verify_set skip "External alert check is off"
+			return
+		}
+		doc='{"name":"known","kind":"known","address":"testmynids.org","event":"alert","field":"signature_id","value":"2100498"}'
+		;;
+	*)
+		mode=custom
+		if [[ "$name" == once ]]; then doc="$VERIFY_ONCE"; else doc=$(jq -c 'del(.id)' "$(path_tests_dir)/$name.json") || {
+			verify_set fail "Check not found"
+			return
+		}; fi
+		wait=30
+		;;
+	esac
+	if out=$(verify_probe "$mode" "$doc" "$wait"); then
+		verify_set pass "$out"
+	else
+		verify_set fail "${out:-The probe timed out}"
+	fi
+}
+
+verify_catalogue() {
+	local name="$1" file value age res sid
+	case "$name" in
+	dns | http | icmp | known | custom-* | once) verify_live "$name" ;;
+	fresh)
+		file=$(path_suricata_eve_json)
+		if [[ ! -s "$file" ]]; then
+			verify_set fail "No EVE events"
+			return
+		fi
+		age=$(($(date +%s) - $(stat -c %Y "$file")))
+		if ((age >= 0 && age <= 120)); then verify_set pass "EVE updated $age seconds ago"; else verify_set fail "EVE age: $age seconds"; fi
+		;;
+	packets)
+		value=$(tail -c 8388608 "$(path_suricata_eve_json)" 2>/dev/null | jq -Rn '[inputs|fromjson?|select(.event_type=="stats")|.stats.capture.kernel_packets|numbers] | if length>=2 then .[-1]-.[-2] else empty end')
+		if [[ -z "$value" ]] || ((value < 0)); then verify_set skip "Need two consecutive capture counters"; elif ((value)); then verify_set pass "$value packets since the previous statistics event"; else verify_set fail "No packets between the last two statistics events"; fi
+		;;
+	ndpi)
+		if ! verify_plugin_loaded; then
+			verify_set skip "nDPI plugin is not installed"
+		elif suricata --list-keywords=csv 2>/dev/null | grep -F 'ndpi-protocol' >/dev/null; then
+			verify_set pass "Suricata reports ndpi-protocol"
+		else verify_set fail "Suricata did not report the nDPI keyword"; fi
+		;;
+	geoip)
+		file="$(geoip_dir)/current/country.mmdb"
+		if [[ ! -s "$file" ]] || ! command -v mmdblookup >/dev/null; then
+			verify_set skip "Need a country database and mmdblookup"
+		elif value=$(mmdblookup --file "$file" --ip 1.1.1.1 country iso_code 2>/dev/null | grep -oE '"[A-Z]{2}"'); then
+			verify_set pass "1.1.1.1: $value"
+		else verify_set fail "Country lookup failed"; fi
+		;;
+	local | ips)
+		local -a args=(--json)
+		if [[ "$name" == local ]]; then
+			sid=$(sed -nE '/^[[:space:]]*(alert|drop) /s/.*sid:[[:space:]]*([0-9]+);.*/\1/p' "$(path_suricata_local_rules)" 2>/dev/null | head -1)
+			[[ -n "$sid" ]] || {
+				verify_set skip "No enabled local rule"
+				return
+			}
+			args+=(--sid "$sid")
+		fi
+		if ! res=$(ips_test "${args[@]}" 2>/dev/null); then
+			verify_set fail "Offline replay failed"
+		elif ! jq -e '.ran' <<<"$res" >/dev/null; then
+			if jq -e 'has("loaded")' <<<"$res" >/dev/null; then verify_set fail "Suricata replay failed"; else verify_set skip "Offline replay unavailable"; fi
+		elif [[ "$name" == ips ]]; then
+			verify_set pass "$(jq -r '.would_drop' <<<"$res") rules would drop packets"
+		elif jq -e --argjson sid "$sid" '.matched|any(.sid==$sid)' <<<"$res" >/dev/null; then
+			verify_set pass "Matched local SID $sid"
+		else verify_set fail "Local SID $sid did not match the sample"; fi
+		;;
+	disk)
+		value=$(df -Pm "$(path_state_dir)" | awk 'NR==2 {print $4}')
+		if [[ "$value" =~ ^[0-9]+$ ]] && ((value >= 1024)); then verify_set pass "$value MiB available"; else verify_set fail "Less than 1 GiB available or disk unreadable"; fi
+		;;
+	clock)
+		if ! value=$(timedatectl show -p NTPSynchronized --value 2>/dev/null); then
+			verify_set skip "Time service unavailable"
+		elif [[ "$value" == yes ]]; then verify_set pass "Clock synchronized"; else verify_set fail "Clock is not synchronized"; fi
+		;;
+	cert)
+		file="$(path_panel_tls_cert)"
+		[[ -r "$file" ]] || {
+			verify_set skip "No panel certificate"
+			return
+		}
+		if openssl x509 -in "$file" -checkend 604800 -noout >/dev/null 2>&1; then verify_set pass "Panel certificate valid for more than seven days"; else verify_set fail "Certificate invalid or expiring within seven days"; fi
+		;;
+	backup)
+		file=$(backup_scheduled_dir)
+		value=$(find "$file" -maxdepth 1 -type f -name 'dpistack-backup-*.tar.gz*' -printf '%T@\n' 2>/dev/null | sort -rn | head -1)
+		if [[ -z "$value" ]]; then verify_set skip "No scheduled backup found"; else verify_set pass "Last backup: $((($(date +%s) - ${value%.*}) / 3600)) hours ago"; fi
+		;;
+	delivery-*)
+		if (cmd_alerts test "${name#delivery-}") >/dev/null 2>&1; then verify_set pass "Test message accepted"; else verify_set fail "Check delivery history in Alerts"; fi
+		;;
+	esac
 }

@@ -62,6 +62,7 @@ SCHEMA_PATTERN[RULES_GROUPS]="^${_word}(,${_word})*\$"
 SCHEMA_PATTERN[GEOIP_UPDATE_CALENDAR]='^[A-Za-z0-9*:/,. -]+$'
 SCHEMA_PATTERN[RULES_UPDATE_CALENDAR]='^[A-Za-z0-9*:/,. -]+$'
 SCHEMA_PATTERN[EVEBOX_ES_URL]="^https?://${_url}\$"
+SCHEMA_PATTERN[TEST_SCHEDULE]='^(off|([01][0-9]|2[0-3]):[0-5][0-9])$'
 SCHEMA_PATTERN[TEST_HTTPS_URL]="^https?://${_url}\$"
 SCHEMA_PATTERN[LAN_CIDR]="^(auto|${_cidr})(,(auto|${_cidr}))*\$"
 SCHEMA_PATTERN[CADDY_DOMAIN]='^([A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?)?$'
@@ -250,6 +251,8 @@ schema_init() {
 	_schema_add 'BACKUP_DIR|free|/var/backups/dpistack||advanced|watch|watch|light|no'
 	_schema_add 'BACKUP_AGE_RECIPIENT|free|||advanced|watch|watch|light|no'
 
+	_schema_add 'TEST_SCHEDULE|free|off||advanced|tests|watch|light|no'
+	_schema_add 'TEST_KNOWN_ALERT|enum|no|yes,no|advanced|tests|verify|light|no'
 	_schema_add 'TEST_HTTPS_URL|free|https://example.com||advanced|tests|verify|light|no'
 	_schema_add 'TEST_BT_LIVE|enum|no|yes,no|advanced|tests|suricata|light|no'
 	_schema_add 'TEST_ON_INSTALL|enum|yes|yes,no|advanced|tests|verify|light|no'
@@ -683,6 +686,7 @@ SCHEMA_SINCE_TABLE="
 0.64.0: PANEL_2FA_REQUIRED
 0.68.0: PANEL_2FA_GRACE_DAYS
 0.113.0: CAPTURE_TOPOLOGY
+0.132.0: TEST_SCHEDULE TEST_KNOWN_ALERT
 0.130.0: ALERT_ROUTES ALERT_MESSAGE ALERT_QUIET_HOURS EVE_ALERT_PAYLOAD
 0.115.0: CAPTURE_TUNNEL_TYPE CAPTURE_TUNNEL_LOCAL CAPTURE_TUNNEL_REMOTE CAPTURE_TUNNEL_KEY
 "

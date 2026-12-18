@@ -88,6 +88,10 @@ path_caddyfile() { echo "$(path_etc)/Caddyfile"; }
 path_caddy_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-caddy.service"; }
 path_caddy_data_dir() { echo "${DPISTACK_ROOT}/var/lib/dpistack-caddy"; }
 path_backup_service_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-backup.service"; }
+path_test_timer_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-tests.timer"; }
+path_test_service_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-tests.service"; }
+path_tests_history() { echo "$(path_state_dir)/tests-history.jsonl"; }
+path_tests_dir() { echo "${DPISTACK_ROOT}/etc/dpistack/tests.d"; }
 path_backup_timer_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-backup.timer"; }
 path_evebox_data_dir() { echo "${DPISTACK_ROOT}/var/lib/evebox"; }
 

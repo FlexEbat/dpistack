@@ -246,7 +246,7 @@ const SCREENS = {
     startTests(
       api,
       { error: $("tests-error"), buttons: $("tests-buttons"), note: $("tests-note"), result: $("tests-result") },
-      showLogin,
+      showLogin, me,
     ),
   ips: () =>
     startIps(

@@ -5,6 +5,7 @@
 # installs it. The service skips its run while the installer copy is
 # missing, see the ConditionPathExists lines in the template.
 
+TEST_TIMER="dpistack-tests.timer"
 WATCH_TIMER="dpistack-watch.timer"
 BACKUP_TIMER="dpistack-backup.timer"
 
@@ -84,7 +85,32 @@ watch_file_matches() {
 	[[ "$(printf '%s\n' "$2" | state_hash_content)" == "$(state_hash_content <"$1")" ]]
 }
 
+test_timer() {
+	local mode="$1" schedule="${CONF[TEST_SCHEDULE]:-off}" service timer
+	if [[ "$schedule" == off || "${CONF[SURICATA_ENABLE]:-yes}" != yes ]]; then
+		if [[ -f "$(path_test_timer_unit)" || -f "$(path_test_service_unit)" ]]; then
+			[[ "$mode" == apply ]] || return 1
+			[[ "${DRY_RUN:-0}" == 0 ]] || return 0
+			run systemctl disable --now "$TEST_TIMER" || return 1
+			rm -f "$(path_test_timer_unit)" "$(path_test_service_unit)"
+			run systemctl daemon-reload || return 1
+		fi
+		return 0
+	fi
+	[[ "$schedule" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || return 1
+	service=$(render_template "$SCRIPT_DIR/templates/dpistack-tests.service.tpl" "CTL_BIN=$(path_ctl_bin)") || return 1
+	timer=$(render_template "$SCRIPT_DIR/templates/dpistack-tests.timer.tpl" "SCHEDULE=$schedule") || return 1
+	if [[ "$mode" == check ]]; then
+		watch_file_matches "$(path_test_timer_unit)" "$timer" && watch_file_matches "$(path_test_service_unit)" "$service"
+		return
+	fi
+	write_rendered_file "$(path_test_service_unit)" "$service" || return 1
+	write_rendered_file "$(path_test_timer_unit)" "$timer" || return 1
+	run systemctl daemon-reload && run systemctl enable --now "$TEST_TIMER" && run systemctl restart "$TEST_TIMER"
+}
+
 step_watch_check() {
+	test_timer check || return 1
 	backup_units_check || return 1
 	if ! watch_enabled; then
 		[[ ! -f "$(path_watch_timer_unit)" && ! -f "$(path_watch_service_unit)" ]]
@@ -98,6 +124,7 @@ step_watch_check() {
 }
 
 step_watch_apply() {
+	test_timer apply || return 1
 	backup_units_apply || return 1
 	if ! watch_enabled; then
 		if [[ "${DRY_RUN:-0}" != "1" && (-f "$(path_watch_timer_unit)" || -f "$(path_watch_service_unit)") ]]; then

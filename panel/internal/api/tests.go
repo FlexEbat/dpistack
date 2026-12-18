@@ -5,11 +5,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"mime"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/FlexEbat/dpistack/panel/internal/auth"
 	"github.com/FlexEbat/dpistack/panel/internal/ctl"
 )
 
@@ -77,7 +81,7 @@ func parseTestResults(out []byte) ([]testResult, bool) {
 	return nil, false
 }
 
-// testsRun handles POST /api/tests/{bittorrent|https|all}. The answer is
+// testsRun handles POST /api/tests/{which}. The answer is
 // what `ctl test --json` printed: one object per test with a status of
 // pass, fail or skip. A test that failed is a result, not an error.
 //
@@ -86,9 +90,24 @@ func parseTestResults(out []byte) ([]testResult, bool) {
 // a time.
 func (s *server) testsRun(w http.ResponseWriter, r *http.Request) {
 	which := r.PathValue("which")
-	if which != "bittorrent" && which != "https" && which != "all" {
+	if !ctl.IsTest(which) {
 		writeError(w, http.StatusNotFound, "no such test")
 		return
+	}
+	if strings.HasPrefix(which, "delivery-") && !who(r).Has(auth.PermSettingsEdit) {
+		writeError(w, 403, "forbidden")
+		return
+	}
+	if (which == "once" || strings.HasPrefix(which, "custom-")) && !customOperator(r) {
+		writeError(w, 403, "forbidden")
+		return
+	}
+	var input []byte
+	if which == "once" {
+		input = checkDocument(w, r)
+		if input == nil {
+			return
+		}
 	}
 	if !s.ops.begin(&s.ops.testsRunning) {
 		writeError(w, http.StatusConflict, "tests are already running")
@@ -97,7 +116,7 @@ func (s *server) testsRun(w http.ResponseWriter, r *http.Request) {
 	defer s.ops.end(&s.ops.testsRunning)
 	_ = http.NewResponseController(w).SetWriteDeadline(s.cfg.Now().Add(testsAllowance))
 
-	out, err := s.cfg.Ctl.TestRun(context.WithoutCancel(r.Context()), which)
+	out, err := s.cfg.Ctl.TestRun(context.WithoutCancel(r.Context()), which, input)
 	var exit *ctl.ExitError
 	if errors.As(err, &exit) && exit.Code == 1 {
 		out, err = []byte(exit.Output), nil // some test failed: the results are still the answer
@@ -133,4 +152,54 @@ func (s *server) testsLast(w http.ResponseWriter, r *http.Request) {
 		"results": results,
 		"running": s.ops.testsAreRunning(),
 	})
+}
+
+func customOperator(r *http.Request) bool {
+	role := who(r).Role
+	return role == "operator" || role == "admin"
+}
+
+func checkDocument(w http.ResponseWriter, r *http.Request) []byte {
+	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if media != "application/json" {
+		writeError(w, 415, "Content-Type: application/json is required")
+		return nil
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+	if err != nil || !json.Valid(body) {
+		writeError(w, 400, "invalid check document")
+		return nil
+	}
+	return body
+}
+
+func (s *server) testData(w http.ResponseWriter, r *http.Request) {
+	action := "list"
+	var input []byte
+	id := r.PathValue("id")
+	switch {
+	case r.URL.Path == "/api/tests/history":
+		action = "history"
+	case !customOperator(r):
+		writeError(w, 403, "forbidden")
+		return
+	case r.Method == "DELETE":
+		if !strings.HasPrefix(id, "custom-") || !ctl.IsTest(id) {
+			writeError(w, 400, "invalid check ID")
+			return
+		}
+		action = "remove"
+	case r.Method == "POST":
+		action = "add"
+		input = checkDocument(w, r)
+		if input == nil {
+			return
+		}
+	}
+	out, err := s.cfg.Ctl.TestData(r.Context(), action, id, input)
+	if err != nil {
+		opError(w, err)
+		return
+	}
+	passJSON(w, out)
 }

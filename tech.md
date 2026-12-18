@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v198** (2026-12-17)
-**Program version: v0.131.0**
+**Document version: v199** (2026-12-17)
+**Program version: v0.132.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Keep the five most recent entries. Older versions are in the Git history.
+- v0.132.0: Task 98 (18.114). Tests v2 adds a check catalogue, recent results, daily verification and custom probes.
 - v0.131.0: Task 97 (18.113). Panel exceptions retain alerts and show their impact.
 - v0.130.0: Task 96 (18.112). Alerts v2 adds a ranged inbox, notes, an ATT&CK matrix, channel routing, quiet hours, delivery history and channel tests.
 - v0.129.0: Task 95 (18.111). Rules v3 adds 20 templates, live checks, keyword help, explanations, form editing, seven-day alert counts and offline draft replay.
 - v0.128.0: Task 94 (18.110). Mode adds a seven day drop rule review, category coverage, interface history and IDS presets.
-- v0.127.0: Task 94 (18.110). Mode shows how often TLS events include a server name.
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v199: v0.132.0. Tests v2 and the verification timer (18.114, D481).
 - v198: v0.131.0. Panel exceptions, preview and suppressed history (18.113, D478).
 - v197: v0.130.0. Alerts v2 adds a ranged inbox, notes, an ATT&CK matrix, channel routing, quiet hours, delivery history and channel tests. (18.112, D474)
 - v196: v0.129.0. Rules v3 adds 20 templates, live checks, keyword help, explanations, form editing, seven-day alert counts and offline draft replay. (18.111, D470)
 - v195: v0.128.0. Mode adds a seven day drop rule review, category coverage, interface history and IDS presets. (18.110, D467)
-- v194: v0.127.0. Mode shows how often TLS events include a server name. (18.110, D466)
 
 ---
 
@@ -352,6 +352,8 @@ The format is `KEY=value`, one per line, no quotes and no substitutions. The che
 | `BACKUP_AGE_RECIPIENT` | empty | an `age` public key (`age1...`); when set, scheduled backups are written as `.tar.gz.age` and the host cannot open them |
 | `DEVICE_NEW_NOTIFY` | `no` | `yes` sends a message when a private address appears for the first time; needs `HISTORY_ENABLE=yes` |
 | `DETECT_NOTIFY_MAX_PER_HOUR` `DETECT_NOTIFY_DEDUP_MIN` | `20` `60` | 1 to 1000 messages an hour; the same signature, source and destination once in 0 to 1440 minutes (0: no de-duplication) |
+| `TEST_SCHEDULE` | `off` | off or HH:MM daily on the sensor clock |
+| `TEST_KNOWN_ALERT` | `no` | yes permits a request to http://testmynids.org/uid/index.html |
 | `TEST_HTTPS_URL` | `https://example.com` | the URL of the live HTTPS test |
 | `TEST_BT_LIVE` | `no` | `yes` sends the pcap to a live interface with `tcpreplay` and adds one test rule (sid 9000100, `dpistack-test.rules`) to the live Suricata |
 | `TEST_ON_INSTALL` | `yes` | `yes` `no` |
@@ -461,7 +463,8 @@ The only place of the privileged actions of the panel and the watchdog. It works
 | `tokens revoke <id> [--user U]` | removes a token; with `--user` it must be that account's, otherwise (and for an id that is not 8 hex digits or is unknown) 5; audited |
 | `security check [--json]` | `{ts, checks:[{id,level,title,detail,fix}], counts:{ok,warn,crit,na}}`, seven items in this order: `access-mode`, `tls`, `default-ports`, `stale-users`, `two-factor`, `rules-files`, `secret-files` (`two-factor` is new in v0.66.0, 18.83); `level` is `ok`, `warn`, `crit` or `na`, and every item that is not ok or na has a `fix`; reads settings, the modes of files and the audit log, changes nothing, not audited (18.45) |
 | `mode-rollback`, `fw apply\|remove\|restore` | internal: the rollback by the timer and the `DPISTACK` chain (`dpistack-fw.service` calls `restore` at boot) |
-| `test bittorrent\|https\|all [--json]` | section 10 |
+| `test <check> [--json]` | section 10 and D481, including all and scheduled |
+| `test list\|history\|add\|once [--json]`, `test remove <id>` | D482. Add and once read JSON from stdin |
 | `health [--json]` | one run of the watchdog |
 | audit of verbs | every verb of this table that changes something (not `list`, `status`, `check`) appends a line to the audit log when it is run by hand (task 35) |
 | `diagnose [<part>]` | the parts that should run and do not: state, systemd exit status and the last 25 log lines; the installer runs the same after a step that is "partly applied" and at the end (v0.29.1) |
@@ -607,7 +610,9 @@ All answers are JSON, an error is `{"error":"text"}` with the code 4xx/5xx. All 
 | `GET /api/eve?type=&q=&since=&limit=` | `{available, reason?, file_present, types, events:[{id,type,time,event}]}`, newest first; `limit` 1-500 (50 by default), `since` in RFC 3339; with `EVE_FILE=no` `available` is false with a reason |
 | `GET /api/eve/stream?type=` | SSE: only the events that came after the connection and only of the chosen type; `data` is one object like in `events` above |
 | `GET /api/metrics?range=1h\|6h\|24h` | `{range, start, step, series:{pps,drops,cpu,rss,eve_size,disk:{unit, available, reason?, values:[number\|null]}}}`; every series is on one grid, `values[k]` covers `[start+k*step, start+(k+1)*step)`; the default range is `1h`, another one is a 400 |
-| `POST /api/tests/{bittorrent\|https\|all}` | a run, the answer is an array `[{name,status,detail,duration_ms}]` like `ctl test --json`; a failed test is a result (200), not an error; a second run while one runs is 409 |
+| `POST /api/tests/{which}` | a run, the answer is an array `[{name,status,detail,duration_ms}]` like `ctl test --json`; a failed test is a result (200), not an error; a second run while one runs is 409 |
+| `GET /api/tests/history` | view, latest results first, D482 |
+| `GET /api/tests/custom`, `POST /api/tests/custom`, `POST /api/tests/once`, `DELETE /api/tests/custom/{id}` | operator or admin with tests.run, D482 |
 | `GET /api/tests/last` | `{results:[{name,status,detail,duration_ms,timestamp}], running}`: the last result of each test from `tests-last.json`; no file or a damaged one is an empty list |
 | `GET /api/alerts?limit=&check=` | `{alerts:[{ts,check,from,to,detail}], checks, file_present}`: the lines of `events.jsonl`, newest first; `limit` 1-500 (100 by default), `check` filters by check, `checks` is the list of checks for the menu |
 | `GET /api/iface` | `{ifaces:[name]}`: `ctl iface list` |
@@ -715,7 +720,7 @@ The sections of the config screen (the "group" column is the column of `lib/sche
 | `access` | Access | `ACCESS_MODE`, `BIND_ADDR`, `LAN_CIDR`, `PANEL_PORT`, `PANEL_RUNTIME`, `NTOPNG_PORT`, `EVEBOX_PORT`, `NGINX_MANAGE`, `NGINX_TLS`, `NGINX_CERT`, `NGINX_KEY`, `FIREWALL_MANAGE` |
 | `metrics` | Metrics | `METRICS_EXPORT`, `METRICS_BACKEND`, `METRICS_BACKEND_RUNTIME`, `METRICS_BACKEND_PORT`, `METRICS_RETENTION`, `NODE_EXPORTER_*`, `GRAFANA_*` |
 | `watch` | Watch and alerts | `WATCH_ENABLE`, every `WATCH_*`, `ALERT_CHANNELS`, `ALERT_TG_CHAT_ID`, `ALERT_TG_TOKEN`, `ALERT_MAIL_TO`, `ALERT_MAIL_FROM`, `ALERT_SMTP_URL`, `ALERT_WEBHOOK_*`, `ALERT_SYSLOG_*`, `DETECT_NOTIFY*` |
-| `tests` | Tests | `TEST_HTTPS_URL`, `TEST_BT_LIVE`, `TEST_ON_INSTALL` |
+| `tests` | Tests | `TEST_SCHEDULE`, `TEST_KNOWN_ALERT`, `TEST_HTTPS_URL`, `TEST_BT_LIVE`, `TEST_ON_INSTALL` |
 | an action | Panel password | not a config key, kept only as a hash |
 
 `METRICS_TOKEN` is generated by the installer and is not edited in the menu.
@@ -775,7 +780,7 @@ The items:
 4a. **Preparing packages** (a "choose yourself" decision, v9; `prepare_packages`, does not change the config while everything is there). One `apt-get update` per run before the first install (the steps that add a repository update the index once more themselves). Then the base packages: `ca-certificates curl wget gnupg jq git openssl logrotate iproute2 sudo` (`sudo` is needed by `visudo` for the rule of the panel), on Ubuntu also `software-properties-common` (for `add-apt-repository`); a minimal image contains none of them. Then a check that the chosen source can give the component at all: `SURICATA_SOURCE=distro` without the `suricata` package in the repositories, `SURICATA_SOURCE=oisf` not on Ubuntu (the PPA is for Ubuntu only), `NDPI_SOURCE=pkg` without `libndpi-dev` are replaced by `source` with a message; the new value is written into `dpistack.conf` and the `applied` snapshot, and preflight runs again (the build needs 4 GB). If the component is already installed in any way, the value is not touched. `reconfigure` and `upgrade` also update the index before installing packages (`upgrade` used not to update it and did not notice an `apt-get` error).
 5. **The plan.** For every step `check` is called, a table and the `plan` lines are printed. With `--dry-run` the work ends here, code 0, `dpistack.conf` is not written.
 6. **Applying** in the order of the steps (including `selfinstall`, see the note at the start of section 5). On the screen there is one line per step: `[3/15] suricata ... done`, `no changes` or `error`; the details are in `install.log`. On every step: `apply`, then `check` again (the postcondition) and the result is written to `state`. Rendered files keep a hash; hand-edited ones are not overwritten without `--force`. A failed step stops the install: the name of the step, the reason and the command to continue `install.sh install --only <step>` are printed. The steps already applied stay, installed packages are not removed, the files changed by the failed step in this run are restored from `backups/`.
-7. **Verification.** The `verify` step runs `ctl test all` with `TEST_ON_INSTALL=yes`. A failed test does not cancel the install and goes into the report.
+7. **Verification.** The `verify` step runs BitTorrent and HTTPS with `TEST_ON_INSTALL=yes`. A failed test does not cancel the install and goes into the report.
 8. **The final report.** The addresses by `ACCESS_MODE` and `BIND_ADDR` (the panel, EveBox, ntopng, the metrics backend, Grafana), the result of the tests, where the configs and logs are, the `dpistack` command for further control (section 5.2), the `/metrics` token and a ready `scrape_config` line, the generated panel password (only if it was created, shown once), warnings (the topology, SELinux, a password over HTTP in `lan`, the first Grafana login `admin`/`admin`).
 
 The panel password: in the menu it is typed by hand and without it "Install" is unavailable. With `-y` it is taken from `DPISTACK_PANEL_PASSWORD`, and if the variable is absent a random one (24 characters) is generated and printed once in the report of a real install (with `--dry-run` it is neither generated nor printed). It is stored in plain form nowhere. It is changed by the control menu item "Panel password" (5.2) or by the command `ctl panel-passwd`.
@@ -1079,7 +1084,7 @@ The origin of the pcap: recorded once in task 0. A BitTorrent client with a lega
 
 The result of each test is written into `tests-last.json` (4.6). `--json` prints an array of objects `{"name","status","detail","duration_ms"}`.
 
-**`all`** runs both in turn. `verify` in the installer runs `all` with `TEST_ON_INSTALL=yes`, a failed test does not cancel the install and goes into the final report.
+**`all`** runs the built in checks listed in D481. The installer still runs only BitTorrent and HTTPS with `TEST_ON_INSTALL=yes`, a failed test does not cancel the install and goes into the final report.
 
 ---
 
@@ -1398,6 +1403,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 88 | Capture of a whole network: capture modes | **done** (18.104): visibility checks, gateway, bridge, tunnels and sender | v0.115.0 | 18.104 |
 | 89 | The top bar with five controls and a menu of languages | **done** (v0.82.0) (18.105) | v0.82.0 | 18.105 |
 | 90 | A menu of themes, like the menu of languages | **done** (v0.83.0) (18.106) | v0.83.0 | 18.106 |
+| 98 | Tests v2 | **done** (18.114). Catalogue, history, daily schedule and custom probes | v0.132.0 | 18.114 |
 | 96 | Alerts v2 | **done** (18.112). Inbox, ATT&CK matrix, rule coverage and notification delivery | v0.130.0 | 18.112 |
 | 95 | Rules v3 | **done** (18.111). Templates, editor, live checks, per-rule counts and offline draft replay | v0.129.0 | 18.111 |
 | 94 | Mode and Visibility | **done** (18.110). Mode, drop rule review, detection coverage, capture history, visibility checks and IDS presets | v0.128.0 | 18.110 |
@@ -4484,7 +4490,7 @@ The order puts the structure and the foundations first. The flow store (100) is 
 | 95 | Rules v3 **done** (18.111). Template files and their test, insert at the cursor, syntax language, live problems, completion, Explain, the form | L | 92 |
 | 96 | Alerts v2 **done** (18.112). The inbox detail pane, ATT&CK tags and matrix, the notification matrix, quiet hours, the delivery log, Test | L | 92 |
 | 97 | Exceptions v2 **done** (18.113). States, the impact preview, the panel level scope, the suppressed log and its counters, the engine scope | M | 96 |
-| 98 | Tests v2: the new live checks, the history, the schedule, custom checks | M | 96 |
+| 98 | Tests v2 **done** (18.114). Live checks, history, schedule and custom checks | M | 96 |
 | 99 | Metrics v2: five groups, the host collectors, the Host group without a fold | M | 92 |
 | 100 | The flow and alert store: the ingester, daily SQLite files, retention, the query layer under search and every table | XL | 92 |
 | 101 | Events as the EveBox replacement: the query syntax, the global search, the raw event, the checklist and its tests | L | 100, 96 |
@@ -4784,3 +4790,15 @@ The owner approved the following extensions under section 15.
 | D480 | The CLI and watchdog share a Python 3 matcher. Keep exceptions.json, suppressed.jsonl, suppressed-cursor.json and suppressed-counts.json under the state directory. Retain raw suppressed alerts for seven days and lifetime totals per exception. Notification eligibility estimates use the detection switch and severity before delivery limits. Import threshold lines as panel suppressions or engine limits. |
 
 **Verification.** A browser session on the isolated panel checked preview, creation, opening the editor and pausing. The page fit at 390, 768 and 1440 pixels. The watchdog fixture processed a matching pair and a near miss twice, retained one suppressed hit and counted only the near miss in the alert index.
+
+### 18.114 Task 98 — Tests v2 (v0.132.0)
+
+The owner approved these contract changes under section 15.
+
+| No | Decision |
+| --- | --- |
+| D481 | The catalogue runs bittorrent, https, packets, fresh, local, known, dns, http, icmp, ndpi, geoip, ips, disk, clock, cert and backup in order with all. Capture remains a separate mirror diagnostic. Delivery checks delivery-log, delivery-mail, delivery-tg, delivery-webhook and delivery-syslog are manual and require settings.edit and tests.run. Use the existing marked sender. Known skips unless TEST_KNOWN_ALERT=yes. Look for SID 2100498 from the [Suricata quickstart](https://docs.suricata.io/en/latest/quickstart.html). |
+| D482 | Read up to 10000 entries from private tests-history.jsonl under the state directory, newest first, at most 90 days old. Each uses the existing timestamped result fields. List returns schedule, known, live, url and checks. Save at most 20 documents under /etc/dpistack/tests.d with an assigned custom- ID of 16 hex digits. Add and once take name, kind (http or dns), address, event, field, value and optional timeout in seconds (1 to 30, default 15). Match http.hostname, tls.sni or dns.rrname in new EVE records. Pin the resolved IPv4 destination for HTTP, refuse local metadata and loopback addresses and do not follow redirects. Custom checks use operator or admin and tests.run. Each run uses the existing audit paths. |
+| D483 | TEST_SCHEDULE defaults to off. A time HH:MM installs dpistack-tests.timer and dpistack-tests.service using the sensor clock. The timer calls test scheduled, which adds saved checks to all. Failed runs use the check event of ALERT_ROUTES. The timer operates independently of WATCH_ENABLE. Disable it by setting off. |
+
+**Verification.** Use isolated installer roots and simulated network tools for live probes. Check age limits, stale events, malformed input, the twenty check limit, the delivery route, and timer creation and removal. In Chromium, sign in, run a DNS check once, save it, run the saved check and remove it. Verify widths of 390, 768 and 1440 pixels. Set a daily time in the panel, inspect the rendered unit and turn scheduling off.

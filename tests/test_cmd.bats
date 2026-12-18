@@ -52,6 +52,7 @@ FAKE
 	cat >"$FAKE_BIN/curl" <<'FAKE'
 #!/usr/bin/env bash
 echo "curl $*" >>"$FAKE_LOG"
+if [[ "$*" == *"http://example.org/"* ]]; then echo '{"event_type":"http","http":{"hostname":"example.org"}}' >>"$EVE";fi
 if [[ -n "${FAKE_CURL_SNI:-}" && -f "$EVE" ]]; then
 	echo "{\"event_type\":\"tls\",\"tls\":{\"sni\":\"$FAKE_CURL_SNI\"}}" >>"$EVE"
 fi
@@ -63,6 +64,16 @@ FAKE
 echo "tcpreplay $*" >>"$FAKE_LOG"
 echo '{"event_type":"alert","alert":{"signature":"ET P2P BitTorrent live"}}' >>"$EVE"
 FAKE
+	cat >"$FAKE_BIN/getent" <<'FAKE'
+#!/usr/bin/env bash
+echo "${TEST_IP:-93.184.216.34} STREAM $2"
+if [[ "$2" == example.org ]]; then echo '{"event_type":"dns","dns":{"queries":[{"rrname":"example.org"}]}}' >>"$EVE"; fi
+FAKE
+	cat >"$FAKE_BIN/ping" <<'FAKE'
+#!/usr/bin/env bash
+echo '{"event_type":"flow","proto":"ICMP","icmp_type":8,"dest_ip":"93.184.216.34"}' >>"$EVE"
+FAKE
+	printf '#!/bin/sh\nexit 1\n' >"$FAKE_BIN/timedatectl"
 	chmod +x "$FAKE_BIN"/*
 	FAKE_LOG="$(mktemp)"
 	export FAKE_LOG EVE
@@ -196,10 +207,10 @@ enable_p2p() {
 	done
 }
 
-@test "all runs both tests, a fail makes the code 1, skip alone keeps it 0" {
+@test "all runs the catalogue, a fail makes the code 1, skip alone keeps it 0" {
 	run "$CTL" test all --json
 	[ "$status" -eq 1 ]
-	[ "$(echo "$output" | jq 'length')" -eq 2 ]
+	[ "$(echo "$output" | jq 'length')" -eq 16 ]
 	[ "$(echo "$output" | jq -r '.[0].name')" = "bittorrent" ]
 
 	enable_p2p
@@ -340,7 +351,72 @@ NET
 	[[ "${lines[1]}" == *"1 of 2 events"*"2 local hosts"* ]]
 }
 
-@test "capture: it is not part of test all, which runs at install" {
+@test "capture: the optional mirror diagnostic is separate from all" {
 	run "$CTL" test all
 	[[ "$output" != *"capture:"* ]]
+}
+
+@test "catalogue probes observe fresh matching EVE records, known stays off and history expires" {
+	for which in dns http icmp; do
+		run "$CTL" test "$which" --json
+		[ "$status" -eq 0 ]
+		jq -e '.[0].status=="pass"' <<<"$output"
+	done
+	"$CTL" test known --json | jq -e '.[0].status=="skip"'
+	run grep 'testmynids' "$FAKE_LOG"
+	[ "$status" -ne 0 ]
+	echo '{"timestamp":"2000-01-01T00:00:00Z"}' >>"$DPISTACK_ROOT/var/lib/dpistack/tests-history.jsonl"
+	"$CTL" test history --json | jq -e 'length==4 and .[0].name=="known"'
+}
+
+@test "custom check add, list, run once, saved run, scheduled and delete" {
+	spec='{"name":"Sample","kind":"http","address":"http://example.org/","event":"http","field":"hostname","value":"example.org","timeout":2}'
+	id=$("$CTL" test add <<<"$spec" | jq -r .id)
+	[[ "$id" == custom-* ]]
+	"$CTL" test list --json | jq -e '.checks[0].name=="Sample" and .schedule=="off"'
+	"$CTL" test once --json <<<"$spec" | jq -e '.[0].status=="pass"'
+	"$CTL" test "$id" --json | jq -e '.[0].status=="pass"'
+	FAKE_CURL_SNI=example.com run "$CTL" test scheduled --json
+	jq -e --arg id "$id" '.[]|select(.name==$id and .status=="pass")' <<<"$output"
+	"$CTL" test remove "$id"
+	"$CTL" test list | jq -e '.checks==[]'
+}
+
+@test "invalid custom checks and unsafe destinations never send a request" {
+	spec='{"name":"Sample","kind":"http","address":"http://example.org/","event":"http","field":"hostname","value":"example.org","timeout":2}'
+	for bad in "${spec/http:/file:}" "${spec/example.org/user@example.org}" "${spec/:2\}/:31\}}" "${spec/hostname/user_agent}"; do
+		run "$CTL" test add <<<"$bad"
+		[ "$status" -eq 5 ]
+	done
+	TEST_IP=169.254.169.254 run "$CTL" test once --json <<<"$spec"
+	[ "$status" -eq 1 ]
+	[ ! -s "$FAKE_LOG" ]
+	run "$CTL" test remove '../../other'
+	[ "$status" -eq 5 ]
+}
+
+@test "custom checks stop at twenty and panel callers cannot start the timer command" {
+	local dir="$DPISTACK_ROOT/etc/dpistack/tests.d" i
+	mkdir -p "$dir"
+	for ((i = 1; i <= 20; i++)); do
+		printf '{}\n' >"$dir/custom-$i.json"
+	done
+	run "$CTL" test add <<<'{"name":"Sample","kind":"dns","address":"example.org","event":"dns","field":"rrname","value":"example.org"}'
+	[ "$status" -eq 5 ]
+	[[ "$output" == *"20 saved"* ]]
+	DPISTACK_CALLER=panel run "$CTL" test scheduled --json
+	[ "$status" -eq 5 ]
+}
+
+@test "scheduled failures reach the check route and a delivery check uses the marked sender" {
+	local watch="$DPISTACK_ROOT/usr/local/sbin/dpistack-watch"
+	mkdir -p "$(dirname "$watch")"
+	printf '#!/bin/sh\necho "$*" >>"$FAKE_LOG"\n' >"$watch"
+	chmod +x "$watch"
+	echo 'ALERT_ROUTES=check:log' >>"$DPISTACK_ROOT/etc/dpistack/dpistack.conf"
+	run "$CTL" test scheduled --json
+	[ "$status" -eq 1 ]
+	grep -Fxq -- '--failure check' "$FAKE_LOG"
+	"$CTL" test delivery-log --json | jq -e '.[0].status=="pass"'
+	grep -Fxq -- '--test-channel log' "$FAKE_LOG"
 }

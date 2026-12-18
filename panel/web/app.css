@@ -789,3 +789,22 @@ body[data-tour] #nav button[data-view]:not(.tour-lit) { opacity: 0.5; }
 #exc-list button { margin: 0.2rem; }
 #exc-rows summary { cursor: pointer; overflow-wrap: anywhere; padding: 0.6rem; }
 #exc-rows pre { max-height: 24rem; overflow: auto; }
+
+#tests-result { display: grid; gap: var(--s4); }
+#tests-note { white-space: pre-line; overflow-wrap: anywhere; }
+.check-editor { padding: var(--s4); margin-block: var(--s3); }
+.check-editor summary { cursor: pointer; font-weight: 600; }
+.check-editor .form-grid label { overflow-wrap: anywhere; min-width: 0; }
+.check-editor input[type=checkbox] { width: auto; justify-self: start; }
+.check-group { overflow: hidden; }
+.check-group h3 { margin: 0; padding: var(--s3) var(--s4); background: var(--well); }
+.check-row { border-top: 1px solid var(--edge); padding: var(--s3) var(--s4); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 9rem auto; align-items: center; gap: var(--s3); overflow-wrap: anywhere; }
+.check-row .muted { font-size: var(--t-sm); }
+.check-row .chip { font-size: var(--t-sm); }
+.check-trend { display: flex; gap: var(--s1); align-items: center; }
+.check-trend span { font-weight: 600; }
+@media (max-width: 920px) {
+  .check-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .check-row > :first-child, .check-row > :nth-child(2) { grid-column: 1 / -1; }
+  .check-row .toolbar { justify-content: flex-end; }
+}
