@@ -53,7 +53,7 @@ Use this mode when a switch, router or Linux host can send a copy to the sensor 
 | `dpistack reload suricata` | reload the rules without stopping |
 | `dpistack logs <component> [-n N] [--follow]` | the component log, N up to 1000 |
 | `dpistack health [--json]` | one watchdog run |
-| `dpistack test bittorrent\|https\|all [--json]` | check tests |
+| `dpistack test bittorrent\|https\|dns\|http\|icmp\|all [--json]` | check tests |
 | `dpistack test capture [--json]` | Check whether the sensor sees traffic between other hosts over the last 15 minutes. **Network → Capture visibility** shows the watchdog's latest result and check time. A warning means only this host's traffic, broadcast or multicast was seen. No usable events means the result is unknown. |
 | `dpistack diag` | a report for troubleshooting: platform, versions, config without secrets, services, logs |
 | `dpistack version` | the bundle version |
@@ -216,3 +216,16 @@ sudo dpistack backup restore dpistack-backup-20261104T100000Z.tar.gz
 ```
 
 `verify` fails when a byte of a file changed or the archive holds anything the manifest does not name. `restore` verifies the archive, checks the restored `dpistack.conf` against the schema and the restored Suricata files with `suricata -T`, and only then replaces the files; if any check fails nothing changes. The replaced files are kept in `/var/lib/dpistack/backups/`. `--dry-run` shows what would change (the accounts in `users.json` are not shown). After a restore run `sudo dpistack reconfigure`. The Backups screen (permission `backup.manage`, admin only by default) does the same, and a restore there always shows the difference first.
+
+
+## Scheduled and custom checks
+
+Choose a daily sensor time in Tests or set `TEST_SCHEDULE=04:00`. Set it to `off` to remove the timer. Installation still checks only BitTorrent and HTTPS. Running `dpistack test all` also sends DNS, HTTP and ICMP probes. Only `TEST_KNOWN_ALERT=yes` permits a request to `http://testmynids.org/uid/index.html`. Delivery tests are manual. Scheduled runs include saved checks and route failures through the `check` event in Alerts.
+
+An operator or administrator can run once or save up to 20 checks with a timeout of 1 to 30 seconds. For HTTP or HTTPS use a hostname without a port, credentials or query. The check looks for a matching new EVE event. Substitute `once` for `add` to run without saving.
+
+```sh
+printf '%s\n' '{"name":"Example","kind":"dns","address":"example.org","event":"dns","field":"rrname","value":"example.org","timeout":15}' | sudo dpistack test add
+sudo dpistack test list --json
+sudo dpistack test history --json
+```

@@ -676,8 +676,35 @@
   <div id="view-tests" hidden>
     <p id="tests-error" class="error" role="alert"></p>
     <div id="tests-buttons" class="toolbar"></div>
+    <details id="tests-plan" class="card check-editor">
+      <summary>Schedule and external checks</summary>
+      <div class="form-grid">
+        <label>Daily time on sensor <input id="tests-time" type="time"></label>
+        <label><input id="tests-known" type="checkbox"> Enable http://testmynids.org/uid/index.html</label>
+        <button id="tests-save-plan" type="button">Save schedule</button>
+        <button id="tests-off" type="button">Turn schedule off</button>
+      </div>
+      <p class="muted">Scheduled runs include saved checks and send failures through Alerts. Delivery tests are manual.</p>
+    </details>
+    <details id="tests-custom" class="card check-editor">
+      <summary>Add a custom check</summary>
+      <form class="form-grid" id="tests-form">
+        <label>Name <input id="tests-name" maxlength="64" required></label>
+        <label>Kind <select id="tests-kind"><option value="http">HTTP request</option><option value="dns">DNS lookup</option></select></label>
+        <label>Address <input id="tests-address" placeholder="https://example.org/" maxlength="253" required></label>
+        <label>Expected event <output id="tests-event">tls.sni</output></label>
+        <label>Expected value <input id="tests-value" maxlength="253" required></label>
+        <label>Timeout in seconds <input id="tests-timeout" type="number" min="1" max="30" value="15" required></label>
+        <button type="submit" value="once">Run once</button>
+        <button type="submit" value="save">Save</button>
+      </form>
+      <p class="muted">Use a DNS name or an HTTP or HTTPS address without credentials, query or port. Saving includes the check in scheduled runs.</p>
+    </details>
     <p id="tests-note" class="muted" aria-live="polite"></p>
     <section id="tests-result"></section>
+    <details class="card check-editor" id="tests-history"><summary>Run history</summary>
+      <div class="table-wrap" id="tests-log"></div>
+    </details>
   </div>
   <div id="view-alerts" hidden>
     <h2 data-help="alerts.center">Alert Center</h2>

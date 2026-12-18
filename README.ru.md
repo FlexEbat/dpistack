@@ -145,7 +145,8 @@ dpistack self-update [--check]            # update dpistack itself from its late
 dpistack rules-update | rules-sources | rules-group | rules-sid | rules-search
 dpistack iface list|add|remove
 dpistack mode ids|ips | mode-confirm
-dpistack test bittorrent|https|all
+dpistack test bittorrent|https|dns|http|icmp|all
+dpistack test history --json
 dpistack diag                             # отчёт для разбора проблем
 ```
 

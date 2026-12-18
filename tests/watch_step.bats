@@ -69,3 +69,17 @@ install_base() {
 	[ ! -e "$SERVICE" ]
 	! grep -q "enable --now dpistack-watch.timer" "$MOCK_CALLS_LOG"
 }
+
+@test "daily verification timer is independent of the watchdog, validates the time and can be removed" {
+	local timer="$DPISTACK_ROOT/etc/systemd/system/dpistack-tests.timer"
+	run install_base --set TEST_SCHEDULE=24:30
+	[ "$status" -ne 0 ]
+	[ ! -f "$timer" ]
+	install_base --set WATCH_ENABLE=no --set TEST_SCHEDULE=04:30
+	grep -Fxq 'OnCalendar=*-*-* 04:30:00' "$timer"
+	grep -q 'test scheduled$' "${timer%.timer}.service"
+	grep -q 'systemctl enable --now dpistack-tests.timer' "$MOCK_CALLS_LOG"
+	bash "$REPO_DIR/install.sh" reconfigure -y --set TEST_SCHEDULE=off
+	[ ! -f "$timer" ]
+	[ ! -f "${timer%.timer}.service" ]
+}

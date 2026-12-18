@@ -87,7 +87,8 @@ Usage: dpistack <command> [arguments]
   devices [--json]                   the private addresses seen, first and last day
   fw apply|remove|restore            DPISTACK chain (restore: at boot)
   panel-passwd                       panel password from stdin
-  test bittorrent|https|all [--json] check tests (section 10)
+  test <check>|all [--json]       run checks (section 10)
+  test list|history|add|once|remove <id>   add and once read JSON from stdin
   test capture [--json]      are other hosts seen, or only this machine
   health [--json]                    one watchdog run
   users list|add|passwd|role|disable|enable|remove  users of the panel (passwords on stdin)
@@ -1996,17 +1997,87 @@ cmd_rules_update() {
 # ------------------------------------------------------------------ test
 
 cmd_test() {
-	[[ $# -ge 1 && $# -le 2 ]] || fail 2 "test: bittorrent|https|capture|all [--json]"
-	local which="$1" json=0
-	if [[ $# -eq 2 ]]; then
-		[[ "$2" == "--json" ]] || fail 2 "test: unknown argument: $2"
+	local which="${1:-}" json=0 dir file doc id item
+	local -a names=() files=()
+	dir=$(path_tests_dir)
+	file=$(path_tests_history)
+	case "$which" in
+	history)
+		[[ $# == 1 || ($# == 2 && "$2" == --json) ]] || fail 2 "test history [--json]"
+		if [[ ! -s "$file" ]]; then
+			echo '[]'
+			return
+		fi
+		tail -n 10000 "$file" | jq -Rnc --arg since "$(date -u -d '90 days ago' +%FT%TZ)" '[inputs|fromjson?|objects|select(.timestamp >= $since)]|reverse'
+		return
+		;;
+	list)
+		[[ $# == 1 || ($# == 2 && "$2" == --json) ]] || fail 2 "test list [--json]"
+		for item in "$dir"/custom-*.json; do [[ -f "$item" ]] && files+=("$item"); done
+		jq -nc --arg schedule "$(conf_get TEST_SCHEDULE off)" --arg known "$(conf_get TEST_KNOWN_ALERT no)" --arg live "$(conf_get TEST_BT_LIVE no)" --arg url "$(conf_get TEST_HTTPS_URL https://example.com)" '{schedule:$schedule,known:($known=="yes"),live:($live=="yes"),url:$url,checks:[inputs]}' "${files[@]}" </dev/null
+		return
+		;;
+	esac
+	mkdir -p "$(path_state_dir)"
+	exec {check_fd}>"$(path_state_dir)/tests.lock"
+	flock -n "$check_fd" || fail 4 "tests are already running"
+	case "$which" in
+	add | once)
+		[[ $# == 1 || ($# == 2 && "$2" == --json) ]] || fail 2 "test add|once reads JSON on stdin"
+		doc=$(head -c 4097)
+		((${#doc} <= 4096)) || fail 5 "check too large"
+		doc=$(verify_probe validate "$doc") || fail 5 "invalid check: $doc"
+		if [[ "$which" == add ]]; then
+			if ! mkdir -p "$dir" || ! chmod 0700 "$dir"; then fail 1 "could not prepare tests.d"; fi
+			for item in "$dir"/custom-*.json; do [[ -f "$item" ]] && files+=("$item"); done
+			((${#files[@]} < 20)) || fail 5 "at most 20 saved checks"
+			id="custom-$(od -An -N8 -tx1 /dev/urandom | tr -d ' ')"
+			jq -c --arg id "$id" '.+{id:$id}' <<<"$doc" | atomic_write "$dir/$id.json" || fail 1 "could not save check"
+			chmod 0600 "$dir/$id.json"
+			cat "$dir/$id.json"
+			return
+		fi
+		# shellcheck disable=SC2034
+		VERIFY_ONCE="$doc"
+		;;
+	remove)
+		[[ $# == 2 && "$2" =~ ^custom-[a-f0-9]{16}$ ]] || fail 5 "invalid check id"
+		[[ -f "$dir/$2.json" ]] || fail 5 "no such check"
+		rm "$dir/$2.json" || fail 1 "could not remove check"
+		local last
+		last=$(path_tests_last_json)
+		if [[ -s "$last" ]]; then
+			local kept
+			kept=$(jq -r --arg id "$2" '[.results[]|select(.name!=$id)|tojson] | join(",\n")' "$last") || return 1
+			printf '{"results":[\n%s\n]}\n' "$kept" | atomic_write "$last"
+			chmod 0644 "$last"
+		fi
+		echo '{"ok":true}'
+		return
+		;;
+	esac
+	[[ $# -ge 1 && $# -le 2 ]] || fail 2 "test: check name [--json]"
+	if [[ $# == 2 ]]; then
+		[[ "$2" == --json ]] || fail 2 "test: unknown argument: $2"
 		json=1
 	fi
-	local -a names
 	case "$which" in
-	bittorrent | https | capture) names=("$which") ;;
-	all) names=("${VERIFY_TESTS[@]}") ;;
-	*) fail 5 "unknown test: $which" ;;
+	bittorrent | https | capture | packets | fresh | local | known | dns | http | icmp | ndpi | geoip | ips | disk | clock | cert | backup | delivery-log | delivery-mail | delivery-tg | delivery-webhook | delivery-syslog | once) names=("$which") ;;
+	all | scheduled)
+		names=("${VERIFY_TESTS[@]}" packets fresh local known dns http icmp ndpi geoip ips disk clock cert backup)
+		if [[ "$which" == scheduled ]]; then
+			restricted_caller && fail 5 "only the timer may start scheduled checks"
+			for item in "$dir"/custom-*.json; do
+				[[ -f "$item" ]] || continue
+				id=$(basename "$item" .json)
+				[[ "$id" =~ ^custom-[a-f0-9]{16}$ ]] && names+=("$id")
+			done
+		fi
+		;;
+	*)
+		[[ "$which" =~ ^custom-[a-f0-9]{16}$ && -f "$dir/$which.json" ]] || fail 5 "unknown test: $which"
+		names=("$which")
+		;;
 	esac
 	# shellcheck disable=SC2034 # read by lib/step_verify.sh
 	VERIFY_HTTPS_URL=$(conf_get TEST_HTTPS_URL https://example.com)
@@ -3267,7 +3338,8 @@ cmd_backup() {
 audit_wanted() {
 	local sub="${2:-}"
 	case "$1" in
-	start | stop | restart | reload | config-write | config-revert | self-update | update | reconfigure | rules-update | rules-group | rules-sid | mode-confirm | mode-rollback | fw | panel-passwd | test) return 0 ;;
+	start | stop | restart | reload | config-write | config-revert | self-update | update | reconfigure | rules-update | rules-group | rules-sid | mode-confirm | mode-rollback | fw | panel-passwd) return 0 ;;
+	test) [[ "$sub" != list && "$sub" != history ]] ;;
 	settings) [[ "$sub" == set || "$sub" == secret || ("$sub" == profile && "${3:-}" =~ ^(save|delete|apply)$) ]] ;;
 	rules-sources | iface | users) [[ -n "$sub" && "$sub" != list ]] ;;
 	# prune is not listed: the watchdog runs it every tick and writes its own
@@ -3406,7 +3478,7 @@ Look at it
   health [--json]                 one watchdog run: what is wrong right now
   diagnose [<part>]               the parts that do not run: state, exit status, last log lines
   logs <id> [-n N] [--follow]     the log of a component
-  test bittorrent|https|all       check that detection really sees traffic
+  test <check>|all|history|list   verify capture, detection, applications and platform
   test capture                    check that other hosts are seen, not only this one
   info [--json]                   where to open the panel, EveBox and ntopng
   runtime | version | security check | alerts list | rules stats

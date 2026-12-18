@@ -850,13 +850,14 @@ cmd_uninstall() {
 	uninstall_rm_tree "$(path_grafana_prov_dir)"
 
 	run systemctl disable --now "$WATCH_TIMER" 2>/dev/null || true
+	run systemctl disable --now "$TEST_TIMER" 2>/dev/null || true
 	run systemctl disable --now "$BACKUP_TIMER" 2>/dev/null || true
 	if [[ -f "$(path_caddy_unit)" ]]; then
 		run systemctl disable --now dpistack-caddy.service 2>/dev/null || true
 		rm -f "$(path_caddy_unit)"
 		run systemctl daemon-reload
 	fi
-	rm -f "$(path_watch_timer_unit)" "$(path_watch_service_unit)" "$(path_backup_timer_unit)" "$(path_backup_service_unit)" "$(path_sudoers)"
+	rm -f "$(path_test_timer_unit)" "$(path_test_service_unit)" "$(path_watch_timer_unit)" "$(path_watch_service_unit)" "$(path_backup_timer_unit)" "$(path_backup_service_unit)" "$(path_sudoers)"
 	run systemctl disable --now "$PANEL_SERVICE" 2>/dev/null || true
 	# every container of the docker runtime, not only the panel
 	uninstall_docker_stack "$PURGE"
@@ -3111,7 +3112,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.131.0"
+DPISTACK_VERSION="0.132.0"
 
 : "${DRY_RUN:=0}"
 
@@ -4192,7 +4193,8 @@ Usage: dpistack <command> [arguments]
   devices [--json]                   the private addresses seen, first and last day
   fw apply|remove|restore            DPISTACK chain (restore: at boot)
   panel-passwd                       panel password from stdin
-  test bittorrent|https|all [--json] check tests (section 10)
+  test <check>|all [--json]       run checks (section 10)
+  test list|history|add|once|remove <id>   add and once read JSON from stdin
   test capture [--json]      are other hosts seen, or only this machine
   health [--json]                    one watchdog run
   users list|add|passwd|role|disable|enable|remove  users of the panel (passwords on stdin)
@@ -6101,17 +6103,87 @@ cmd_rules_update() {
 # ------------------------------------------------------------------ test
 
 cmd_test() {
-	[[ $# -ge 1 && $# -le 2 ]] || fail 2 "test: bittorrent|https|capture|all [--json]"
-	local which="$1" json=0
-	if [[ $# -eq 2 ]]; then
-		[[ "$2" == "--json" ]] || fail 2 "test: unknown argument: $2"
+	local which="${1:-}" json=0 dir file doc id item
+	local -a names=() files=()
+	dir=$(path_tests_dir)
+	file=$(path_tests_history)
+	case "$which" in
+	history)
+		[[ $# == 1 || ($# == 2 && "$2" == --json) ]] || fail 2 "test history [--json]"
+		if [[ ! -s "$file" ]]; then
+			echo '[]'
+			return
+		fi
+		tail -n 10000 "$file" | jq -Rnc --arg since "$(date -u -d '90 days ago' +%FT%TZ)" '[inputs|fromjson?|objects|select(.timestamp >= $since)]|reverse'
+		return
+		;;
+	list)
+		[[ $# == 1 || ($# == 2 && "$2" == --json) ]] || fail 2 "test list [--json]"
+		for item in "$dir"/custom-*.json; do [[ -f "$item" ]] && files+=("$item"); done
+		jq -nc --arg schedule "$(conf_get TEST_SCHEDULE off)" --arg known "$(conf_get TEST_KNOWN_ALERT no)" --arg live "$(conf_get TEST_BT_LIVE no)" --arg url "$(conf_get TEST_HTTPS_URL https://example.com)" '{schedule:$schedule,known:($known=="yes"),live:($live=="yes"),url:$url,checks:[inputs]}' "${files[@]}" </dev/null
+		return
+		;;
+	esac
+	mkdir -p "$(path_state_dir)"
+	exec {check_fd}>"$(path_state_dir)/tests.lock"
+	flock -n "$check_fd" || fail 4 "tests are already running"
+	case "$which" in
+	add | once)
+		[[ $# == 1 || ($# == 2 && "$2" == --json) ]] || fail 2 "test add|once reads JSON on stdin"
+		doc=$(head -c 4097)
+		((${#doc} <= 4096)) || fail 5 "check too large"
+		doc=$(verify_probe validate "$doc") || fail 5 "invalid check: $doc"
+		if [[ "$which" == add ]]; then
+			if ! mkdir -p "$dir" || ! chmod 0700 "$dir"; then fail 1 "could not prepare tests.d"; fi
+			for item in "$dir"/custom-*.json; do [[ -f "$item" ]] && files+=("$item"); done
+			((${#files[@]} < 20)) || fail 5 "at most 20 saved checks"
+			id="custom-$(od -An -N8 -tx1 /dev/urandom | tr -d ' ')"
+			jq -c --arg id "$id" '.+{id:$id}' <<<"$doc" | atomic_write "$dir/$id.json" || fail 1 "could not save check"
+			chmod 0600 "$dir/$id.json"
+			cat "$dir/$id.json"
+			return
+		fi
+		# shellcheck disable=SC2034
+		VERIFY_ONCE="$doc"
+		;;
+	remove)
+		[[ $# == 2 && "$2" =~ ^custom-[a-f0-9]{16}$ ]] || fail 5 "invalid check id"
+		[[ -f "$dir/$2.json" ]] || fail 5 "no such check"
+		rm "$dir/$2.json" || fail 1 "could not remove check"
+		local last
+		last=$(path_tests_last_json)
+		if [[ -s "$last" ]]; then
+			local kept
+			kept=$(jq -r --arg id "$2" '[.results[]|select(.name!=$id)|tojson] | join(",\n")' "$last") || return 1
+			printf '{"results":[\n%s\n]}\n' "$kept" | atomic_write "$last"
+			chmod 0644 "$last"
+		fi
+		echo '{"ok":true}'
+		return
+		;;
+	esac
+	[[ $# -ge 1 && $# -le 2 ]] || fail 2 "test: check name [--json]"
+	if [[ $# == 2 ]]; then
+		[[ "$2" == --json ]] || fail 2 "test: unknown argument: $2"
 		json=1
 	fi
-	local -a names
 	case "$which" in
-	bittorrent | https | capture) names=("$which") ;;
-	all) names=("${VERIFY_TESTS[@]}") ;;
-	*) fail 5 "unknown test: $which" ;;
+	bittorrent | https | capture | packets | fresh | local | known | dns | http | icmp | ndpi | geoip | ips | disk | clock | cert | backup | delivery-log | delivery-mail | delivery-tg | delivery-webhook | delivery-syslog | once) names=("$which") ;;
+	all | scheduled)
+		names=("${VERIFY_TESTS[@]}" packets fresh local known dns http icmp ndpi geoip ips disk clock cert backup)
+		if [[ "$which" == scheduled ]]; then
+			restricted_caller && fail 5 "only the timer may start scheduled checks"
+			for item in "$dir"/custom-*.json; do
+				[[ -f "$item" ]] || continue
+				id=$(basename "$item" .json)
+				[[ "$id" =~ ^custom-[a-f0-9]{16}$ ]] && names+=("$id")
+			done
+		fi
+		;;
+	*)
+		[[ "$which" =~ ^custom-[a-f0-9]{16}$ && -f "$dir/$which.json" ]] || fail 5 "unknown test: $which"
+		names=("$which")
+		;;
 	esac
 	# shellcheck disable=SC2034 # read by lib/step_verify.sh
 	VERIFY_HTTPS_URL=$(conf_get TEST_HTTPS_URL https://example.com)
@@ -7372,7 +7444,8 @@ cmd_backup() {
 audit_wanted() {
 	local sub="${2:-}"
 	case "$1" in
-	start | stop | restart | reload | config-write | config-revert | self-update | update | reconfigure | rules-update | rules-group | rules-sid | mode-confirm | mode-rollback | fw | panel-passwd | test) return 0 ;;
+	start | stop | restart | reload | config-write | config-revert | self-update | update | reconfigure | rules-update | rules-group | rules-sid | mode-confirm | mode-rollback | fw | panel-passwd) return 0 ;;
+	test) [[ "$sub" != list && "$sub" != history ]] ;;
 	settings) [[ "$sub" == set || "$sub" == secret || ("$sub" == profile && "${3:-}" =~ ^(save|delete|apply)$) ]] ;;
 	rules-sources | iface | users) [[ -n "$sub" && "$sub" != list ]] ;;
 	# prune is not listed: the watchdog runs it every tick and writes its own
@@ -7511,7 +7584,7 @@ Look at it
   health [--json]                 one watchdog run: what is wrong right now
   diagnose [<part>]               the parts that do not run: state, exit status, last log lines
   logs <id> [-n N] [--follow]     the log of a component
-  test bittorrent|https|all       check that detection really sees traffic
+  test <check>|all|history|list   verify capture, detection, applications and platform
   test capture                    check that other hosts are seen, not only this one
   info [--json]                   where to open the panel, EveBox and ntopng
   runtime | version | security check | alerts list | rules stats
@@ -10151,6 +10224,8 @@ declare -gA KEY_HINT=(
 	[BACKUP_KEEP]='How many scheduled backups to keep; older ones are deleted.'
 	[BACKUP_DIR]='Where scheduled backups go. It is outside the state directory, so uninstall leaves it.'
 	[BACKUP_AGE_RECIPIENT]='Public key of an age identity (age1...). When set, scheduled backups are encrypted to it and this host cannot read them back.'
+	[TEST_SCHEDULE]='Daily checks at HH:MM on the sensor clock, or off.'
+	[TEST_KNOWN_ALERT]='Allow the live alert check to contact http://testmynids.org/uid/index.html.'
 	[TEST_HTTPS_URL]='Address for the HTTPS check on the Tests screen.'
 	[TEST_BT_LIVE]='Also replay the BitTorrent file out of the capture interface and look for an alert in the live log. Adds one small test rule (sid 9000100) to Suricata.'
 	[TEST_ON_INSTALL]='Run the checks after installation.'
@@ -12795,6 +12870,10 @@ path_caddyfile() { echo "$(path_etc)/Caddyfile"; }
 path_caddy_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-caddy.service"; }
 path_caddy_data_dir() { echo "${DPISTACK_ROOT}/var/lib/dpistack-caddy"; }
 path_backup_service_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-backup.service"; }
+path_test_timer_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-tests.timer"; }
+path_test_service_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-tests.service"; }
+path_tests_history() { echo "$(path_state_dir)/tests-history.jsonl"; }
+path_tests_dir() { echo "${DPISTACK_ROOT}/etc/dpistack/tests.d"; }
 path_backup_timer_unit() { echo "${DPISTACK_ROOT}/etc/systemd/system/dpistack-backup.timer"; }
 path_evebox_data_dir() { echo "${DPISTACK_ROOT}/var/lib/evebox"; }
 
@@ -14484,6 +14563,7 @@ SCHEMA_PATTERN[RULES_GROUPS]="^${_word}(,${_word})*\$"
 SCHEMA_PATTERN[GEOIP_UPDATE_CALENDAR]='^[A-Za-z0-9*:/,. -]+$'
 SCHEMA_PATTERN[RULES_UPDATE_CALENDAR]='^[A-Za-z0-9*:/,. -]+$'
 SCHEMA_PATTERN[EVEBOX_ES_URL]="^https?://${_url}\$"
+SCHEMA_PATTERN[TEST_SCHEDULE]='^(off|([01][0-9]|2[0-3]):[0-5][0-9])$'
 SCHEMA_PATTERN[TEST_HTTPS_URL]="^https?://${_url}\$"
 SCHEMA_PATTERN[LAN_CIDR]="^(auto|${_cidr})(,(auto|${_cidr}))*\$"
 SCHEMA_PATTERN[CADDY_DOMAIN]='^([A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?)?$'
@@ -14672,6 +14752,8 @@ schema_init() {
 	_schema_add 'BACKUP_DIR|free|/var/backups/dpistack||advanced|watch|watch|light|no'
 	_schema_add 'BACKUP_AGE_RECIPIENT|free|||advanced|watch|watch|light|no'
 
+	_schema_add 'TEST_SCHEDULE|free|off||advanced|tests|watch|light|no'
+	_schema_add 'TEST_KNOWN_ALERT|enum|no|yes,no|advanced|tests|verify|light|no'
 	_schema_add 'TEST_HTTPS_URL|free|https://example.com||advanced|tests|verify|light|no'
 	_schema_add 'TEST_BT_LIVE|enum|no|yes,no|advanced|tests|suricata|light|no'
 	_schema_add 'TEST_ON_INSTALL|enum|yes|yes,no|advanced|tests|verify|light|no'
@@ -15105,6 +15187,7 @@ SCHEMA_SINCE_TABLE="
 0.64.0: PANEL_2FA_REQUIRED
 0.68.0: PANEL_2FA_GRACE_DAYS
 0.113.0: CAPTURE_TOPOLOGY
+0.132.0: TEST_SCHEDULE TEST_KNOWN_ALERT
 0.130.0: ALERT_ROUTES ALERT_MESSAGE ALERT_QUIET_HOURS EVE_ALERT_PAYLOAD
 0.115.0: CAPTURE_TUNNEL_TYPE CAPTURE_TUNNEL_LOCAL CAPTURE_TUNNEL_REMOTE CAPTURE_TUNNEL_KEY
 "
@@ -19863,6 +19946,15 @@ verify_record() {
 		echo ']}'
 	} | atomic_write "$file"
 	chmod 0644 "$file"
+	local history cutoff
+	history=$(path_tests_history)
+	cutoff=$(date -u -d '90 days ago' +%FT%TZ)
+	{
+		if [[ -f "$history" ]]; then tail -n 9999 "$history"; fi
+		printf '%s\n' "${keep[-1]}"
+	} |
+		jq -Rc --arg since "$cutoff" 'fromjson? | objects | select(.timestamp >= $since)' | atomic_write "$history"
+	chmod 0600 "$history"
 }
 
 # verify_run <json:0|1> <name...> - runs the tests in order, records
@@ -19873,7 +19965,10 @@ verify_run() {
 	((json)) && printf '['
 	for name in "$@"; do
 		t0=$(($(date +%s%N) / 1000000))
-		"verify_test_$name"
+		case "$name" in
+		bittorrent | https | capture) "verify_test_$name" ;;
+		*) verify_catalogue "$name" ;;
+		esac
 		ms=$(($(date +%s%N) / 1000000 - t0))
 		verify_record "$name" "$VERIFY_STATUS" "$VERIFY_DETAIL" "$ms"
 		if [[ "$VERIFY_STATUS" == "fail" ]]; then
@@ -19933,6 +20028,241 @@ step_verify_plan() {
 		echo "verify: TEST_ON_INSTALL=no, the tests do not run"
 	fi
 }
+
+# Validate the same document for saving and running. Resolve once and pin
+# the approved address in curl. Never follow redirects or read a curlrc.
+verify_probe() {
+	local mode="$1" doc="$2" seconds="${3:-30}"
+	timeout "$((seconds + 1))" python3 -I - "$mode" "$(path_suricata_eve_json)" "$seconds" 3<<<"$doc" <<'PY'
+import ipaddress
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from urllib.parse import urlsplit
+
+mode, path, budget = sys.argv[1:]
+def stop(reason):
+    print(reason)
+    sys.exit(1)
+
+try:
+    spec = json.load(os.fdopen(3))
+    required = {'name','kind','address','event','field','value'}
+    if not isinstance(spec,dict) or set(spec)-required-{'timeout'} or not all(
+            isinstance(spec.get(k),str) and 0<len(spec[k])<=253 and spec[k].isprintable() for k in required):
+        stop('Invalid check fields')
+    delay = spec.setdefault('timeout',15)
+    if type(delay) is not int or not 1<=delay<=30 or not spec['name'].strip() or len(spec['name'])>64:
+        stop('Use a name of 1 to 64 characters and a timeout of 1 to 30 seconds')
+    kind, address = spec['kind'], spec['address']
+    event, field, target = spec['event'],spec['field'],spec['value']
+    if kind=='http':
+        url=urlsplit(address)
+        host=url.hostname
+        if not host or not address.startswith(('http://','https://')) or url.netloc.lower()!=host or url.query or url.fragment or not re.fullmatch(r"/[a-zA-Z0-9._~/-]*|",url.path):
+            stop('Use an HTTP or HTTPS address without credentials, port, query or fragment')
+        expected=('tls','sni') if url.scheme=='https' else ('http','hostname')
+    elif kind=='dns':
+        host=address
+        expected=('dns','rrname')
+    elif mode=='internal' and kind in ('icmp','known'):
+        host=address
+        expected=('alert','signature_id') if kind=='known' else ('icmp','dest_ip')
+    else:
+        stop('Unsupported check kind')
+    if not re.fullmatch(r'(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}',host) or (event,field)!=expected:
+        stop('Check the host and expected event field')
+    if mode=='validate':
+        print(json.dumps(spec))
+        sys.exit()
+except (ValueError,TypeError,RecursionError):
+    stop('Invalid check document')
+
+deadline=time.monotonic()+min(delay,int(budget))
+def run(*cmd):
+    try:
+        p=subprocess.run(cmd,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
+                         timeout=max(.01,deadline-time.monotonic()),check=True)
+        return p.stdout.decode('ascii','replace')
+    except (OSError,subprocess.SubprocessError):
+        stop('Request failed or timed out')
+
+try:
+    stream=open(path,'rb')
+    stream.seek(0,2)
+except OSError:
+    stop('No readable eve.json')
+if kind=='dns':
+    run('getent','ahostsv4',host)
+else:
+    found=run('getent','ahostsv4',host).split()
+    if not found:
+        stop('No IPv4 address')
+    ip=ipaddress.ip_address(found[0])
+    if not ip.is_global and not any(ip in ipaddress.ip_network(net) for net in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')):
+        stop('Unsafe destination')
+    if ip.is_multicast or ip.is_reserved or str(ip)=='168.63.129.16':
+        stop('Unsafe destination')
+    if kind=='icmp':
+        target=str(ip)
+        run('ping','-n','-c','1','-W','3',target)
+    else:
+        if kind=='known':
+            address='http://testmynids.org/uid/index.html'
+        port=443 if address.startswith('https:') else 80
+        run('curl','-q','-sS','--globoff','--noproxy','*','--proto','=http,https',
+            '--resolve','%s:%s:%s'%(host,port,ip),'--max-time',str(delay),'-o','/dev/null','--',address)
+while time.monotonic()<deadline:
+    pos=stream.tell()
+    line=stream.readline(1048576)
+    if not line.endswith(b'\n'):
+        if len(line)<1048576:
+            stream.seek(pos)
+            try:
+                st=os.stat(path)
+                if st.st_ino!=os.fstat(stream.fileno()).st_ino or st.st_size<pos:
+                    stream.close()
+                    stream=open(path,'rb')
+            except OSError:
+                pass
+            time.sleep(.15)
+        continue
+    try:
+        row=json.loads(line)
+        if kind=='icmp':
+            hit=row.get('proto')=='ICMP' and row.get('dest_ip')==target and row.get('icmp_type')==8
+        else:
+            body=row.get(event,{})
+            values=[body.get(field)]
+            if event=='dns':
+                values.extend(q.get('rrname') for q in body.get('queries',[]) if isinstance(q,dict))
+            hit=row.get('event_type')==event and any(str(v).lower().rstrip('.')==target.lower().rstrip('.') for v in values if v is not None)
+        if hit:
+            print('Observed %s event with matching %s'%(event,field))
+            sys.exit()
+    except (ValueError,TypeError,AttributeError,RecursionError):
+        continue
+stop('Request completed but no matching event appeared in eve.json')
+PY
+}
+
+verify_live() {
+	local name="$1" doc="" mode=internal wait="$VERIFY_WAIT" out
+	case "$name" in
+	dns) doc='{"name":"dns","kind":"dns","address":"example.org","event":"dns","field":"rrname","value":"example.org"}' ;;
+	http) doc='{"name":"http","kind":"http","address":"http://example.org/","event":"http","field":"hostname","value":"example.org"}' ;;
+	icmp)
+		command -v ping >/dev/null || {
+			verify_set skip "ping is not installed"
+			return
+		}
+		doc='{"name":"icmp","kind":"icmp","address":"example.org","event":"icmp","field":"dest_ip","value":"resolved"}'
+		;;
+	known)
+		[[ "$(conf_get TEST_KNOWN_ALERT no)" == yes ]] || {
+			verify_set skip "External alert check is off"
+			return
+		}
+		doc='{"name":"known","kind":"known","address":"testmynids.org","event":"alert","field":"signature_id","value":"2100498"}'
+		;;
+	*)
+		mode=custom
+		if [[ "$name" == once ]]; then doc="$VERIFY_ONCE"; else doc=$(jq -c 'del(.id)' "$(path_tests_dir)/$name.json") || {
+			verify_set fail "Check not found"
+			return
+		}; fi
+		wait=30
+		;;
+	esac
+	if out=$(verify_probe "$mode" "$doc" "$wait"); then
+		verify_set pass "$out"
+	else
+		verify_set fail "${out:-The probe timed out}"
+	fi
+}
+
+verify_catalogue() {
+	local name="$1" file value age res sid
+	case "$name" in
+	dns | http | icmp | known | custom-* | once) verify_live "$name" ;;
+	fresh)
+		file=$(path_suricata_eve_json)
+		if [[ ! -s "$file" ]]; then
+			verify_set fail "No EVE events"
+			return
+		fi
+		age=$(($(date +%s) - $(stat -c %Y "$file")))
+		if ((age >= 0 && age <= 120)); then verify_set pass "EVE updated $age seconds ago"; else verify_set fail "EVE age: $age seconds"; fi
+		;;
+	packets)
+		value=$(tail -c 8388608 "$(path_suricata_eve_json)" 2>/dev/null | jq -Rn '[inputs|fromjson?|select(.event_type=="stats")|.stats.capture.kernel_packets|numbers] | if length>=2 then .[-1]-.[-2] else empty end')
+		if [[ -z "$value" ]] || ((value < 0)); then verify_set skip "Need two consecutive capture counters"; elif ((value)); then verify_set pass "$value packets since the previous statistics event"; else verify_set fail "No packets between the last two statistics events"; fi
+		;;
+	ndpi)
+		if ! verify_plugin_loaded; then
+			verify_set skip "nDPI plugin is not installed"
+		elif suricata --list-keywords=csv 2>/dev/null | grep -F 'ndpi-protocol' >/dev/null; then
+			verify_set pass "Suricata reports ndpi-protocol"
+		else verify_set fail "Suricata did not report the nDPI keyword"; fi
+		;;
+	geoip)
+		file="$(geoip_dir)/current/country.mmdb"
+		if [[ ! -s "$file" ]] || ! command -v mmdblookup >/dev/null; then
+			verify_set skip "Need a country database and mmdblookup"
+		elif value=$(mmdblookup --file "$file" --ip 1.1.1.1 country iso_code 2>/dev/null | grep -oE '"[A-Z]{2}"'); then
+			verify_set pass "1.1.1.1: $value"
+		else verify_set fail "Country lookup failed"; fi
+		;;
+	local | ips)
+		local -a args=(--json)
+		if [[ "$name" == local ]]; then
+			sid=$(sed -nE '/^[[:space:]]*(alert|drop) /s/.*sid:[[:space:]]*([0-9]+);.*/\1/p' "$(path_suricata_local_rules)" 2>/dev/null | head -1)
+			[[ -n "$sid" ]] || {
+				verify_set skip "No enabled local rule"
+				return
+			}
+			args+=(--sid "$sid")
+		fi
+		if ! res=$(ips_test "${args[@]}" 2>/dev/null); then
+			verify_set fail "Offline replay failed"
+		elif ! jq -e '.ran' <<<"$res" >/dev/null; then
+			if jq -e 'has("loaded")' <<<"$res" >/dev/null; then verify_set fail "Suricata replay failed"; else verify_set skip "Offline replay unavailable"; fi
+		elif [[ "$name" == ips ]]; then
+			verify_set pass "$(jq -r '.would_drop' <<<"$res") rules would drop packets"
+		elif jq -e --argjson sid "$sid" '.matched|any(.sid==$sid)' <<<"$res" >/dev/null; then
+			verify_set pass "Matched local SID $sid"
+		else verify_set fail "Local SID $sid did not match the sample"; fi
+		;;
+	disk)
+		value=$(df -Pm "$(path_state_dir)" | awk 'NR==2 {print $4}')
+		if [[ "$value" =~ ^[0-9]+$ ]] && ((value >= 1024)); then verify_set pass "$value MiB available"; else verify_set fail "Less than 1 GiB available or disk unreadable"; fi
+		;;
+	clock)
+		if ! value=$(timedatectl show -p NTPSynchronized --value 2>/dev/null); then
+			verify_set skip "Time service unavailable"
+		elif [[ "$value" == yes ]]; then verify_set pass "Clock synchronized"; else verify_set fail "Clock is not synchronized"; fi
+		;;
+	cert)
+		file="$(path_panel_tls_cert)"
+		[[ -r "$file" ]] || {
+			verify_set skip "No panel certificate"
+			return
+		}
+		if openssl x509 -in "$file" -checkend 604800 -noout >/dev/null 2>&1; then verify_set pass "Panel certificate valid for more than seven days"; else verify_set fail "Certificate invalid or expiring within seven days"; fi
+		;;
+	backup)
+		file=$(backup_scheduled_dir)
+		value=$(find "$file" -maxdepth 1 -type f -name 'dpistack-backup-*.tar.gz*' -printf '%T@\n' 2>/dev/null | sort -rn | head -1)
+		if [[ -z "$value" ]]; then verify_set skip "No scheduled backup found"; else verify_set pass "Last backup: $((($(date +%s) - ${value%.*}) / 3600)) hours ago"; fi
+		;;
+	delivery-*)
+		if (cmd_alerts test "${name#delivery-}") >/dev/null 2>&1; then verify_set pass "Test message accepted"; else verify_set fail "Check delivery history in Alerts"; fi
+		;;
+	esac
+}
 DPISTACK_BUNDLE_END
 put lib/step_watch.sh 644 <<'DPISTACK_BUNDLE_END'
 #!/usr/bin/env bash
@@ -19942,6 +20272,7 @@ put lib/step_watch.sh 644 <<'DPISTACK_BUNDLE_END'
 # installs it. The service skips its run while the installer copy is
 # missing, see the ConditionPathExists lines in the template.
 
+TEST_TIMER="dpistack-tests.timer"
 WATCH_TIMER="dpistack-watch.timer"
 BACKUP_TIMER="dpistack-backup.timer"
 
@@ -20021,7 +20352,32 @@ watch_file_matches() {
 	[[ "$(printf '%s\n' "$2" | state_hash_content)" == "$(state_hash_content <"$1")" ]]
 }
 
+test_timer() {
+	local mode="$1" schedule="${CONF[TEST_SCHEDULE]:-off}" service timer
+	if [[ "$schedule" == off || "${CONF[SURICATA_ENABLE]:-yes}" != yes ]]; then
+		if [[ -f "$(path_test_timer_unit)" || -f "$(path_test_service_unit)" ]]; then
+			[[ "$mode" == apply ]] || return 1
+			[[ "${DRY_RUN:-0}" == 0 ]] || return 0
+			run systemctl disable --now "$TEST_TIMER" || return 1
+			rm -f "$(path_test_timer_unit)" "$(path_test_service_unit)"
+			run systemctl daemon-reload || return 1
+		fi
+		return 0
+	fi
+	[[ "$schedule" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || return 1
+	service=$(render_template "$SCRIPT_DIR/templates/dpistack-tests.service.tpl" "CTL_BIN=$(path_ctl_bin)") || return 1
+	timer=$(render_template "$SCRIPT_DIR/templates/dpistack-tests.timer.tpl" "SCHEDULE=$schedule") || return 1
+	if [[ "$mode" == check ]]; then
+		watch_file_matches "$(path_test_timer_unit)" "$timer" && watch_file_matches "$(path_test_service_unit)" "$service"
+		return
+	fi
+	write_rendered_file "$(path_test_service_unit)" "$service" || return 1
+	write_rendered_file "$(path_test_timer_unit)" "$timer" || return 1
+	run systemctl daemon-reload && run systemctl enable --now "$TEST_TIMER" && run systemctl restart "$TEST_TIMER"
+}
+
 step_watch_check() {
+	test_timer check || return 1
 	backup_units_check || return 1
 	if ! watch_enabled; then
 		[[ ! -f "$(path_watch_timer_unit)" && ! -f "$(path_watch_service_unit)" ]]
@@ -20035,6 +20391,7 @@ step_watch_check() {
 }
 
 step_watch_apply() {
+	test_timer apply || return 1
 	backup_units_apply || return 1
 	if ! watch_enabled; then
 		if [[ "${DRY_RUN:-0}" != "1" && (-f "$(path_watch_timer_unit)" || -f "$(path_watch_service_unit)") ]]; then
@@ -20411,6 +20768,28 @@ RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 
 [Install]
 WantedBy=multi-user.target
+DPISTACK_BUNDLE_END
+put templates/dpistack-tests.service.tpl 644 <<'DPISTACK_BUNDLE_END'
+[Unit]
+Description=dpistack scheduled verification
+After=network-online.target
+ConditionPathExists=@@CTL_BIN@@
+
+[Service]
+Type=oneshot
+ExecStart=@@CTL_BIN@@ test scheduled
+TimeoutStartSec=20min
+DPISTACK_BUNDLE_END
+put templates/dpistack-tests.timer.tpl 644 <<'DPISTACK_BUNDLE_END'
+[Unit]
+Description=dpistack daily verification
+
+[Timer]
+OnCalendar=*-*-* @@SCHEDULE@@:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
 DPISTACK_BUNDLE_END
 put templates/dpistack-vm.service.tpl 644 <<'DPISTACK_BUNDLE_END'
 [Unit]
