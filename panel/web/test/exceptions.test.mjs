@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { LIMITS, defaultText, expiryText, formToBody, fromEvent, ordered, scopeText, setDraft, summary, takeDraft } from "../modules/exceptions-model.js";
+import { LIMITS, defaultText, expiryText, formToBody, fromEvent, ordered, scopeText, setDraft, summary, stateOf, takeDraft, thresholdText, parseThreshold } from "../modules/exceptions-model.js";
 
 const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
 const entry = (o) => ({ id: "x", kind: "suppress", sid: 1, track: "src", ip: "10.0.0.5", count: 0, seconds: 0, expires: "2026-12-01", days_left: 23, expired: false, ...o });
@@ -116,8 +116,27 @@ test("the page: view, menu entry in Protect, route, element ids, and the button 
   assert.match(events, /location\.hash = "#exceptions"/);
 });
 
-test("the screen only calls the exceptions API, never a file or another route", () => {
+test("exception writes and previews use the exceptions API", () => {
   const src = read("modules/exceptions.js");
   const calls = [...src.matchAll(/(?:api|post)\(\s*"([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual([...new Set(calls)].sort(), ["/api/exceptions", "/api/exceptions/remove"]);
+  assert.deepEqual([...new Set(calls)].sort(), ["/api/exceptions", "/api/exceptions/preview", "/api/exceptions/remove"]);
+});
+
+test("panel review includes the seventh day and observes pause boundaries", () => {
+  assert.equal(stateOf({days_left:7}), "Expiring");
+  assert.equal(stateOf({days_left:null}), "Active");
+  assert.equal(stateOf({paused_until:2},1999), "Paused");
+  assert.equal(stateOf({paused_until:2},2000), "Active");
+  assert.equal(stateOf({expired:true,paused_until:2},1000), "Expired");
+  assert.equal(scopeText({ip:"10.1.1.1",dest:"::1"}), "10.1.1.1 → ::1");
+});
+
+test("threshold import preserves pairs and never activates an engine suppression", () => {
+  const original=entry({dest:"2001:db8::1",note:"printer",expires:"2026-12-08"});
+  const [body]=parseThreshold(thresholdText([original]),"2026-12-01");
+  assert.equal(body.scope,"panel");
+  assert.equal(body.days,7);
+  assert.equal(body.dest,original.dest);
+  assert.equal(body.note,original.note);
+  assert.throws(()=>parseThreshold("suppress gen_id 1, sig_id 5; reject","2026-12-01"));
 });

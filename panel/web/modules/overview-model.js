@@ -11,7 +11,7 @@ const DAY_MS = 24 * 3600 * 1000;
 // with their severity as a number (1 high, 2 medium, 3 low, 0 unknown).
 export function alertsOf(res) {
   if (!res || res.available === false || !Array.isArray(res.events)) return null;
-  return res.events.map((e) => {
+  return res.events.filter(e=>!e.suppressed_by).map((e) => {
     const sev = Number(e.event && e.event.alert && e.event.alert.severity);
     const ev = e.event || {};
     const a = ev.alert || {};

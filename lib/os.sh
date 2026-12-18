@@ -247,7 +247,7 @@ pkg_available() {
 pkg_install_base() {
 	case "$OS_FAMILY" in
 	apt)
-		local -a pkgs=(ca-certificates curl wget gnupg jq git openssl logrotate iproute2 sudo)
+		local -a pkgs=(ca-certificates curl wget gnupg jq python3 git openssl logrotate iproute2 sudo)
 		# add-apt-repository (OISF PPA, universe) comes from this package.
 		[[ "$OS_ID" == "ubuntu" ]] && pkgs+=(software-properties-common)
 		pkg_install "${pkgs[@]}"
@@ -257,7 +257,7 @@ pkg_install_base() {
 		# curl-minimal and installing curl next to it is a conflict.
 		local -a missing=()
 		local pair
-		for pair in curl:curl wget:wget gpg:gnupg2 jq:jq git:git openssl:openssl \
+		for pair in curl:curl wget:wget gpg:gnupg2 jq:jq python3:python3 git:git openssl:openssl \
 			logrotate:logrotate ip:iproute visudo:sudo update-ca-trust:ca-certificates; do
 			command -v "${pair%%:*}" >/dev/null 2>&1 || missing+=("${pair##*:}")
 		done
@@ -267,7 +267,7 @@ pkg_install_base() {
 		local -a missing=()
 		local pair gpgpkg=gnupg gitpkg=git
 		[[ "$OS_FAMILY" == "zypper" ]] && gpgpkg=gpg2 && gitpkg=git-core
-		for pair in curl:curl wget:wget gpg:"$gpgpkg" jq:jq git:"$gitpkg" openssl:openssl \
+		for pair in curl:curl wget:wget gpg:"$gpgpkg" jq:jq python3:python3 git:"$gitpkg" openssl:openssl \
 			logrotate:logrotate ip:iproute2 visudo:sudo; do
 			command -v "${pair%%:*}" >/dev/null 2>&1 || missing+=("${pair##*:}")
 		done

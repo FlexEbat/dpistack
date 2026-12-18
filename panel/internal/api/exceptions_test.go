@@ -21,6 +21,9 @@ echo "$*" >> "$dir/calls.log"
 [ "$1" = exceptions ] || exit 2
 case "$2" in
 list) cat "$dir/list.json" ;;
+preview) echo '{"total":9,"hidden":4}' ;;
+suppressed) echo '{"counts":{},"rows":[],"size":0}' ;;
+mark) echo '["panel:0123456789abcdef"]' ;;
 add)
   [ -f "$dir/CHECK_FAIL" ] && { echo "ERROR: invalid threshold line"; echo "dpistack: exceptions: threshold.config does not pass suricata -T, file unchanged" >&2; exit 3; }
   [ -f "$dir/EXISTS" ] && { echo "dpistack: exceptions add: already exists; remove it first" >&2; exit 1; }
@@ -202,5 +205,20 @@ func TestExceptionsPermissions(t *testing.T) {
 	}
 	if strings.Contains(e.calls(), "--by vi") || strings.Contains(e.calls(), "--by an") {
 		t.Errorf("a refused user reached ctl:\n%s", e.calls())
+	}
+}
+
+func TestExceptionsInvestigation(t *testing.T) {
+	e := exceptionsEnv(t)
+	draft := `{"kind":"suppress","sid":91,"scope":"panel","track":"src","ip":"10.0.0.1","dest":"::1"}`
+	w := e.as("op", "POST", "/api/exceptions/preview", draft)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"hidden":4`) || strings.Contains(e.calls(), "exceptions add") {
+		t.Fatal(w.Code, w.Body, e.calls())
+	}
+	if w = e.as("op", "GET", "/api/exceptions/suppressed?offset=25", ""); w.Code != 200 || !strings.Contains(e.calls(), "exceptions suppressed 25") {
+		t.Fatal(w.Code, e.calls())
+	}
+	if w = e.as("op", "POST", "/api/exceptions/remove", `{"id":"suppress:1:any:any"}`); w.Code != 200 {
+		t.Fatal(w.Code, w.Body)
 	}
 }

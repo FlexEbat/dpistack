@@ -246,6 +246,8 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/rules/local/check", s.need(auth.PermRulesEdit, s.rulesLocalCheck))
 	mux.HandleFunc("GET /api/config/{name}/history", s.need(auth.PermConfigsEdit, s.configHistory))
 	mux.HandleFunc("GET /api/config/{name}/history/{id}", s.need(auth.PermConfigsEdit, s.configVersion))
+	mux.HandleFunc("GET /api/exceptions/suppressed", s.need(auth.PermRulesEdit, s.exceptionsSuppressed))
+	mux.HandleFunc("POST /api/exceptions/preview", s.need(auth.PermRulesEdit, s.exceptionsAdd))
 	mux.HandleFunc("GET /api/exceptions", s.need(auth.PermView, s.exceptionsList))
 	mux.HandleFunc("POST /api/exceptions", s.need(auth.PermRulesEdit, s.exceptionsAdd))
 	mux.HandleFunc("POST /api/exceptions/remove", s.need(auth.PermRulesEdit, s.exceptionsRemove))

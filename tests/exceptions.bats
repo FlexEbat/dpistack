@@ -61,7 +61,7 @@ today() { date -u +%Y-%m-%d; }
 }
 
 @test "criterion 2: suppress for one source address is written in Suricata's syntax with its data" {
-	run "$CTL" exceptions add suppress 2001219 --track src --ip 10.0.0.5 --days 10 --note "printer scans" --by anna
+	run "$CTL" exceptions add suppress 2001219 --scope engine --track src --ip 10.0.0.5 --days 10 --note "printer scans" --by anna
 	[ "$status" -eq 0 ]
 	[ "$output" = "suppress:2001219:src:10.0.0.5" ]
 	grep -qx 'suppress gen_id 1, sig_id 2001219, track by_src, ip 10.0.0.5' "$THR"
@@ -70,7 +70,7 @@ today() { date -u +%Y-%m-%d; }
 }
 
 @test "criterion 2: a bare SID suppress is allowed, silent for every address, and says so" {
-	run "$CTL" exceptions add suppress 2001219 --never
+	run "$CTL" exceptions add suppress 2001219 --scope engine --never
 	[ "$status" -eq 0 ]
 	[[ "$output" == *"silent for every address"* ]]
 	[[ "$output" == *"suppress:2001219:any:any"* ]]
@@ -85,11 +85,11 @@ today() { date -u +%Y-%m-%d; }
 }
 
 @test "criterion 3: no expiry is a choice: --never, and EXCEPTIONS_DEFAULT_DAYS=0 for entries with no option" {
-	"$CTL" exceptions add suppress 1 --track src --ip 10.0.0.1 --never >/dev/null 2>&1
+	"$CTL" exceptions add suppress 1 --scope engine --track src --ip 10.0.0.1 --never >/dev/null 2>&1
 	grep -q 'expires=never' "$THR"
 	run "$CTL" settings set EXCEPTIONS_DEFAULT_DAYS=0
 	[ "$status" -eq 0 ]
-	run "$CTL" exceptions add suppress 2 --track src --ip 10.0.0.2
+	run "$CTL" exceptions add suppress 2 --scope engine --track src --ip 10.0.0.2
 	[ "$status" -eq 0 ]
 	run "$CTL" exceptions list --json
 	[[ "$output" == *'"default_days":0'* ]]
@@ -97,16 +97,16 @@ today() { date -u +%Y-%m-%d; }
 }
 
 @test "criterion 3: with no option the default is EXCEPTIONS_DEFAULT_DAYS, 30 out of the box" {
-	run "$CTL" exceptions add suppress 3 --track src --ip 10.0.0.3
+	run "$CTL" exceptions add suppress 3 --scope engine --track src --ip 10.0.0.3
 	[ "$status" -eq 0 ]
 	grep -q "expires=$(date -u -d '+30 days' +%Y-%m-%d)" "$THR"
 	"$CTL" settings set EXCEPTIONS_DEFAULT_DAYS=7 >/dev/null 2>&1
-	"$CTL" exceptions add suppress 4 --track src --ip 10.0.0.4 >/dev/null 2>&1
+	"$CTL" exceptions add suppress 4 --scope engine --track src --ip 10.0.0.4 >/dev/null 2>&1
 	grep -q "expires=$(date -u -d '+7 days' +%Y-%m-%d)" "$THR"
 }
 
 @test "criterion 4: list prints every entry, as text and as JSON with days_left and expired" {
-	"$CTL" exceptions add suppress 11 --track src --ip 10.0.0.1 --days 3 >/dev/null 2>&1
+	"$CTL" exceptions add suppress 11 --scope engine --track src --ip 10.0.0.1 --days 3 >/dev/null 2>&1
 	"$CTL" exceptions add limit 12 --track src --count 2 --seconds 30 --never >/dev/null 2>&1
 	run "$CTL" exceptions list
 	[ "$status" -eq 0 ]
@@ -159,8 +159,8 @@ print(a["days_left"], a["expired"], b["days_left"], b["expired"], b["count"], b[
 }
 
 @test "criterion 6: remove takes the entry and its data line, and only that entry" {
-	"$CTL" exceptions add suppress 21 --track src --ip 10.0.0.1 --note first --never >/dev/null 2>&1
-	"$CTL" exceptions add suppress 22 --track src --ip 10.0.0.2 --note second --never >/dev/null 2>&1
+	"$CTL" exceptions add suppress 21 --scope engine --track src --ip 10.0.0.1 --note first --never >/dev/null 2>&1
+	"$CTL" exceptions add suppress 22 --scope engine --track src --ip 10.0.0.2 --note second --never >/dev/null 2>&1
 	run "$CTL" exceptions remove suppress:21:src:10.0.0.1
 	[ "$status" -eq 0 ]
 	run grep -q 'sig_id 21' "$THR"
@@ -174,9 +174,9 @@ print(a["days_left"], a["expired"], b["days_left"], b["expired"], b["count"], b[
 }
 
 @test "criterion 7: a duplicate id is refused and the file does not change" {
-	"$CTL" exceptions add suppress 31 --track src --ip 10.0.0.1 --never >/dev/null 2>&1
+	"$CTL" exceptions add suppress 31 --scope engine --track src --ip 10.0.0.1 --never >/dev/null 2>&1
 	before=$(cat "$THR")
-	run "$CTL" exceptions add suppress 31 --track src --ip 10.0.0.1 --days 5
+	run "$CTL" exceptions add suppress 31 --scope engine --track src --ip 10.0.0.1 --days 5
 	[ "$status" -eq 1 ]
 	[[ "$output" == *"already exists"* ]]
 	[ "$(cat "$THR")" = "$before" ]
@@ -206,7 +206,7 @@ print(a["days_left"], a["expired"], b["days_left"], b["expired"], b["count"], b[
 			false
 		}
 	done
-	run "$CTL" exceptions add suppress 1 --track src --ip 10.0.0.1 --note 'bad;note'
+	run "$CTL" exceptions add suppress 1 --scope engine --track src --ip 10.0.0.1 --note 'bad;note'
 	[ "$status" -ne 0 ]
 	run "$CTL" exceptions remove 'suppress:1:src:10.0.0.1;rm'
 	[ "$status" -ne 0 ]
@@ -217,7 +217,7 @@ print(a["days_left"], a["expired"], b["days_left"], b["expired"], b["count"], b[
 @test "criterion 9: a file that fails suricata -T is never written" {
 	echo 'INVALID line' >>"$THR"
 	before=$(cat "$THR")
-	run "$CTL" exceptions add suppress 41 --track src --ip 10.0.0.1 --never
+	run "$CTL" exceptions add suppress 41 --scope engine --track src --ip 10.0.0.1 --never
 	[ "$status" -eq 3 ]
 	[ "$(cat "$THR")" = "$before" ]
 }
@@ -225,7 +225,7 @@ print(a["days_left"], a["expired"], b["days_left"], b["expired"], b["count"], b[
 @test "criterion 10: the check sees the candidate file, not the live one" {
 	log="$(mktemp)"
 	export MOCK_THRESHOLD_LOG="$log"
-	"$CTL" exceptions add suppress 51 --track src --ip 10.0.0.1 --never >/dev/null 2>&1
+	"$CTL" exceptions add suppress 51 --scope engine --track src --ip 10.0.0.1 --never >/dev/null 2>&1
 	[ -s "$log" ]
 	run grep -q "$THR" "$log"
 	[ "$status" -ne 0 ]
@@ -234,17 +234,17 @@ print(a["days_left"], a["expired"], b["days_left"], b["expired"], b["count"], b[
 
 @test "criterion 11: a running Suricata is reloaded after a change, a stopped one is left alone" {
 	: >"$MOCK_CALLS_LOG"
-	"$CTL" exceptions add suppress 61 --track src --ip 10.0.0.1 --never >/dev/null 2>&1
+	"$CTL" exceptions add suppress 61 --scope engine --track src --ip 10.0.0.1 --never >/dev/null 2>&1
 	run grep -q 'suricatasc' "$MOCK_CALLS_LOG"
 	[ "$status" -ne 0 ]
 	mkdir -p "$(dirname "$SOCK")"
 	python3 -c "import socket,sys; s=socket.socket(socket.AF_UNIX); s.bind(sys.argv[1])" "$SOCK"
-	"$CTL" exceptions add suppress 62 --track src --ip 10.0.0.2 --never >/dev/null 2>&1
+	"$CTL" exceptions add suppress 62 --scope engine --track src --ip 10.0.0.2 --never >/dev/null 2>&1
 	grep -q 'suricatasc.*ruleset-reload-nonblocking' "$MOCK_CALLS_LOG"
 }
 
 @test "criterion 12: every change is backed up and the config editor and backup know the file" {
-	"$CTL" exceptions add suppress 71 --track src --ip 10.0.0.1 --never >/dev/null 2>&1
+	"$CTL" exceptions add suppress 71 --scope engine --track src --ip 10.0.0.1 --never >/dev/null 2>&1
 	ls "$DPISTACK_ROOT/var/lib/dpistack/backups" | grep -q 'threshold.config'
 	run "$CTL" config-read threshold.config
 	[ "$status" -eq 0 ]
@@ -259,7 +259,7 @@ print(a["days_left"], a["expired"], b["days_left"], b["expired"], b["count"], b[
 @test "criterion 13: the usage text lists the verb and the audit log records adds and removes, not lists" {
 	run "$CTL" nonsense
 	[[ "$output" == *"exceptions list"* ]]
-	"$CTL" exceptions add suppress 81 --track src --ip 10.0.0.1 --never >/dev/null 2>&1
+	"$CTL" exceptions add suppress 81 --scope engine --track src --ip 10.0.0.1 --never >/dev/null 2>&1
 	"$CTL" exceptions list >/dev/null 2>&1
 	audit="$DPISTACK_ROOT/var/lib/dpistack/audit/audit.jsonl"
 	[ "$(jq -r 'select(.action == "cli exceptions") | .target' "$audit" | tr '\n' ' ')" = "add " ]
@@ -279,4 +279,30 @@ print(a["days_left"], a["expired"], b["days_left"], b["expired"], b["count"], b[
 	[ "$(jq -r 'select(.action == "cli exceptions") | .detail' "$audit" | tr '\n' '|')" = "removed 1 expired (exit 0)|" ]
 	DPISTACK_BIN="$CTL" run bash "$REPO_DIR/bin/dpistack-watch"
 	[ "$(jq -r 'select(.action == "cli exceptions")' "$audit" | grep -c action)" -eq 1 ]
+}
+
+@test "panel exceptions match a pair, preserve raw alerts and pause without changing the engine" {
+	local before id event
+	before=$(sha256sum "$THR")
+	id=$("$CTL" exceptions add suppress 91 --track src --ip 10.1.0.0/16 --dest 2001:db8::1 --days 3)
+	[[ "$id" == panel:* ]]
+	"$CTL" exceptions list --json | jq -e '.entries[0].scope=="panel"'
+	source "$REPO_DIR/lib/paths.sh"
+	source "$REPO_DIR/lib/exceptions.sh"
+	declare -A CONF
+	event=$(printf '{"timestamp":"%s","event_type":"alert","src_ip":"10.1.2.3","dest_ip":"2001:db8::1","alert":{"signature_id":91}}' "$(date -u +%FT%T.%6NZ)")
+	[[ -z "$(exc_visible <<<"$event")" ]]
+	[[ -n "$(exc_visible <<<"${event/db8/db9}")" ]]
+	mkdir -p "$DPISTACK_ROOT/var/log/suricata"
+	printf '%s\n' "$event" "${event/db8/db9}" >"$(path_suricata_eve_json)"
+	"$CTL" exceptions preview suppress 91 --track src --ip 10.1.0.0/16 --dest 2001:db8::1 | jq -e '.total==2 and .hidden==1'
+	"$CTL" exceptions mark <"$(path_suricata_eve_json)" | jq -e --arg id "$id" '.==[$id,""]'
+	DPISTACK_BIN="$CTL" bash "$REPO_DIR/bin/dpistack-watch"
+	DPISTACK_BIN="$CTL" bash "$REPO_DIR/bin/dpistack-watch"
+	jq -e '."91".count==1' "$(path_alerts_index)"
+	"$CTL" exceptions suppressed | jq -e --arg id "$id" '.counts[$id].week==1 and .rows[0].event.alert.signature_id==91'
+	"$CTL" exceptions add suppress 91 --replace "$id" --pause 24
+	[[ -n "$(exc_visible <<<"${event/$(jq -r .timestamp <<<"$event")/$(date -u +%FT%T.%6NZ)}")" ]]
+	"$CTL" exceptions remove "$id"
+	[[ "$before" == "$(sha256sum "$THR")" ]]
 }

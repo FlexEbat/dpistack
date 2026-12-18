@@ -69,8 +69,9 @@ Usage: dpistack <command> [arguments]
                                      what is on this host, or download and renew them (GEOIP)
   alerts assign <key> --to NAME [--note T] [--by NAME] | unassign <key>
                                      say who looks after an alert; the state does not change
-  exceptions list [--json] | add suppress|limit <sid> [--track src|dst] [--ip ADDR] [--count N --seconds S] [--days N|--never] [--note TEXT] | remove <id> | prune
-                                     what Suricata stays silent about or reports less often; expiry is optional
+  exceptions list [--json] | add suppress|limit <sid> [--track src|dst] [--ip ADDR] [--scope panel|engine] [--dest ADDR] [--replace ID] [--pause 24] [--count N --seconds S] [--days N|--never] [--note TEXT] | remove <id> | prune
+                                     panel suppressions and engine limits, with optional expiry
+  exceptions preview suppress <sid> [options] | suppressed [offset]
   capture remote-script              print a mirror script for the sender
   iface list|add|remove [name]        capture interfaces
   mode ids|ips [--confirm-timeout S] Suricata mode; ips rolls back by itself without mode-confirm (default 120 s)
@@ -3420,7 +3421,7 @@ Control it
 Rules and alerts
   rules update                    update the rules, roll back on error
   rules sources|group|sid|search|stats|history|describe|find|facets|local ...
-  exceptions list|add|remove|prune   what Suricata stays silent about
+  exceptions list|add|remove|prune   panel suppressions and engine limits
   alerts list|history|ack|resolve|reopen|snooze ...
 
 Settings and files (which one to use: ${prog} help settings)

@@ -11,13 +11,9 @@ import (
 	"github.com/FlexEbat/dpistack/panel/internal/ctl"
 )
 
-// The exceptions of Suricata. The screen and the CLI are the
-// same thing: every route runs one `dpistack exceptions` verb, which checks
-// the values, writes threshold.config, tests it with `suricata -T` and
-// reloads Suricata. The checks here only keep a value that ctl would refuse
-// from being sent, so the screen can say why in a sentence.
+// The CLI owns validation and persistence for both scopes.
 var (
-	excID   = regexp.MustCompile(`^(suppress|limit):[0-9]{1,10}:(any|src|dst):[0-9A-Fa-f.:/]{1,60}$`)
+	excID   = regexp.MustCompile(`^(panel:[0-9a-f]{16}|(suppress|limit):[0-9]{1,10}:(any|src|dst):(any|[0-9A-Fa-f.:/]{1,60}))$`)
 	excNote = regexp.MustCompile(`^[A-Za-z0-9 ._:/@+,=-]{0,80}$`)
 	excIP   = regexp.MustCompile(`^[0-9A-Fa-f.:/]{1,60}$`)
 	excNum  = regexp.MustCompile(`^[0-9]{1,9}$`)
@@ -42,6 +38,10 @@ func (s *server) exceptionsAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
+		Scope   string `json:"scope"`
+		Dest    string `json:"dest"`
+		Replace string `json:"replace"`
+		Pause   int    `json:"pause"`
 		Kind    string `json:"kind"`
 		SID     int    `json:"sid"`
 		Track   string `json:"track"`
@@ -84,7 +84,15 @@ func (s *server) exceptionsAdd(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "numbers cannot be negative")
 		return
 	}
+	if (body.Scope != "" && body.Scope != "panel" && body.Scope != "engine") ||
+		(body.Dest != "" && !excIP.MatchString(body.Dest)) ||
+		(body.Replace != "" && !excID.MatchString(body.Replace)) ||
+		(body.Pause != 0 && body.Pause != 24) {
+		writeError(w, 400, "invalid exception options")
+		return
+	}
 	add := ctl.ExceptionAdd{
+		Scope: body.Scope, Dest: body.Dest, Replace: body.Replace, Pause: ctl.FormatDays(body.Pause),
 		Kind: body.Kind, SID: strconv.Itoa(body.SID), Track: body.Track, IP: body.IP,
 		Days: ctl.FormatDays(body.Days), Never: body.Never, Note: body.Note, By: who(r).Name,
 	}
@@ -93,6 +101,15 @@ func (s *server) exceptionsAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Seconds > 0 {
 		add.Seconds = strconv.Itoa(body.Seconds)
+	}
+	if r.URL.Path == "/api/exceptions/preview" {
+		raw, err := s.cfg.Ctl.ExceptionPreview(r.Context(), add)
+		if err != nil {
+			exceptionError(w, err)
+			return
+		}
+		writeJSON(w, 200, raw)
+		return
 	}
 	id, err := s.cfg.Ctl.ExceptionAdd(r.Context(), add)
 	if err != nil {
@@ -148,4 +165,22 @@ func exceptionError(w http.ResponseWriter, err error) {
 		}
 	}
 	opError(w, err)
+}
+
+func (s *server) exceptionsSuppressed(w http.ResponseWriter, r *http.Request) {
+	var offset int
+	if v := r.URL.Query().Get("offset"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 || n > 999999999 {
+			writeError(w, 400, "invalid offset")
+			return
+		}
+		offset = n
+	}
+	raw, err := s.cfg.Ctl.Suppressed(r.Context(), offset)
+	if err != nil {
+		exceptionError(w, err)
+		return
+	}
+	writeJSON(w, 200, raw)
 }

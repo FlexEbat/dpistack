@@ -211,13 +211,14 @@ exc_print_json() {
 	exc_expired && expired=true
 	((first_flag)) || printf ','
 	EXC_FIRST=0
-	printf '{"id":"%s","kind":"%s","sid":%s,"track":"%s","ip":"%s","count":%s,"seconds":%s,"added":"%s","expires":"%s","days_left":%s,"expired":%s,"by":"%s","note":"%s"}' \
+	printf '{"scope":"engine","id":"%s","kind":"%s","sid":%s,"track":"%s","ip":"%s","count":%s,"seconds":%s,"added":"%s","expires":"%s","days_left":%s,"expired":%s,"by":"%s","note":"%s"}' \
 		"$E_ID" "$E_KIND" "${E_SID:-0}" "$E_TRACK" "$E_IP" "${E_COUNT:-0}" "${E_SECONDS:-0}" "$E_ADDED" "$E_EXPIRES" \
 		"$([[ "$left" == never ]] && echo null || echo "$left")" "$expired" "$(json_escape "$E_BY")" "$(json_escape "$E_NOTE")"
 }
 
 exc_list() {
-	local json=0
+	local json=0 panel='[]'
+	if [[ -s "$(path_state_dir)/exceptions.json" ]]; then panel=$(exc_panel list) || return 1; fi
 	case "${1:-}" in
 	"") ;;
 	--json) json=1 ;;
@@ -227,9 +228,14 @@ exc_list() {
 		printf '{"default_days":%s,"today":"%s","entries":[' "$(exc_default_days)" "$(exc_today)"
 		EXC_FIRST=1
 		exc_each exc_print_json
+		if [[ "$panel" != '[]' ]]; then
+			((EXC_FIRST)) || printf ','
+			jq -r 'map(tojson)|join(",")' <<<"$panel"
+		fi
 		printf ']}\n'
 	else
 		exc_each exc_print_text
+		jq -r '.[]|[.id,.sid,.track,.ip,.dest,.expires,.note]|@tsv' <<<"$panel"
 	fi
 }
 
@@ -273,15 +279,20 @@ exc_stage() {
 
 # exc_add <suppress|limit> <sid> [options] - see the usage text.
 exc_add() {
+	local scope="" dest="" old="" pause=""
 	local kind="${1:-}" sid="${2:-}" track="" ip="" count="" seconds="" days="" never=0 note="" by=""
 	[[ "$kind" == suppress || "$kind" == limit ]] || fail 2 "exceptions add: suppress|limit <sid> [options]"
 	[[ "$sid" =~ $EXC_SID_RE ]] || fail 5 "exceptions add: the sid must be a number"
 	shift 2
 	while (($#)); do
 		case "$1" in
-		--track | --ip | --count | --seconds | --days | --note | --by)
+		--scope | --dest | --replace | --pause | --track | --ip | --count | --seconds | --days | --note | --by)
 			(($# >= 2)) || fail 2 "exceptions add: $1 needs a value"
 			case "$1" in
+			--scope) scope="$2" ;;
+			--dest) dest="$2" ;;
+			--replace) old="$2" ;;
+			--pause) pause="$2" ;;
 			--track) track="$2" ;;
 			--ip) ip="$2" ;;
 			--count) count="$2" ;;
@@ -309,6 +320,10 @@ exc_add() {
 		exc_in_range "$days" 1 "$EXC_DAYS_MAX" || fail 5 "exceptions add: --days is 1 to $EXC_DAYS_MAX"
 	fi
 
+	[[ -n "$scope" ]] || { if [[ "$kind" == suppress ]]; then scope=panel; else scope=engine; fi; }
+	[[ "$scope" == panel || "$scope" == engine ]] || fail 5 "invalid scope"
+	[[ "$scope" == panel || -z "$dest$old$pause" ]] || fail 5 "panel options require panel scope"
+	[[ "$scope" == engine || "$kind" == suppress ]] || fail 5 "rate limits require engine scope"
 	local line
 	case "$kind" in
 	suppress)
@@ -320,7 +335,7 @@ exc_add() {
 		else
 			[[ -z "$track" ]] || fail 2 "exceptions add suppress: --track needs --ip"
 			line="suppress gen_id 1, sig_id $((10#$sid))"
-			echo "warning: no --ip, so rule $((10#$sid)) is silent for every address" >&2
+			[[ "$scope" == panel ]] || echo "warning: no --ip, so rule $((10#$sid)) is silent for every address" >&2
 		fi
 		;;
 	limit)
@@ -344,6 +359,11 @@ exc_add() {
 		fi
 	fi
 
+	if [[ "$scope" == panel ]]; then
+		exc_panel "${EXC_OP:-add}" "$sid" "$track" "$ip" "$dest" "$expires" "$by" "$note" "$old" "$pause"
+		return
+	fi
+	[[ -z "${EXC_OP:-}" ]] || fail 2 "preview requires panel scope"
 	exc_parse_line "$line" || fail 1 "exceptions add: internal error, the line does not parse"
 	local new_id="$E_ID" path staged
 	path=$(path_suricata_threshold)
@@ -378,7 +398,11 @@ exc_match_id() {
 
 exc_remove() {
 	local id="${1:-}" path staged
-	[[ $# -eq 1 && "$id" =~ ^(suppress|limit):[0-9]+:(any|src|dst):[0-9A-Fa-f.:/]+$ ]] ||
+	if [[ $# -eq 1 && "$id" =~ ^panel:[0-9a-f]{16}$ ]]; then
+		exc_panel remove "$id"
+		return
+	fi
+	[[ $# -eq 1 && "$id" =~ ^(suppress|limit):[0-9]+:(any|src|dst):(any|[0-9A-Fa-f.:/]+)$ ]] ||
 		fail 5 "exceptions remove: an id like suppress:2001219:src:10.0.0.5 is needed (see: exceptions list)"
 	path=$(path_suricata_threshold)
 	exc_id_exists "$id" || fail 4 "exceptions remove: no such entry: $id"
@@ -417,6 +441,12 @@ cmd_exceptions() {
 	shift
 	case "$sub" in
 	list) exc_list "$@" ;;
+	mark) if [[ -s "$(path_state_dir)/exceptions.json" ]]; then exc_panel mark; else echo "[]"; fi ;;
+	preview) EXC_OP=preview exc_add "$@" ;;
+	suppressed)
+		[[ "${1:-0}" =~ ^[0-9]{1,9}$ ]] || fail 5 "invalid offset"
+		exc_panel suppressed "${1:-0}"
+		;;
 	add) exc_add "$@" ;;
 	remove) exc_remove "$@" ;;
 	prune)
@@ -425,4 +455,203 @@ cmd_exceptions() {
 		;;
 	*) fail 2 "exceptions: unknown subcommand: $sub" ;;
 	esac
+}
+
+# One matcher for preview, watchdog consumers and the inbox. Preserve old
+# intervals so editing a rule cannot reintroduce a previously hidden alert.
+exc_panel() {
+	local routes=legacy
+	if [[ "$1" == record ]]; then
+		if [[ -n "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" ]]; then
+			routes="${CONF[ALERT_ROUTES]}"
+		elif [[ -z "$(detect_channels)" ]]; then
+			routes=""
+		fi
+	fi
+	python3 -I - "$routes" "$(path_state_dir)" "$(path_suricata_eve_json)" "${CONF[DETECT_NOTIFY]:-no}" "${CONF[DETECT_NOTIFY_SEVERITY]:-high}" "$@" 3<&0 <<'PY'
+import datetime as dt
+import fcntl
+import ipaddress
+import json
+import os
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+routes, root, eve, notify, severity, op = sys.argv[1:7]
+args = sys.argv[7:]
+os.umask(0o077)
+root = Path(root)
+rules = root / 'exceptions.json'
+log = root / 'suppressed.jsonl'
+stats = root / 'suppressed-counts.json'
+now = time.time()
+day = 86400
+today = dt.datetime.fromtimestamp(now, dt.timezone.utc).date()
+
+def save(path, data):
+    with tempfile.NamedTemporaryFile(dir=root, delete=False, mode='w') as f:
+        if path == log:
+            for row in data:
+                print(json.dumps(row), file=f)
+        else:
+            json.dump(data, f)
+    os.replace(f.name, path)
+
+def check(ok, message):
+    if not ok:
+        print(message, file=sys.stderr)
+        sys.exit(5)
+
+def timestamp(event):
+    try:
+        return dt.datetime.strptime(
+            event['timestamp'][:19] + event['timestamp'][19:].replace('Z','+0000').replace(':',''),
+            '%Y-%m-%dT%H:%M:%S' + ('.%f' if '.' in event['timestamp'] else '') + '%z').timestamp()
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return 0
+
+def matches(rule, event):
+    try:
+        return all(ipaddress.ip_address(event[k]) in ipaddress.ip_network(v, strict=False)
+                   for k,v in rule['networks'].items())
+    except (ValueError, KeyError, TypeError):
+        return False
+
+def events(stream):
+    for line in stream:
+        try:
+            event = json.loads(line)
+            if isinstance(event,dict) and event.get('event_type') == 'alert' and isinstance(event.get('alert'),dict):
+                yield line, event
+                continue
+        except (ValueError, RecursionError):
+            pass
+        if op == 'filter':
+            sys.stdout.buffer.write(line)
+
+if op in ('add','remove','record'):
+    root.mkdir(parents=True,exist_ok=True)
+    lock = (root / 'exceptions.lock').open('a')
+    fcntl.flock(lock, fcntl.LOCK_EX)
+entries = json.loads(rules.read_text()) if rules.exists() else []
+current = [r for r in entries if 'end' not in r]
+if op == 'list':
+    for r in current:
+        left = None if r['expires']=='never' else (dt.datetime.strptime(r['expires'],'%Y-%m-%d').date()-today).days
+        r.update(days_left=left,expired=left is not None and left<0)
+    print(json.dumps(current))
+elif op in ('add','preview','remove'):
+    if op == 'remove':
+        old, = args
+    else:
+        sid, track, ip, dest, expires, by, note, old, pause = args
+        check(0<int(sid)<=2147483647,'invalid sid')
+        check(bool(track)==bool(ip) and (not dest or track=='src'),'--ip needs --track src|dst and a pair starts with src')
+        nets = {}
+        if ip:
+            nets['src_ip' if track=='src' else 'dest_ip'] = ip
+        if dest:
+            nets['dest_ip'] = dest
+        for address in nets.values():
+            try:
+                ipaddress.ip_network(address,strict=False)
+            except ValueError:
+                check(False,'invalid address or network')
+        rule = dict(scope='panel',kind='suppress',sid=int(sid),track=track or 'any',ip=ip or 'any',
+                    dest=dest,networks=nets,added=str(today),expires=expires,by=by,note=note,start=now,paused_until=0)
+        if op=='preview':
+            total = hidden = 0
+            if os.path.isfile(eve):
+                with open(eve,'rb') as f:
+                    f.seek(max(0,os.fstat(f.fileno()).st_size-8388608))
+                    for _,event in events(f):
+                        if event['alert'].get('signature_id')==int(sid) and now-day<=timestamp(event)<=now:
+                            total += 1
+                            hidden += matches(rule,event)
+            print(json.dumps(dict(total=total,hidden=hidden)))
+            sys.exit()
+        check(not any(r['sid']==int(sid) and r['networks']==nets and r['id']!=old for r in current),'exception already exists')
+        rule['id'] = old or 'panel:'+os.urandom(8).hex()
+        if pause:
+            check(old and pause=='24','pause requires an existing entry and 24 hours')
+    if old:
+        prev = next((r for r in current if r['id']==old),None)
+        check(prev,'unknown panel exception')
+        if op=='add' and pause:
+            rule = dict(prev,start=now,paused_until=int(now)+day)
+        prev['end'] = now
+    if op=='add':
+        entries.append(rule)
+    save(rules,entries)
+    if op=='add':
+        print(rule['id'])
+else:
+    counts = json.loads(stats.read_text()) if stats.exists() and op in ("record","suppressed") else {}
+    rows = []
+    if op in ('record','suppressed') and log.exists():
+        with log.open() as f:
+            for line in f:
+                row=json.loads(line)
+                if row['time']>=now-7*day:
+                    rows.append(row)
+    if op=='suppressed':
+        for c in counts.values():
+            c.update(day=0,week=0)
+        for row in rows:
+            c=counts.setdefault(row['suppressed_by'],dict(day=0,week=0))
+            c['day']+=int(row['time']>=now-day)
+            c['week']+=1
+        offset=int(args[0])
+        print(json.dumps(dict(counts=counts,rows=rows[::-1][offset:offset+25],size=len(rows))))
+        sys.exit()
+    by_sid={}
+    for r in entries:
+        by_sid.setdefault(r['sid'],[]).append(r)
+    marks = []
+    for line,event in events(os.fdopen(3,'rb')):
+        if op=='mark':
+            marks.append('')
+        sid=event['alert'].get('signature_id')
+        t=timestamp(event)
+        for r in by_sid.get(sid,[]) if isinstance(sid,int) else []:
+            if not (max(r['start'],r['paused_until'])<=t<r.get('end',float('inf'))):
+                continue
+            if r['expires']!='never' and str(dt.datetime.fromtimestamp(t, dt.timezone.utc).date())>r['expires']:
+                continue
+            if not matches(r,event):
+                continue
+            if op=='mark':
+                marks[-1]=r['id']
+            if op=='record':
+                key=r['id']
+                c=counts.setdefault(key,dict(total=0,would_notify=0,last=0))
+                c['total']+=1
+                c['last']=max(t,c['last'])
+                rank=event['alert'].get('severity',3)
+                eligible = isinstance(rank,int) and rank<={'high':1,'medium':2,'low':3}.get(severity,1)
+                if routes!='legacy':
+                    eligible = ',sev%s:' % rank in ','+routes
+                c['would_notify']+=int(notify=='yes' and eligible)
+                if t>=now-7*day:
+                    rows.append(dict(time=t,suppressed_by=key,note=r['note'],event=event))
+            break
+        else:
+            if op=='filter':
+                sys.stdout.buffer.write(line)
+    if op=='mark':
+        print(json.dumps(marks))
+    if op=='record':
+        save(log,rows)
+        save(stats,counts)
+PY
+}
+
+exc_visible() {
+	if [[ -s "$(path_state_dir)/exceptions.json" ]]; then
+		exc_panel filter
+	else
+		cat
+	fi
 }

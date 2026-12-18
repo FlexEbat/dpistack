@@ -12,19 +12,22 @@ import (
 // prints it. DaysLeft is nil for an entry that never
 // expires.
 type Exception struct {
-	ID       string `json:"id"`
-	Kind     string `json:"kind"`
-	SID      int    `json:"sid"`
-	Track    string `json:"track"`
-	IP       string `json:"ip"`
-	Count    int    `json:"count"`
-	Seconds  int    `json:"seconds"`
-	Added    string `json:"added"`
-	Expires  string `json:"expires"`
-	DaysLeft *int   `json:"days_left"`
-	Expired  bool   `json:"expired"`
-	By       string `json:"by"`
-	Note     string `json:"note"`
+	Scope       string `json:"scope"`
+	Dest        string `json:"dest"`
+	PausedUntil int64  `json:"paused_until"`
+	ID          string `json:"id"`
+	Kind        string `json:"kind"`
+	SID         int    `json:"sid"`
+	Track       string `json:"track"`
+	IP          string `json:"ip"`
+	Count       int    `json:"count"`
+	Seconds     int    `json:"seconds"`
+	Added       string `json:"added"`
+	Expires     string `json:"expires"`
+	DaysLeft    *int   `json:"days_left"`
+	Expired     bool   `json:"expired"`
+	By          string `json:"by"`
+	Note        string `json:"note"`
 }
 
 // ExceptionList is the whole answer of `exceptions list --json`.
@@ -39,16 +42,17 @@ type ExceptionList struct {
 // and refuses a combination that makes no sense, so the CLI and the screen
 // cannot differ.
 type ExceptionAdd struct {
-	Kind    string
-	SID     string
-	Track   string
-	IP      string
-	Count   string
-	Seconds string
-	Days    string
-	Never   bool
-	Note    string
-	By      string
+	Scope, Dest, Replace, Pause string
+	Kind                        string
+	SID                         string
+	Track                       string
+	IP                          string
+	Count                       string
+	Seconds                     string
+	Days                        string
+	Never                       bool
+	Note                        string
+	By                          string
 }
 
 // Exceptions runs `exceptions list --json`.
@@ -71,6 +75,7 @@ func (r *Runner) Exceptions(ctx context.Context) (ExceptionList, error) {
 func (a ExceptionAdd) args() []string {
 	args := []string{"exceptions", "add", a.Kind, a.SID}
 	for _, o := range []struct{ flag, value string }{
+		{"--scope", a.Scope}, {"--dest", a.Dest}, {"--replace", a.Replace}, {"--pause", a.Pause},
 		{"--track", a.Track}, {"--ip", a.IP}, {"--count", a.Count}, {"--seconds", a.Seconds},
 		{"--days", a.Days}, {"--note", a.Note}, {"--by", a.By},
 	} {
@@ -107,4 +112,26 @@ func FormatDays(n int) string {
 		return ""
 	}
 	return strconv.Itoa(n)
+}
+
+func (r *Runner) ExceptionPreview(ctx context.Context, a ExceptionAdd) (json.RawMessage, error) {
+	args := a.args()
+	args[1] = "preview"
+	out, err := r.runWith(ctx, maxOutput, rulesTimeout, nil, args...)
+	return json.RawMessage(out), err
+}
+
+func (r *Runner) Suppressed(ctx context.Context, offset int) (json.RawMessage, error) {
+	out, err := r.runWith(ctx, 16*maxOutput, rulesTimeout, nil, "exceptions", "suppressed", strconv.Itoa(offset))
+	return json.RawMessage(out), err
+}
+
+func (r *Runner) ExceptionMarks(ctx context.Context, lines []byte) ([]string, error) {
+	out, err := r.runWith(ctx, maxOutput, callTimeout, lines, "exceptions", "mark")
+	if err != nil {
+		return nil, err
+	}
+	var marks []string
+	err = json.Unmarshal(out, &marks)
+	return marks, err
 }
