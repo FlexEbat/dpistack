@@ -51,6 +51,14 @@ When the dashboard is opened over plain HTTP (the address starts with `http://`)
 | Security | tabs: the security check of the panel and the host (access mode, default ports, rule files, secret files, accounts that do not sign in, TLS and the second factor) and, for a user who may manage users, Users and roles; a note recommends HTTPS while the page is open over plain HTTP |
 | Account | tabs: Profile (name, role, permissions and second factor, read only), Sign in (password and second factor), Sessions, Tokens, Sign in history, Preferences and My activity (your own last 50 entries of the audit log, for every role) |
 
+## Searching event history
+
+Open **Events → Event history and disk use** to see the oldest and newest event, daily rows, storage and estimated time to the disk limit. A partial day can make this estimate optimistic. The table uses UTC. Date filters in Events and Traffic include both selected days in your local time.
+
+Try `src:192.0.2.1 port:443` in global search. Use **Older events** to page back. In Traffic choose dates, select **Show period**, then **Older flows**. Each page contains up to 500 records per type. Live following uses the active log. Importing rotations can take time.
+
+In Settings, `FLOW_STORE_DAYS` defaults to `30d` and `FLOW_STORE_MAX` to `10GB`. Enter whole units such as `12h`, `6 weeks` or `500 MiB`. Whichever limit is reached first removes the oldest data. Keep space for the original logs and temporary SQLite files.
+
 ## Reading Metrics
 
 Host stays open. Expand or collapse Suricata, Pipeline, Traffic, and Alerts and panel independently. The panel saves each choice for your account. Choose a value to see its detailed chart. Use the question mark for help interpreting the reading.

@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v201** (2026-12-18)
-**Program version: v0.133.1**
+**Document version: v202** (2026-12-19)
+**Program version: v0.134.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Keep the five most recent entries. Older versions are in the Git history.
+- v0.134.0: Task 100 (18.117). Events and Traffic can search retained history across UTC days.
 - v0.133.1: Configs keeps the selected file and its version when reads finish out of order (18.116).
 - v0.133.0: Task 99 (18.115). Metrics v2 adds five groups with Host always visible and account preferences for the other groups.
 - v0.132.0: Task 98 (18.114). Tests v2 adds a check catalogue, recent results, daily verification and custom probes.
 - v0.131.0: Task 97 (18.113). Panel exceptions retain alerts and show their impact.
-- v0.130.0: Task 96 (18.112). Alerts v2 adds a ranged inbox, notes, an ATT&CK matrix, channel routing, quiet hours, delivery history and channel tests.
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v202: v0.134.0. Daily flow and alert storage, limits and queries (18.117, D489–D491).
 - v201: v0.133.1. Config editor lifetime and browser regression coverage (18.116, D488).
 - v200: v0.133.0. Grouped metrics and account preferences (18.115, D484).
 - v199: v0.132.0. Tests v2 and the verification timer (18.114, D481).
 - v198: v0.131.0. Panel exceptions, preview and suppressed history (18.113, D478).
-- v197: v0.130.0. Alerts v2 adds a ranged inbox, notes, an ATT&CK matrix, channel routing, quiet hours, delivery history and channel tests. (18.112, D474)
 
 ---
 
@@ -270,6 +270,8 @@ The format is `KEY=value`, one per line, no quotes and no substitutions. The che
 | `EVE_REDIS` | empty | `no` or empty (off), `yes` (`127.0.0.1:6379`, key `suricata`), or `host[:port][/key]` (port 6379 and key `suricata` by default); events are pushed with LPUSH |
 | `EVE_ROTATE` | `daily` | `daily` `weekly` `size` |
 | `EVE_KEEP` | `14` | number of rotations |
+| `FLOW_STORE_DAYS` | `30d` | event history duration in whole hours, days or weeks |
+| `FLOW_STORE_MAX` | `10GB` | event database budget in MB, GB, TB, MiB, GiB or TiB |
 | `EVE_REDIS_MAXLEN` | 100000 | a number from 1000 to 100000000; the Redis stream is trimmed to about this many events (18.59) |
 | `EVE_MAX_SIZE_MB` | 100 | a number; used only with `EVE_ROTATE=size` (an empty saved value is 100, 18.57) |
 | `STATS_INTERVAL_SEC` | `30` | 5..300 |
@@ -608,6 +610,8 @@ All answers are JSON, an error is `{"error":"text"}` with the code 4xx/5xx. All 
 | `GET /api/logs/{id}/stream` | SSE, a live tail (at most 4 streams at once) |
 | `GET /api/diagnose/{id}` | why a part does not run: `{id, text}`, the text of `dpistack diagnose <id>` (state, exit status, last log lines); the permission of the logs (task 73, 18.89) |
 | `GET /api/eve?type=&q=&since=&limit=` | `{available, reason?, file_present, types, events:[{id,type,time,event}]}`, newest first; `limit` 1-500 (50 by default), `since` in RFC 3339; with `EVE_FILE=no` `available` is false with a reason |
+| `GET /api/flow-store` | view, returns `{max_hours,max_bytes,free_bytes,rows,bytes,first?,last?,days_left,days:[{date,rows,bytes}]}` or `{available:false}` |
+| `GET /api/flow-store/events` | view, accepts `from,to,type,q,src,dst,ip,port,app,sni,domain,sid,sev,country,host,suppressed,limit,cursor`, returns the event list shape above plus `next_cursor` (18.117) |
 | `GET /api/eve/stream?type=` | SSE: only the events that came after the connection and only of the chosen type; `data` is one object like in `events` above |
 | `GET /api/metrics?range=Nh` | `{range, start, step, series, groups}` with the six series pps, drops, cpu, rss, eve_size and disk and the grouped readings of D484. Each has `{unit, available, reason?, values}` on the same grid. Whole hours 1 to 24, default 1h, otherwise 400 |
 | `POST /api/tests/{which}` | a run, the answer is an array `[{name,status,detail,duration_ms}]` like `ctl test --json`; a failed test is a result (200), not an error; a second run while one runs is 409 |
@@ -1404,6 +1408,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 89 | The top bar with five controls and a menu of languages | **done** (v0.82.0) (18.105) | v0.82.0 | 18.105 |
 | 90 | A menu of themes, like the menu of languages | **done** (v0.83.0) (18.106) | v0.83.0 | 18.106 |
 | 99 | Metrics v2 | **done** (18.115). Host and four collapsible groups | v0.133.0 | 18.115 |
+| 100 | Flow and alert store | **done** (18.117). Daily databases, retention and history queries | v0.134.0 | 18.117 |
 | 98 | Tests v2 | **done** (18.114). Catalogue, history, daily schedule and custom probes | v0.132.0 | 18.114 |
 | 96 | Alerts v2 | **done** (18.112). Inbox, ATT&CK matrix, rule coverage and notification delivery | v0.130.0 | 18.112 |
 | 95 | Rules v3 | **done** (18.111). Templates, editor, live checks, per-rule counts and offline draft replay | v0.129.0 | 18.111 |
@@ -4356,7 +4361,7 @@ The checks of 2026-12-13 ran on **Suricata 7.0.3** (the Ubuntu 24.04 package: Ge
 | Suricata 8: keywords, `verdict`, the templates, `metadata` | the live tests of D410, in tasks 94 to 96 |
 | The exact nDPI risk fields in EVE | task 102, with the plugin |
 | GRE and ERSPAN decoding | task 94 |
-| The flow store driver choice | task 100 |
+| The flow store driver choice | resolved in 18.117 |
 | The owner's MCP client against the 2026-07-28 endpoint | task 106 |
 | The disk a busy sensor needs | shown on the page from the sensor's own rate (D409) |
 
@@ -4493,7 +4498,7 @@ The order puts the structure and the foundations first. The flow store (100) is 
 | 97 | Exceptions v2 **done** (18.113). States, the impact preview, the panel level scope, the suppressed log and its counters, the engine scope | M | 96 |
 | 98 | Tests v2 **done** (18.114). Live checks, history, schedule and custom checks | M | 96 |
 | 99 | Metrics v2 **done** (18.115). Five groups, the host collectors, the Host group without a fold | M | 92 |
-| 100 | The flow and alert store: the ingester, daily SQLite files, retention, the query layer under search and every table | XL | 92 |
+| 100 | The flow and alert store **done** (18.117). the ingester, daily SQLite files, retention, the query layer under search and every table | XL | 92 |
 | 101 | Events as the EveBox replacement: the query syntax, the global search, the raw event, the checklist and its tests | L | 100, 96 |
 | 102 | Traffic v2 as the ntopng replacement: flows, hosts, applications, domains, countries, TLS, risks, date ranges | XL | 100 |
 | 103 | Network v2: assets, tags, segments, the map, interfaces, monitors, SNMP devices | XL | 100 |
@@ -4830,3 +4835,17 @@ Two main branch runs lost YAML highlighting after previous visits to Configs. De
 | Decision | Contract |
 | --- | --- |
 | D488 | Each visit owns one editor. Destroy it on exit and discard pending reads from earlier selections and visits. Enable editing and saving only after the selected file loads. Load app.css in the shadow root for syntax colours. The browser check requires one editor and a fixture key with the expected token class and a colour distinct from plain text for each format. The interface test checks the content and If-Match header after a delayed response. The HTTPS notice check probes the disabled button at dialog opening so that slow interactions cannot exhaust the countdown first. No API changes. |
+
+### 18.117 Flow and alert store (Task 100, v0.134.0)
+
+The owner approved these contracts under section 15. With EVE enabled the service passes `-flow-store-dir /var/lib/dpistack/flow-store`, `-flow-store-days 30d` and `-flow-store-max 10GB` by default. Settings accepts positive whole units under D403 and stores compact values such as `12h`, `6w` and `500MiB`. Without the directory flag a standalone panel retains the live viewer. Disabling EVE stops indexing and access through the history API.
+
+| Decision | Contract |
+| --- | --- |
+| D489 | The panel polls the active file first every two seconds and imports numbered or date-stamped rotations including gzip. It commits bounded batches to private `YYYY-MM-DD.sqlite` files in UTC, then replaces `offsets.json`. Replay uses the timestamp and a fingerprint of line content and end offset. Partial lines wait for a newline. Raw EVE records retain the exception mark and optional GeoIP country determined during import. |
+| D490 | Drop oldest days first when the files exceed the byte limit. Within the age boundary or an oversized newest day, delete oldest rows and let SQLite reclaim pages. The estimate divides the smaller of free space and remaining budget by mean daily file size, including partial days. It is null without data. SQLite journals, checkpoints and the original logs need additional space. |
+| D491 | Read matching day files sequentially newest first to avoid SQLite's limit on attached databases. Use bound parameters, a 15 second query timeout, RFC 3339 lower inclusive and upper exclusive bounds and a cursor on time and daily row ID. Keep the same filters for subsequent pages. An empty cursor ends paging. Limits are 1–500 with default 50. Invalid filters return 400. |
+
+The history endpoint filters by exact address, either port, application or protocol, type, rule ID, severity, two-letter country and suppression state. Text, TLS name, domain and host use substring matching. The panel sends local calendar dates as UTC bounds. Events and global search use the history endpoint. Category and grouping act on the displayed page. Traffic reads flows, DNS and TLS for the chosen period and pages through flows. Existing consumers of `GET /api/eve` use the same store with `since` as the lower bound. SSE still follows the live file. The history can lag during initial import.
+
+For T10 both drivers ran the same one-million-row synthetic flow benchmark on one core with Go 1.26.0, `CGO_ENABLED=0`, `GOMAXPROCS=1`, three indexes and 10,000 rows per transaction. Both used 100.46 bytes per compact row. ncruces/go-sqlite3 v0.39.0 inserted 60,685 rows/s and grouped bytes by source for the top ten in 1.071 s. modernc.org/sqlite v1.64.0 reached 67,096 rows/s and 1.228 s. Both met T10. The panel uses ncruces for its faster aggregate. Actual files include raw JSON and extra indexes, so capacity estimates use measured file sizes.

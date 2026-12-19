@@ -11,7 +11,7 @@ function node() {
   const kids = [];
   return {
     textContent: "", hidden: false, className: "", value: "", checked: false, disabled: false,
-    dataset: {}, style: {}, children: kids, classList: { add() {}, remove() {}, toggle() {} },
+    parentElement: {}, options: kids, dataset: {}, style: {}, children: kids, classList: { add() {}, remove() {}, toggle() {} },
     append(...c) { kids.push(...c); },
     replaceChildren(...c) { kids.length = 0; kids.push(...c); },
     querySelectorAll: () => [], querySelector: () => null,
@@ -95,4 +95,28 @@ test("IPS: IDS mode is named on its badge, and no drop rule counts is said in wo
   assert.match(textOf(areas.summary), /IDS/);
   assert.doesNotMatch(textOf(areas.summary), /\bna\b/);
   assert.match(textOf(areas.rules), /No drop rule counts/);
+});
+
+test("Events pages retained results with the same filters and cursor", async () => {
+  const els = page();
+  els.limit.value = "50";
+  const queries = [];
+  const stop = startEvents(async (path) => {
+    if (path === "/api/flow-store") return { days: [], rows: 0, bytes: 0, max_hours: 720, max_bytes: 1e10, free_bytes: 1e9 };
+    queries.push(new URL(path, "http://host").searchParams);
+    return { available: true, file_present: true, types: ["flow"], events: [], next_cursor: queries.length === 2 ? "70:9" : "" };
+  }, els, () => {});
+  await tick();
+  assert.equal(els.store.hidden, false);
+  assert.equal(els.from.parentElement.hidden, false);
+  els.port.value = "8443";
+  els.from.value = "2026-01-01";
+  await els.show.onclick();
+  assert.equal(els.older.hidden, false);
+  await els.older.onclick();
+  assert.equal(queries[2].get("cursor"), "70:9");
+  assert.equal(queries[2].get("port"), "8443");
+  assert.equal(queries[2].get("from"), queries[1].get("from"));
+  assert.equal(els.older.hidden, true);
+  stop();
 });

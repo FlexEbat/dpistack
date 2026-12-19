@@ -538,16 +538,17 @@ const chooseTheme = async (code) => {
   if (sr.sid !== "2001219" || sr.sev !== "1" || sr.proto !== "tls") problems.push(`search: the filters are ${JSON.stringify(sr)}`);
   if (!sr.hash.startsWith("#events?q=")) problems.push(`search: the address is ${sr.hash}`);
   await page.$eval("#global-search", (e) => (e.value = ""));
-  await page.type("#global-search", "port:443 evil");
+  await page.type("#global-search", "port:443 unsupported:evil");
   await page.keyboard.press("Enter");
-  await page.waitForFunction(() => /port:443/.test(document.getElementById("events-error").textContent), { timeout: 10000 }).catch(() => problems.push("search: a word that cannot be used was not named"));
+  await page.waitForFunction(() => document.getElementById("ev-port").value === "443" && /unsupported:evil/.test(document.getElementById("events-error").textContent), { timeout: 10000 }).catch(() => problems.push("search: a word that cannot be used was not named"));
+  await page.waitForSelector("#ev-store:not([hidden]) tr td", { timeout: 10000 });
   // a value of an event is a button with the pivot menu: its search fills the filters of Events
   await page.evaluate(() => {
-    for (const id of ["ev-q", "ev-ip", "ev-sid", "ev-category", "ev-proto", "ev-domain", "ev-severity"]) document.getElementById(id).value = ""; // the last search left its filters
+    for (const id of ["ev-q", "ev-port", "ev-ip", "ev-sid", "ev-category", "ev-proto", "ev-domain", "ev-severity"]) document.getElementById(id).value = ""; // the last search left its filters
     document.querySelector('button[data-view="events"]').click();
   });
   await new Promise((r) => setTimeout(r, 900));
-  await page.evaluate(() => document.querySelector("#view-events details summary")?.click());
+  await page.evaluate(() => document.querySelector("#ev-list details summary")?.click());
   const chipText = await page.evaluate(() => document.querySelector("#view-events .pivot-chip")?.textContent || "");
   if (!chipText) problems.push("pivot: an open event has no value buttons");
   else {

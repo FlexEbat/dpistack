@@ -534,3 +534,12 @@ panel_override_warning() {
 	run grep -q -- "-geoip-dir" "$(unit_file)"
 	[ "$status" -eq 1 ]
 }
+
+@test "flow store: canonical units reach the panel and daily history stays private" {
+	run install_base --set 'FLOW_STORE_DAYS=6 weeks' --set 'FLOW_STORE_MAX=500 MiB'
+	[ "$status" -eq 0 ]
+	grep -Fxq 'FLOW_STORE_DAYS=6w' "$DPISTACK_ROOT/etc/dpistack/dpistack.conf"
+	grep -Fxq 'FLOW_STORE_MAX=500MiB' "$DPISTACK_ROOT/etc/dpistack/dpistack.conf"
+	grep -Fq -- "-flow-store-dir $DPISTACK_ROOT/var/lib/dpistack/flow-store -flow-store-days 6w -flow-store-max 500MiB" "$DPISTACK_ROOT/etc/systemd/system/dpistack-panel.service"
+	[ "$(stat -c %a "$DPISTACK_ROOT/var/lib/dpistack/flow-store")" = 700 ]
+}

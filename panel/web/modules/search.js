@@ -2,7 +2,7 @@
 // becomes the filters of the Events screen, which opens with them. The words
 // it knows are listed in KEYS; a bare address, a bare rule number and a bare
 // domain are recognised; anything else is text for the event search. A word
-// with a key that the screen cannot filter yet (src:, port:, country: ...)
+// with a key that the screen cannot filter yet (for example an unknown key)
 // is not dropped quietly: it is returned in `ignored` and the screen says so.
 // No DOM work at import time, so node --test can load it.
 
@@ -14,7 +14,12 @@ export const KEYS = {
   app: "proto",
   proto: "proto",
   domain: "domain",
-  sni: "domain",
+  src: "src",
+  dst: "dst",
+  port: "port",
+  host: "host",
+  country: "country",
+  sni: "sni",
   category: "category",
 };
 
@@ -51,8 +56,10 @@ export function parseSearch(text) {
     if (m && !w.startsWith("http")) {
       const key = m[1].toLowerCase();
       const value = m[2];
-      if (KEYS[key]) {
-        if (KEYS[key] === "severity" && !/^[123]$/.test(value)) ignored.push(w);
+      if (Object.hasOwn(KEYS, key)) {
+        if (key === "port" && (!/^\d+$/.test(value) || +value < 1 || +value > 65535)) ignored.push(w);
+        else if (key === "country" && !/^[a-z]{2}$/i.test(value)) ignored.push(w);
+        else if (KEYS[key] === "severity" && !/^[123]$/.test(value)) ignored.push(w);
         else if (KEYS[key] === "sid" && !/^\d+$/.test(value)) ignored.push(w);
         else filters[KEYS[key]] = value;
       } else {

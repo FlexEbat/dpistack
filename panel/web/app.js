@@ -288,7 +288,13 @@ const SCREENS = {
   traffic: () =>
     startTraffic(
       api,
-      { error: $("traffic-error"), notes: $("traffic-notes"), controls: $("traffic-controls"), tabs: $("traffic-tabs"), text: $("traffic-q"), external: $("traffic-external"), detail: $("traffic-detail"), body: $("traffic-body"), get geo() { return geo; } },
+      {
+        period: $("traffic-period"),
+        from: $("traffic-from"),
+        to: $("traffic-to"),
+        load: $("traffic-load"),
+        older: $("traffic-older"),
+        error: $("traffic-error"), notes: $("traffic-notes"), controls: $("traffic-controls"), tabs: $("traffic-tabs"), text: $("traffic-q"), external: $("traffic-external"), detail: $("traffic-detail"), body: $("traffic-body"), get geo() { return geo; } },
       showLogin,
     ),
   alerts: () => {
@@ -497,6 +503,16 @@ const SCREENS = {
       api,
       {
         error: $("events-error"),
+        src: $("ev-src"),
+        dst: $("ev-dst"),
+        port: $("ev-port"),
+        host: $("ev-host"),
+        country: $("ev-country"),
+        sni: $("ev-sni"),
+        from: $("ev-from"),
+        to: $("ev-to"),
+        store: $("ev-store"),
+        older: $("ev-older"),
         filters: $("ev-filters"),
         actions: $("ev-actions"),
         type: $("ev-type"),

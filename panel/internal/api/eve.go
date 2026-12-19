@@ -87,6 +87,10 @@ func (s *server) eveList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q.Limit = limit
+	if s.cfg.Store != nil {
+		s.storedEvents(w, r)
+		return
+	}
 
 	if s.cfg.Eve == nil {
 		writeJSON(w, http.StatusOK, map[string]any{"available": false, "reason": eveOff, "events": []eveEvent{}})

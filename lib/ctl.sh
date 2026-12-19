@@ -888,6 +888,9 @@ settings_stage() {
 		if schema_is_secret "$key"; then
 			fail 3 "$key: a secret, changed with the settings secret command"
 		fi
+		if [[ "$key" == FLOW_STORE_DAYS || "$key" == FLOW_STORE_MAX ]]; then
+			value=$(store_quantity "${SCHEMA_TYPE[$key]}" "$value" || printf '%s' "$value")
+		fi
 		awk -v k="$key" -v v="$value" 'BEGIN{done=0} index($0, k "=")==1 {print k "=" v; done=1; next} {print} END{if(!done) print k "=" v}' \
 			"$staged" >"$staged.new" && mv "$staged.new" "$staged"
 	done

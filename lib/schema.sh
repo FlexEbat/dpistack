@@ -7,7 +7,7 @@
 # Row format (pipe separated, 9 fields):
 #   KEY|TYPE|DEFAULT|OPTIONS|LEVEL|GROUP|STEPS|WEIGHT|SECRET
 #
-#   TYPE    enum | int | free
+#   TYPE    enum | int | free | size | duration
 #   OPTIONS enum: comma list of allowed values
 #           int:  MIN..MAX
 #           free: unused, left empty
@@ -158,6 +158,8 @@ schema_init() {
 	_schema_add 'EVE_REDIS|free|||advanced|eve|suricata|light|no'
 	_schema_add 'EVE_REDIS_MAXLEN|int|100000|1000..100000000|advanced|eve|suricata|light|no'
 	_schema_add 'EVE_ROTATE|enum|daily|daily,weekly,size|advanced|eve|suricata|light|no'
+	_schema_add 'FLOW_STORE_DAYS|duration|30d||basic|eve|panel|light|no'
+	_schema_add 'FLOW_STORE_MAX|size|10GB||basic|eve|panel|light|no'
 	_schema_add 'EVE_KEEP|int|14|0..3650|advanced|eve|suricata|light|no'
 	_schema_add 'EVE_MAX_SIZE_MB|int|100|1..1000000|advanced|eve|suricata|light|no'
 	_schema_add 'STATS_INTERVAL_SEC|int|30|5..300|advanced|eve|suricata watch|light|no'
@@ -397,6 +399,55 @@ schema_not_yet_supported() {
 	[[ -n "${SCHEMA_NOT_YET_SUPPORTED[$combo]+x}" ]]
 }
 
+# Canonical quantities are safe as a single panel argument. Check the
+# multiplier before multiplication so oversized values cannot wrap.
+store_quantity() {
+	local type="$1" raw="$2" n suffix factor
+	[[ "$raw" =~ ^[[:blank:]]*([1-9][0-9]{0,17})[[:blank:]]*([a-zA-Z]+)[[:blank:]]*$ ]] || return 1
+	n="${BASH_REMATCH[1]}"
+	case "$type:${BASH_REMATCH[2],,}" in
+	duration:h | duration:hour | duration:hours)
+		suffix=h
+		factor=3600000000000
+		;;
+	duration:d | duration:day | duration:days)
+		suffix=d
+		factor=86400000000000
+		;;
+	duration:w | duration:week | duration:weeks)
+		suffix=w
+		factor=604800000000000
+		;;
+	size:mb)
+		suffix=MB
+		factor=1000000
+		;;
+	size:gb)
+		suffix=GB
+		factor=1000000000
+		;;
+	size:tb)
+		suffix=TB
+		factor=1000000000000
+		;;
+	size:mib)
+		suffix=MiB
+		factor=1048576
+		;;
+	size:gib)
+		suffix=GiB
+		factor=1073741824
+		;;
+	size:tib)
+		suffix=TiB
+		factor=1099511627776
+		;;
+	*) return 1 ;;
+	esac
+	((n <= 9223372036854775807 / factor)) || return 1
+	printf '%s%s\n' "$n" "$suffix"
+}
+
 schema_validate_one() {
 	# schema_validate_one <key> <value>
 	# Prints an error to stdout and returns 1 if invalid, silent 0 if ok.
@@ -414,11 +465,21 @@ schema_validate_one() {
 
 	local type="${SCHEMA_TYPE[$key]}"
 
-	if [[ -z "$value" && "$type" != "enum" ]]; then
+	if [[ -z "$value" && "$type" != "enum" && "$type" != "duration" && "$type" != "size" ]]; then
 		return 0
 	fi
 
 	case "$type" in
+	duration | size)
+		if ! store_quantity "$type" "$value" >/dev/null; then
+			if [[ "$type" == duration ]]; then
+				echo "$key: use whole hours, days or weeks, for example 12h, 30 days or 6 weeks"
+			else
+				echo "$key: use a whole size, for example 500 MB, 10 GB, 2 TB or 4 GiB"
+			fi
+			return 1
+		fi
+		;;
 	enum)
 		local opts="${SCHEMA_OPTIONS[$key]}"
 		local ok=0

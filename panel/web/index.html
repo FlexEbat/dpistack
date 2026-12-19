@@ -461,10 +461,11 @@
   </div>
   <div id="view-events" hidden>
     <p id="events-error" class="error" role="alert"></p>
+    <details class="fold" id="ev-store" hidden></details>
     <div id="ev-filters" class="card form-grid">
       <label>Type <select id="ev-type" aria-label="Event type"><option value="alert">alert</option></select></label>
       <label>Text <input id="ev-q" type="text" placeholder="part of the event text" aria-label="Filter by text" autocomplete="off"></label>
-      <label>Time <select id="ev-range"><option value="">all loaded</option><option value="15m">last 15 minutes</option><option value="1h">last hour</option><option value="24h">last 24 hours</option><option value="7d">last 7 days</option></select></label>
+      <label>Time <select id="ev-range"><option value="">All retained events</option><option value="15m">last 15 minutes</option><option value="1h">last hour</option><option value="24h">last 24 hours</option><option value="7d">last 7 days</option></select></label>
       <label>Show <select id="ev-limit"><option>50</option><option>100</option><option>200</option><option>500</option></select></label>
       <label><input id="ev-suppressed" type="checkbox"> Suppressed only</label>
       <label>Address <input id="ev-ip" type="text" placeholder="10.0.0.5" aria-label="Filter by address" autocomplete="off"></label>
@@ -473,10 +474,19 @@
       <label>Protocol <input id="ev-proto" type="text" placeholder="protocol" aria-label="Filter by protocol" autocomplete="off"></label>
       <label>Severity <select id="ev-severity"><option value="">any</option><option value="1">1 high</option><option value="2">2 medium</option><option value="3">3 low</option></select></label>
       <label>Domain <input id="ev-domain" type="text" placeholder="domain" aria-label="Filter by domain" autocomplete="off"></label>
+      <label>Source IP <input id="ev-src" type="text"></label>
+      <label>Destination IP <input id="ev-dst" type="text"></label>
+      <label>Port <input id="ev-port" type="text"></label>
+      <label>Host name <input id="ev-host" type="text"></label>
+      <label>Country code <input id="ev-country" type="text"></label>
+      <label>TLS server name <input id="ev-sni" type="text"></label>
+      <label>From date <input id="ev-from" type="date"></label>
+      <label>Through date <input id="ev-to" type="date"></label>
       <label>Group by <select id="ev-group"><option value="">no grouping</option><option value="signature">rule</option><option value="source">source address</option><option value="destination">destination address</option><option value="category">category</option></select></label>
     </div>
     <div id="ev-actions" class="toolbar">
       <button id="ev-show" type="button">Refresh</button>
+      <button id="ev-older" type="button" hidden>Older events</button>
       <button id="ev-follow" type="button">Follow</button>
       <button id="ev-export-json" type="button">Export JSON</button>
       <button id="ev-export-csv" type="button">Export CSV</button>
@@ -593,6 +603,13 @@
   </div>
   <div id="view-traffic" hidden>
     <p id="traffic-error" class="error" role="alert"></p>
+    <div id="traffic-period" class="toolbar" hidden>
+      <label>From date <input id="traffic-from" type="date"></label>
+      <label>Through date <input id="traffic-to" type="date"></label>
+      <button id="traffic-load" type="button">Show period</button>
+      <button id="traffic-older" type="button" hidden>Older flows</button>
+      <span class="muted">Each page shows up to 500 records per event type.</span>
+    </div>
     <section id="traffic-notes"><div class="skeleton" aria-hidden="true"></div></section>
     <div id="traffic-controls" class="toolbar">
       <div id="traffic-tabs" class="toolbar" role="group" aria-label="Traffic view">

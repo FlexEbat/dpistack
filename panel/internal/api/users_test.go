@@ -152,6 +152,8 @@ var routePerms = []struct {
 	{"GET", "/api/alert-center/history", auth.PermView, false},
 	{"POST", "/api/alert-center", auth.PermEventsAck, false},
 	{"POST", "/api/mode/confirm", auth.PermIPSManage, false},
+	{"GET", "/api/flow-store", auth.PermView, false},
+	{"GET", "/api/flow-store/events", auth.PermView, false},
 	{"GET", "/api/eve", auth.PermView, false},
 	{"GET", "/api/eve/stream", auth.PermView, true},
 	{"GET", "/api/logs/suricata", auth.PermView, false},

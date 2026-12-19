@@ -78,6 +78,8 @@ The file is made by `scripts/gen-config-doc.sh` from the key schema; do not edit
 | `EVE_REDIS` | string | empty | light | Send the events to Redis as well: yes (Redis of this host), or host[:port][/key], for example 127.0.0.1:6379/suricata. Empty or no: eve.json only. Needs a Suricata built with Redis support (a source build has it). (advanced) |
 | `EVE_REDIS_MAXLEN` | integer 1000..100000000 | `100000` | light | How many events the Redis stream keeps (EVE_REDIS). Redis trims it to about this length, so a stream that nobody reads cannot fill the memory. 100000 by default. (advanced) |
 | `EVE_ROTATE` | daily \| weekly \| size | `daily` | light | How to rotate eve.json: daily, weekly or by size. (advanced) |
+| `FLOW_STORE_DAYS` | h, d, w | `30d` | light | How long to keep flows and events. Recommended 30 days. Use 12h, 7d or 6 weeks to adjust disk use. Older records disappear from search and tables. |
+| `FLOW_STORE_MAX` | MB, GB, TB, MiB, GiB, TiB | `10GB` | light | Disk budget for event history. Recommended 10 GB. The oldest days are removed first. Examples include 500 MB, 10 GB, 2 TB and 4 GiB. |
 | `EVE_KEEP` | integer 0..3650 | `14` | light | How many rotated files to keep. (advanced) |
 | `EVE_MAX_SIZE_MB` | integer 1..1000000 | `100` | light | File size in MB that triggers rotation (the size mode). 100 by default. (advanced) |
 | `STATS_INTERVAL_SEC` | integer 5..300 | `30` | light | How often Suricata writes statistics (seconds). (advanced) |
