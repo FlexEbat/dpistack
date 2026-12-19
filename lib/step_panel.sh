@@ -171,6 +171,7 @@ panel_args() {
 	# when there is an event file), but the interface history is saved in the
 	# same directory and needs no eve.json, so the option is always there.
 	args+=" -traffic-file $(path_traffic_json)"
+	args+=" -flow-store-dir $(path_flow_store_dir) -flow-store-days ${CONF[FLOW_STORE_DAYS]:-30d} -flow-store-max ${CONF[FLOW_STORE_MAX]:-10GB}"
 	args+=" -prefs-file $(path_prefs_json)"
 	# where an address is and who owns it: the databases are files on this host
 	if [[ "${CONF[GEOIP]:-on}" == "on" ]]; then
@@ -437,6 +438,12 @@ step_panel_apply() {
 	# interface history (interfaces.json, one hour) have a directory of their
 	# own for the same reason as the audit log: the panel saves them through a
 	# temporary file and a rename, and that needs a directory it owns.
+	local store
+	store=$(path_flow_store_dir)
+	run mkdir -p "$store" || return 1
+	run chown "$PANEL_USER:$PANEL_USER" "$store" || return 1
+	run chmod 0700 "$store" || return 1
+
 	local tdir
 	tdir=$(path_traffic_dir)
 	run mkdir -p "$tdir" || return 1

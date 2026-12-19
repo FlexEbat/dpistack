@@ -27,6 +27,7 @@ import (
 	"github.com/FlexEbat/dpistack/panel/internal/ctl"
 	"github.com/FlexEbat/dpistack/panel/internal/eve"
 	"github.com/FlexEbat/dpistack/panel/internal/export"
+	"github.com/FlexEbat/dpistack/panel/internal/flowstore"
 	"github.com/FlexEbat/dpistack/panel/internal/health"
 	"github.com/FlexEbat/dpistack/panel/internal/metrics"
 	"github.com/FlexEbat/dpistack/panel/internal/system"
@@ -66,6 +67,7 @@ type Config struct {
 	BackupsDir  string         // the archives of `dpistack backup`, for downloading them; empty: no download
 	HealthFile  string
 	Ctl         *ctl.Runner
+	Store       *flowstore.Store
 	Eve         *eve.Reader // nil: viewing events is off (EVE_FILE=no)
 	Metrics     *metrics.Collector
 	Monitor     *metrics.Monitor
@@ -301,6 +303,8 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/pcap/analyze", s.need(auth.PermTestsRun, s.pcapAnalyze))
 	mux.HandleFunc("GET /api/history/report", s.need(auth.PermView, s.historyReport))
 	mux.HandleFunc("GET /api/history/devices", s.need(auth.PermView, s.historyDevices))
+	mux.HandleFunc("GET /api/flow-store", s.need(auth.PermView, s.storeInfo))
+	mux.HandleFunc("GET /api/flow-store/events", s.need(auth.PermView, s.storedEvents))
 	mux.HandleFunc("GET /api/eve", s.need(auth.PermView, s.eveList))
 	mux.HandleFunc("GET /api/eve/stream", s.need(auth.PermView, s.eveStream))
 	mux.HandleFunc("GET /api/logs/{id}", s.need(auth.PermView, s.logs))

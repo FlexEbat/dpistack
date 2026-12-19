@@ -16,9 +16,9 @@ test("a line is split into words; a quoted phrase stays whole, with or without a
   assert.deepEqual(words('   '), []);
 });
 
-test("keys set the filters of the Events screen, and sev, app and sni are the screen's severity, protocol and domain", () => {
+test("keys set the filters of the Events screen, and sev, app and sni are the screen's severity, protocol and TLS server name", () => {
   const { filters, ignored } = parseSearch("ip:10.0.0.5 sid:2001219 sev:1 app:tls sni:bad.com category:Malware");
-  assert.deepEqual(filters, { ip: "10.0.0.5", sid: "2001219", severity: "1", proto: "tls", domain: "bad.com", category: "Malware", q: "" });
+  assert.deepEqual(filters, { ip: "10.0.0.5", sid: "2001219", severity: "1", proto: "tls", sni: "bad.com", domain: "", category: "Malware", q: "" });
   assert.deepEqual(ignored, []);
 });
 
@@ -36,7 +36,10 @@ test("a bare address, rule number and domain are recognised; other words are tex
 
 test("a word the screen cannot filter yet is reported, not dropped quietly", () => {
   const r = parseSearch("src:10.0.0.5 port:443 country:DE sev:9 sid:abc evil");
-  assert.deepEqual(r.ignored, ["src:10.0.0.5", "port:443", "country:DE", "sev:9", "sid:abc"]);
+  assert.deepEqual(r.ignored, ["sev:9", "sid:abc"]);
+  assert.equal(r.filters.src, "10.0.0.5");
+  assert.equal(r.filters.port, "443");
+  assert.equal(r.filters.country, "DE");
   assert.equal(r.filters.q, "evil");
   assert.equal(r.filters.severity, "");
   assert.equal(parseSearch("https://example.com/x").filters.q, "https://example.com/x", "a link is text, not a key");

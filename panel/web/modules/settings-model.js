@@ -1,6 +1,8 @@
 // The pure part of the settings screen: grouping, labels, hints and the
 // computation of what changed. No DOM here, so node --test can run it.
 
+import { quantity } from "./flow-store.js";
+
 export const GROUPS = [
   ["capture", "Traffic capture"],
   ["components", "Components and installation"],
@@ -62,6 +64,8 @@ export const HINTS = {
   EVE_REDIS_MAXLEN: "How many events the Redis stream keeps (EVE_REDIS). Redis trims it to about this length, so a stream that nobody reads cannot fill the memory. 100000 by default.",
   EVE_REDIS: "Send the events to Redis as well: yes (Redis of this host), or host[:port][/key], for example 127.0.0.1:6379/suricata. Empty or no: eve.json only. Needs a Suricata built with Redis support (a source build has it).",
   EVE_ROTATE: "How to rotate eve.json: daily, weekly or by size.",
+  FLOW_STORE_DAYS: "How long to keep flows and events. Recommended 30 days. Use 12h, 7d or 6 weeks to adjust disk use. Older records disappear from search and tables.",
+  FLOW_STORE_MAX: "Disk budget for event history. Recommended 10 GB. The oldest days are removed first. Examples include 500 MB, 10 GB, 2 TB and 4 GiB.",
   EVE_KEEP: "How many rotated files to keep.",
   EVE_MAX_SIZE_MB: "File size in MB that triggers rotation (the size mode). 100 by default.",
   STATS_INTERVAL_SEC: "How often Suricata writes statistics (seconds).",
@@ -187,6 +191,8 @@ export function changedValues(keys, edits) {
 // localProblem -> a sentence for a value that cannot be right, or "". The
 // server decides in the end; this only saves a round trip for the obvious.
 export function localProblem(k, value) {
+  if (k.type === "duration" && !quantity(k.type, value)) return "Use whole hours, days or weeks, for example 12h or 30 days.";
+  if (k.type === "size" && !quantity(k.type, value)) return "Use a whole size, for example 500 MB, 10 GB, 2 TB or 4 GiB.";
   if (k.type === "int") {
     if (value === "") return k.default === "" ? "" : "a number is required";
     if (!/^[0-9]+$/.test(value)) return "an integer is required";
@@ -326,7 +332,7 @@ export const VIEW_LABELS = {
   alerts: "Alerts",
   tests: "Tests",
 };
-export const shownOn = (k) => (SHOWN_ON[k.group] || []).map((id) => [id, VIEW_LABELS[id]]);
+export const shownOn = (k) => (k.key?.startsWith("FLOW_STORE_") ? ["events", "traffic"] : SHOWN_ON[k.group] || []).map((id) => [id, VIEW_LABELS[id]]);
 
 // differs says whether a value is set to something other than the default: an
 // empty value is "not set" and reads as the default.

@@ -1,3 +1,6 @@
+import { quantity } from "./flow-store.js";
+import { humanBytes } from "./system.js";
+import { numberLocale } from "./i18n.js";
 import { preset } from "./ids-presets.js";
 // The Settings screen: every key of dpistack.conf, from the schema the server
 // reports, in three columns: the categories and a search, the keys, and the
@@ -196,6 +199,7 @@ export function start(api, els, onError) {
     }
   }
 
+  let storage;
   function makeRow(k) {
     const row = el("div", "setting");
     const label = el("label", "setting-name");
@@ -225,6 +229,34 @@ export function start(api, els, onError) {
     } else {
       input = makeInput(k);
       body.append(input);
+    }
+    if (k.type === "size" || k.type === "duration") {
+      label.append(el("span", "", k.type === "size" ? "Event history disk limit" : "Event retention"));
+      const details = el("div", "hint");
+      body.append(details);
+      let usage;
+      const update = () => {
+        details.replaceChildren();
+        const value = quantity(k.type, input.value);
+        if (!value) return;
+        const pair = (key, text) => {
+          const line = el("div");
+          line.append(el("span", "", key), " ", el("strong", "", text));
+          details.append(line);
+        };
+        pair(k.type === "size" ? "Bytes" : "Hours", value.toLocaleString(numberLocale()));
+        if (!usage?.days) return;
+        pair("Free on disk", humanBytes(usage.free_bytes));
+        const rate = usage.bytes / usage.days.length;
+        if (rate > 0) {
+          pair("Average daily size", humanBytes(rate));
+          if (k.type === "size") pair("Estimated capacity in days", (Number(value) / rate).toLocaleString(numberLocale(), {maximumFractionDigits: 1}));
+          else pair("Estimated storage at this rate", humanBytes(Number(value) * rate / 24));
+        }
+      };
+      input.addEventListener("input", update);
+      update();
+      (storage ??= api("/api/flow-store")).then((info) => { usage = info; update(); }).catch(() => {});
     }
     if (HINTS[k.key]) body.append(el("p", "hint", HINTS[k.key]));
     const dep = el("p", "field-note dep");
