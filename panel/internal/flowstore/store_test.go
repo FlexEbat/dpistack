@@ -251,3 +251,33 @@ func TestTrafficPriorDaysAndDNS(t *testing.T) {
 		t.Fatalf("%+v %+v", report, d)
 	}
 }
+
+func TestTrafficEncryptedBytes(t *testing.T) {
+	s, now := fixture(t)
+	var input strings.Builder
+	for i, fields := range []string{
+		`"app_proto":"tls","ndpi":{"app_protocol":"Video"}`,
+		`"ndpi":{"proto":"QUIC.Google"}`,
+		`"ndpi":{"app_protocol":"TLS.YouTube"}`,
+		`"app_proto":"tls","ndpi":{"proto":"TLS.Example","encrypted":0}`,
+		`"ndpi":{"proto":"Unknown","encrypted":1}`,
+		`"app_proto":"http"`,
+	} {
+		fmt.Fprintf(&input, `{"timestamp":"%s","event_type":"flow","src_ip":"10.0.0.1","dest_ip":"1.1.1.1","flow":{"bytes_toserver":%d},%s}`+"\n", now.Add(-time.Minute).Format(time.RFC3339), 1<<i, fields)
+	}
+	must(t, os.WriteFile(s.Source, []byte(input.String()), 0600))
+	must(t, s.Poll(t.Context()))
+	q := TrafficQuery{From: now.Add(-time.Hour), To: *now}
+	report, err := s.Traffic(t.Context(), q)
+	must(t, err)
+	const encrypted = 1 + 2 + 4 + 16
+	if report.Bytes != 63 || report.Encrypted != encrypted || report.Applications["Video"] == nil {
+		t.Fatalf("incorrect classification: %+v", report)
+	}
+	q.Encrypted = "yes"
+	report, err = s.Traffic(t.Context(), q)
+	must(t, err)
+	if report.Count != 4 || report.Bytes != encrypted {
+		t.Fatalf("encrypted filter: %+v", report)
+	}
+}

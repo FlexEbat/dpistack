@@ -50,8 +50,9 @@ type TrafficReport struct {
 	AppCounts, CountryCounts                        map[string]int
 }
 type trafficEvent struct {
-	ID   json.Number `json:"flow_id"`
-	Flow struct {
+	AppProto string      `json:"app_proto"`
+	ID       json.Number `json:"flow_id"`
+	Flow     struct {
 		Sent     int64 `json:"bytes_toserver"`
 		Received int64 `json:"bytes_toclient"`
 		Out      int64 `json:"pkts_toserver"`
@@ -75,6 +76,17 @@ type trafficEvent struct {
 		Queries             []struct{ RRName string }
 		Answers             []struct{ RRName, Rdata string }
 	}
+}
+
+// A display name such as TLS.YouTube may replace the transport protocol.
+// Older records may only carry the compound name, without an encrypted flag.
+func encryptedProtocol(name string) bool {
+	protocol, _, _ := strings.Cut(name, ".")
+	switch strings.ToLower(protocol) {
+	case "tls", "https", "quic", "ssh", "doh", "dot":
+		return true
+	}
+	return false
 }
 
 func (e *trafficEvent) tlsInfo() *TLSInfo {
@@ -413,14 +425,7 @@ func summarize(ctx context.Context, q TrafficQuery, rows []*trafficRow, seen map
 			f.Risks = append(f.Risks, k)
 		}
 		sort.Strings(f.Risks)
-		switch strings.ToLower(app) {
-		case "tls", "https", "quic", "ssh", "doh", "dot":
-			f.Encrypted = true
-		}
-		if f.TLS != nil || r.kind == "tls" {
-			f.Encrypted = true
-		}
-
+		f.Encrypted = f.TLS != nil || r.kind == "tls" || encryptedProtocol(e.AppProto) || encryptedProtocol(app)
 		if e.NDPI.Encrypted != nil {
 			f.Encrypted = *e.NDPI.Encrypted == 1
 		}

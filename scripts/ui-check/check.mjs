@@ -223,6 +223,9 @@ for (const [w, h] of WIDTHS) {
     if (v === "traffic") {
       try {
         await page.waitForSelector("#traffic-body tr.clickable", { visible: true, timeout: 10000 });
+        // The fixture includes TLS.YouTube, TLS.Microsoft365 and QUIC.Google.
+        const share = await page.$eval("#traffic-notes", root => [...root.querySelectorAll("strong")].find(node => node.textContent.includes("%"))?.textContent);
+        if (share !== "91.9%") problems.push(`traffic: encrypted byte share at ${w}px is ${share}`);
         await page.click("#traffic-body tr.clickable td:first-child");
         await page.waitForSelector("#traffic-detail .pivot-chip", { visible: true });
         const covered = await page.evaluate(() => {
