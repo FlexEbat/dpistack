@@ -92,6 +92,8 @@ Open **Alerts** to inspect a detection, add notes, check ATT&CK coverage or [man
 
 Open **Rules → Custom rules** to insert a template, check a draft and test it offline before saving. See the [rules guide](docs/operations.md#rules).
 
+Open **Network** to map captured hosts, search by name or tag and compare segment traffic. Administrators can add availability checks and SNMP devices. Polling is off by default.
+
 Open **Traffic** to compare flows, hosts, applications, domains, countries and network owners, or TLS across the selected period. Click a flow for DNS, certificates, alerts and nDPI risks. Export CSV saves the current table page. New destinations and names are relative to retained history. Rates estimate traffic at flow close or export. Without event storage the panel shows a limited live sample.
 
 The panel is available in English and Russian (the globe button in the top bar opens a menu of languages). Thirteen screens: Overview, Network, Traffic, Components, Settings, Configs, Rules, Exceptions, Logs, Events, Metrics, Tests and Alerts. The Settings screen is built from the same schema as the installer, so it shows every setting, checks it before applying it, flags changes that start a rebuild and warns about busy ports with a free one to take. More: [docs/dashboard.md](docs/dashboard.md).

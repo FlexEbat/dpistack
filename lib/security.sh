@@ -110,7 +110,7 @@ security_check_twofactor() {
 	users=$(users_load | jq -c --argjson pre "$(users_presets)" '[.users[]? | select((.disabled // false) | not)
 		| {name, factor: (.totp != null),
 			privileged: ((if .role == "custom" then (.perms // []) else ($pre[.role] // []) end)
-				| map(select(. != "view" and . != "events.ack" and . != "tests.run" and . != "audit.view")) | length > 0)}]')
+				| map(select(. != "view" and . != "events.ack" and . != "tests.run" and . != "audit.view" and . != "assets.edit")) | length > 0)}]')
 	total=$(jq 'length' <<<"$users")
 	if ((total == 0)); then
 		security_row two-factor na "Second factor" "There are no accounts." ""

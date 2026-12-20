@@ -858,3 +858,32 @@ button.mx-value:hover, button.mx-value[aria-expanded="true"] { text-decoration: 
   .traffic-layout { grid-template-columns: minmax(0,1fr); }
   .traffic-facets { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
+
+/* Network inventory and the capture map */
+#network-report, #network-interfaces { min-width:0; }
+.net-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(9rem,1fr)); gap:var(--s3); margin-top:var(--s4); }
+.net-stats strong { display:block; font-size:var(--t-xl); margin-top:.4rem; }
+.net-layout { display:flex; gap:var(--s3); align-items:flex-start; }
+.net-layout > div { flex:1; min-width:0; }
+.network-detail { width:min(42%,30rem); max-height:72vh; overflow:auto; scroll-margin-top:6rem; overflow-wrap:anywhere; }
+.network-detail h3 { margin:0; }
+.network-detail .toolbar { justify-content:space-between; }
+.network-map { overflow:auto; max-height:58vh; }
+.network-map svg { display:block; margin:auto; }
+.network-map text { fill:var(--text); text-anchor:middle; font-size:var(--t-sm); paint-order:stroke; stroke:var(--card); stroke-width:4px; }
+.network-map .net-heading { font-weight:600; }
+.network-map path { stroke:var(--accent); opacity:.38; fill:none; }
+.network-map circle { fill:var(--accent); }
+.network-map .net-alert { stroke:var(--crit); stroke-width:4; }
+.network-map .net-remote { fill:var(--muted); }
+.network-map [role=button] { cursor:pointer; }
+.network-map [role=button]:is(:focus,:hover) circle { stroke:var(--text); stroke-width:3; }
+.net-form { display:grid; grid-template-columns:repeat(auto-fit,minmax(12rem,1fr)); align-items:end; gap:1rem; margin:1rem 0; }
+.net-form :is(input,select) { display:block; width:100%; margin-top:.3rem; }
+.net-form .toolbar { margin:0; }
+.net-series { color:var(--accent); margin:.6rem 0; }
+#network-ifaces { overflow:auto; }
+@media (max-width:900px) {
+  .net-layout { flex-direction:column-reverse; }
+  .net-layout > div, .network-detail { width:100%; }
+}

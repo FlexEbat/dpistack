@@ -13,6 +13,7 @@ import (
 )
 
 type TrafficQuery struct {
+	network                                  *Network
 	From, To                                 time.Time
 	Home                                     []netip.Prefix
 	Lookup                                   func(netip.Addr) (string, string)
@@ -486,6 +487,10 @@ func summarize(ctx context.Context, q TrafficQuery, rows []*trafficRow, seen map
 			if r.kind == "tls" {
 				out.TLS = append(out.TLS, e.tlsInfo())
 			}
+			continue
+		}
+		if q.network != nil {
+			q.network.add(q, f, r.ts)
 			continue
 		}
 		for v := pairs[[2]string{src, dst}]; v != 0; v &= v - 1 {

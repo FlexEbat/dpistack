@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/FlexEbat/dpistack/panel/internal/audit"
+	probes "github.com/FlexEbat/dpistack/panel/internal/monitor"
 	"log"
 	"net"
 	"net/http"
@@ -195,7 +196,12 @@ func run(args []string) error {
 			return fmt.Errorf("flow store: %w", err)
 		}
 	}
+	monitors, err := probes.New(*prefsFile, runner)
+	if err != nil {
+		return fmt.Errorf("network: %w", err)
+	}
 	handler := api.New(api.Config{
+		Monitors:     monitors,
 		Store:        store,
 		Version:      *version,
 		Build:        api.BuildInfo{Commit: buildCommit, Time: buildTime},
@@ -263,6 +269,7 @@ func run(args []string) error {
 		store.Geo = monitor.Geo
 		spawn(func() { store.Run(ctx) })
 	}
+	spawn(func() { monitors.Run(ctx) })
 	spawn(func() { collector.Run(ctx) })
 	spawn(func() { ifRecorder.Run(ctx) })
 	if appHistory != nil {

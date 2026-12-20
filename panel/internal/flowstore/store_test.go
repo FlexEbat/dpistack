@@ -281,3 +281,34 @@ func TestTrafficEncryptedBytes(t *testing.T) {
 		t.Fatalf("encrypted filter: %+v", report)
 	}
 }
+
+func TestNetworkInventory(t *testing.T) {
+	s, now := fixture(t)
+	var raw strings.Builder
+	for i, event := range []string{
+		`"event_type":"alert","alert":{"signature":"Past","signature_id":2}`,
+		`"event_type":"dhcp","dhcp":{"hostname":"printer","assigned_ip":"10.0.0.1"}`,
+		`"event_type":"dns","dns":{"type":"query","rrname":"example.org"}`,
+		`"event_type":"tls","tls":{"sni":"example.org"}`,
+		`"event_type":"alert","alert":{"signature":"Now","signature_id":3},"ether":{"src_mac":"00:00:00:00:00:01"}`,
+		`"event_type":"netflow","netflow":{"bytes":45}`,
+		`"event_type":"flow","flow":{"bytes_toserver":60,"bytes_toclient":12},"ndpi":{"proto":"TLS"}`,
+	} {
+		at := now.Add(time.Duration(i-10) * time.Minute)
+		if i == 0 {
+			at = now.Add(-48 * time.Hour)
+		}
+		fmt.Fprintf(&raw, `{"timestamp":"%s","src_ip":"10.0.0.1","dest_ip":"10.1.0.1","flow_id":8123,%s}`+"\n", at.Format(time.RFC3339), event)
+	}
+	must(t, os.WriteFile(s.Source, []byte(raw.String()), 0600))
+	must(t, s.Poll(t.Context()))
+	report, err := s.Network(t.Context(), TrafficQuery{From: now.Add(-time.Hour), To: *now}, "All=10.0.0.0/8,Lab=10.0.0.0/24", nil)
+	must(t, err)
+	a := report.Assets["10.0.0.1"]
+	if a == nil || a.Name != "printer" || a.MAC == "" || a.First != now.Add(-48*time.Hour).Format(time.RFC3339) || a.Week["Past"] != 1 || a.Alerts != 1 || !a.DNS["example.org"] || !a.TLS["example.org"] || a.Apps["TLS"] != 72 {
+		t.Fatalf("%+v", a)
+	}
+	if len(report.Pairs) != 1 || report.Pairs[0].Bytes != 72 || report.Matrix["Lab"]["All"] != 60 || report.Matrix["All"]["Lab"] != 12 {
+		t.Fatalf("%+v", report)
+	}
+}

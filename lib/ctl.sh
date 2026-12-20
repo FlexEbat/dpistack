@@ -20,7 +20,7 @@ MODE_ROLLBACK_UNIT="dpistack-mode-rollback"
 RULES_SEARCH_MAX=50
 
 # Every verb that ctl_dispatch knows, for "did you mean" and for completion.
-CTL_ALL_VERBS=(status start stop restart reload logs config-read config-write config-revert config-history
+CTL_ALL_VERBS=(assets snmp status start stop restart reload logs config-read config-write config-revert config-history
 	settings self-update update migrate reconfigure rules-update rules-sources rules-group rules-sid rules-search rules-stats
 	rules-history rules-describe rules-find rules-facets rules-local exceptions alerts geoip tokens security capture iface mode
 	mode-confirm ips fw panel-passwd test health diagnose runtime users backup tls version help rules config info)
@@ -29,6 +29,7 @@ ctl_usage() {
 	cat <<'USAGE'
 Usage: dpistack <command> [arguments]
 
+  assets tag | snmp set|get|delete   internal Network operations on stdin
   status [--json]                    component state
   start|stop|restart <id>            control a component
   reload suricata                    reload the rules without stopping
@@ -1096,6 +1097,7 @@ settings_job() {
 settings_secret() {
 	[[ $# -eq 1 ]] || fail 2 "settings secret: KEY is needed"
 	local key="$1" value tmp
+	[[ "$key" != SNMP_CREDENTIALS ]] || fail 5 "use Network Devices"
 	if ! schema_known "$key" || ! schema_is_secret "$key"; then
 		fail 5 "$key: not a schema secret"
 	fi
@@ -2263,7 +2265,7 @@ cmd_runtime() {
 
 # --- users, roles and permissions (users and roles) ---
 
-USERS_PERMS=(view events.ack tests.run components.control rules.edit settings.edit configs.edit ips.manage backup.manage update.manage audit.view users.manage)
+USERS_PERMS=(view events.ack tests.run components.control rules.edit settings.edit configs.edit ips.manage backup.manage update.manage audit.view users.manage assets.edit)
 USERS_ROLES=(viewer analyst operator admin custom)
 
 # users_presets - the permissions of every role as one JSON object. The panel
@@ -2274,8 +2276,8 @@ users_presets() {
 	all=$(printf '%s\n' "${USERS_PERMS[@]}" | jq -R . | jq -sc .)
 	jq -nc --argjson all "$all" '{
 		viewer: ["view"],
-		analyst: ["view","events.ack","tests.run","audit.view"],
-		operator: ["view","events.ack","tests.run","audit.view","components.control","rules.edit"],
+		analyst: ["view","events.ack","tests.run","audit.view","assets.edit"],
+		operator: ["view","events.ack","tests.run","audit.view","components.control","rules.edit","assets.edit"],
 		admin: $all}'
 }
 
@@ -3341,6 +3343,7 @@ cmd_backup() {
 audit_wanted() {
 	local sub="${2:-}"
 	case "$1" in
+	assets) [[ "$sub" == tag ]] ;;
 	start | stop | restart | reload | config-write | config-revert | self-update | update | reconfigure | rules-update | rules-group | rules-sid | mode-confirm | mode-rollback | fw | panel-passwd) return 0 ;;
 	test) [[ "$sub" != list && "$sub" != history ]] ;;
 	settings) [[ "$sub" == set || "$sub" == secret || ("$sub" == profile && "${3:-}" =~ ^(save|delete|apply)$) ]] ;;
@@ -3617,6 +3620,8 @@ ctl_dispatch() {
 	local cmd="$1"
 	shift
 	case "$cmd" in
+	assets) cmd_assets "$@" ;;
+	snmp) cmd_snmp "$@" ;;
 	status) ctl_cmd_status "$@" ;;
 	start | stop | restart) cmd_control "$cmd" "$@" ;;
 	reload) cmd_reload "$@" ;;
@@ -3771,4 +3776,54 @@ for direction in ingress egress; do
 done
 trap - EXIT HUP INT TERM
 SOURCE
+}
+
+# Network operations read JSON exclusively on stdin. The unprivileged panel
+# reads assets.json but cannot replace the root-owned file.
+cmd_assets() {
+	[[ $# == 1 && "$1" == tag ]] || fail 2 "assets tag"
+	local file input next
+	input=$(jq -ces 'select(length==1) | .[0] | select((.address|test("^[0-9a-fA-F:.]{2,45}$")) and
+		(.tags|type=="array" and length<=16 and all(.[];type=="string" and test("^[A-Za-z0-9_-]{1,32}$"))))') || fail 5 "invalid asset"
+	ctl_lock
+	file=$(path_assets_json)
+	[[ -e "$file" ]] || echo '{}' | atomic_write "$file" 0644 || fail 1 "cannot create assets"
+	next=$(jq -ce --argjson row "$input" 'if ($row.tags|length)==0 then del(.[$row.address]) else .[$row.address]=($row.tags|unique) end' "$file") || fail 1 "invalid assets"
+	printf '%s\n' "$next" | atomic_write "$file" 0644 || fail 1 "cannot save assets"
+	ctl_unlock
+}
+
+cmd_snmp() {
+	restricted_caller || fail 5 "internal panel operation"
+	[[ $# == 1 && "$1" =~ ^(get|set|delete)$ ]] || fail 2 "snmp get|set|delete"
+	local file key doc encoded input next
+	input=$(jq -ces 'select(length==1) | .[0] | select(.name|test("^[A-Za-z0-9_-]{1,32}$"))' 2>/dev/null) || fail 5 "invalid device"
+	key=$(jq -r .name <<<"$input")
+	ctl_lock
+	file=$(path_secrets)
+	encoded=""
+	if [[ -e "$file" ]]; then
+		encoded=$(sed -n 's/^SNMP_CREDENTIALS=//p' "$file") || fail 1 "cannot read credentials"
+	fi
+	doc='{}'
+	if [[ -n "$encoded" ]]; then
+		doc=$(printf '%s' "$encoded" | base64 -d) || fail 1 "invalid credentials"
+	fi
+	if [[ "$1" == get ]]; then
+		jq -ce --arg name "$key" '.[$name] // empty' <<<"$doc" || fail 1 "missing credentials"
+		ctl_unlock
+		return
+	fi
+	next=$(printf '%s\n' "$doc" "$input" | jq -ces --arg op "$1" '.[1] as $r | .[0] |
+		if $op=="delete" then del(.[$r.name]) else .[$r.name]=($r.credentials | select(type=="object")) end' 2>/dev/null) || fail 5 "invalid credentials"
+	encoded=$(printf '%s' "$next" | base64 -w0) || fail 1 "cannot encode credentials"
+	local other_secrets=""
+	if [[ -e "$file" ]]; then
+		other_secrets=$(sed '/^SNMP_CREDENTIALS=/d' "$file") || fail 1 "cannot read credentials"
+	fi
+	{
+		[[ -z "$other_secrets" ]] || printf '%s\n' "$other_secrets"
+		[[ "$next" == '{}' ]] || printf 'SNMP_CREDENTIALS=%s\n' "$encoded"
+	} | atomic_write "$file" 0600 || fail 1 "cannot save credentials"
+	ctl_unlock
 }

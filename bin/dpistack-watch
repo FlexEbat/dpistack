@@ -1232,6 +1232,11 @@ main() {
 		deliver "$2" notice "dpistack TEST" "dpistack TEST - channel delivery check" test
 		exit $?
 		;;
+	--monitor)
+		[[ "${2:-}" =~ ^(ping|tcp|dns|https?|snmp):[A-Za-z0-9_-]{1,32}$ ]] || exit 2
+		route_event monitor warning "dpistack: $2 failed" "Monitor $2 failed. See Network." "$2"
+		exit 0
+		;;
 	--failure)
 		[[ "${2:-}" =~ ^(check|backup)$ ]] || exit 2
 		route_event "$2" warning "dpistack: $2 failed" "dpistack: $2 failed. See the audit log." "$2"

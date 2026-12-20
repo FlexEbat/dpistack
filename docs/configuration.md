@@ -30,6 +30,7 @@ The file is made by `scripts/gen-config-doc.sh` from the key schema; do not edit
 | `FLOW_MEMCAP` | string | `128mb` | light | Memory for the flow table, for example 512mb or 1gb. Raise it when stats show flow memcap hits. (advanced) |
 | `STREAM_MEMCAP` | string | `64mb` | light | Memory for TCP stream tracking, for example 256mb. Raise it when stats show stream memcap hits. (advanced) |
 | `STREAM_REASSEMBLY_MEMCAP` | string | `256mb` | light | Memory for TCP stream reassembly, for example 512mb. Raise it when stats show reassembly memcap hits. (advanced) |
+| `NET_SEGMENTS` | string | empty | light | Enter named networks separated by commas, such as Office=10.0.0.0/24,Lab=10.1.0.0/16. (advanced) |
 | `HOME_NET` | string | `auto` | light | Enter networks separated by commas, such as 10.1.0.0/16. The auto setting uses 10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16. (advanced) |
 | `IPS_METHOD` | nfq \| afpacket | `nfq` | light | How IPS gets packets: the NFQUEUE queue or AF_PACKET. (advanced) |
 | `IPS_NFQ_CHAINS` | string | `INPUT,OUTPUT,FORWARD` | light | iptables chains that send packets to the queue. (advanced) |
@@ -103,6 +104,7 @@ The file is made by `scripts/gen-config-doc.sh` from the key schema; do not edit
 
 | Key | Values | Default | Change | Description |
 | --- | --- | --- | --- | --- |
+| `SNMP_CREDENTIALS` | secret | empty | light | Managed in Network under Devices. Credentials are write only. (advanced) |
 | `EVEBOX_PORT` | integer 1..65535 | `5636` | light | EveBox port. (advanced) |
 | `ACCESS_MODE` | localhost \| lan \| nginx \| caddy | `localhost` | light | Who can open the panels: localhost, the local network, or through a reverse proxy: nginx (you choose the certificate, NGINX_TLS) or caddy (its own service, which makes and renews the certificate by itself). |
 | `BIND_ADDR` | string | `auto` | light | Address the web services listen on: auto (127.0.0.1, or every address in lan mode) or one IPv4 address of this host, for example 192.168.1.156. An address that is not loopback opens the panels to LAN_CIDR. |

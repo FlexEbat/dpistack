@@ -507,15 +507,16 @@
     <section id="ev-list"><div class="skeleton" aria-hidden="true"></div></section>
   </div>
   <div id="view-network" hidden>
-    <section id="network-peer" hidden></section>
     <p id="network-error" class="error" role="alert"></p>
     <h2 data-help="network.chain">Capture chain</h2>
     <section id="network-topology"><div class="skeleton" aria-hidden="true"></div></section>
     <section id="network-visibility" hidden></section>
     <section id="network-others" hidden></section>
+    <section id="network-report"></section>
+    <section id="network-interfaces">
     <h2>Interfaces</h2>
     <p class="muted">Adding or removing a capture interface is on Components.</p>
-    <section id="network-ifaces"><div class="skeleton" aria-hidden="true"></div></section>
+    <section id="network-ifaces"><div class="skeleton" aria-hidden="true"></div></section></section>
   </div>
   <div id="view-ips" hidden>
     <div id="page-mode"></div>
@@ -752,7 +753,7 @@
     <p class="muted">Acknowledging or snoozing changes only what this page shows. To stop Suricata from alerting on a rule, use Exceptions.</p>
     <div class="toolbar">
       <select id="ac-state" aria-label="State"><option value="">any state</option><option value="new">new</option><option value="acknowledged">acknowledged</option><option value="snoozed">snoozed</option><option value="resolved">resolved</option></select>
-      <select id="ac-source" aria-label="Source"><option value="">any source</option><option value="watchdog">watchdog</option><option value="suricata">Suricata</option></select>
+      <select id="ac-source" aria-label="Source"><option value="">any source</option><option value="monitor">Monitor</option><option value="watchdog">watchdog</option><option value="suricata">Suricata</option></select>
       <select id="ac-severity" aria-label="Severity"><option value="">any level</option><option value="crit">critical</option><option value="warn">warning</option><option value="info">info</option></select>
       <select id="ac-assignee" aria-label="Assigned to"><option value="">anyone</option><option value="mine">mine</option><option value="none">unassigned</option></select>
       <label>Note for the next change (optional) <input id="ac-note" type="text" maxlength="80" autocomplete="off"></label>

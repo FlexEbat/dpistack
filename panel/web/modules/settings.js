@@ -221,7 +221,13 @@ export function start(api, els, onError) {
     label.append(chips(k));
     const body = el("div", "setting-body");
     let input;
-    if (k.secret) {
+    if (k.key === "SNMP_CREDENTIALS") {
+      input = el("button", "linklike", "Managed in Network");
+      input.type = "button";
+      input.id = label.htmlFor;
+      input.onclick = () => { location.hash = "#network?tab=devices"; };
+      body.append(input);
+    } else if (k.secret) {
       const sr = secretRow(k);
       input = sr.input;
       input.addEventListener("focus", () => select(k.key));
@@ -571,7 +577,7 @@ export function start(api, els, onError) {
       if (requested) say("");
       if (routing) {
         showAdvanced = els.advanced.checked = true;
-        category = "watch";
+        category = requested.search === "NET_SEGMENTS" ? "capture" : "watch";
         query = els.search.value = requested.search;
         requested = "";
       } else if (requested) {

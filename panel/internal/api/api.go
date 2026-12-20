@@ -11,6 +11,7 @@ import (
 	"github.com/FlexEbat/dpistack/panel/internal/audit"
 	"github.com/FlexEbat/dpistack/panel/internal/geoip"
 	"github.com/FlexEbat/dpistack/panel/internal/ifhist"
+	"github.com/FlexEbat/dpistack/panel/internal/monitor"
 	"github.com/FlexEbat/dpistack/panel/internal/prefs"
 	"io/fs"
 	"log"
@@ -55,6 +56,7 @@ const (
 
 // Config is everything the server needs from the outside.
 type Config struct {
+	Monitors    *monitor.Manager
 	Policy      *auth.Policy
 	AuthFile    string
 	Audit       *audit.Log     // nil: no audit log
@@ -303,6 +305,13 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/pcap/analyze", s.need(auth.PermTestsRun, s.pcapAnalyze))
 	mux.HandleFunc("GET /api/history/report", s.need(auth.PermView, s.historyReport))
 	mux.HandleFunc("GET /api/history/devices", s.need(auth.PermView, s.historyDevices))
+	mux.HandleFunc("GET /api/network", s.need(auth.PermView, s.networkReport))
+	mux.HandleFunc("PUT /api/network/tags", s.need(auth.PermAssetsEdit, s.assetTags))
+	for _, path := range []string{"/api/network/monitors", "/api/network/devices"} {
+		mux.HandleFunc("GET "+path, s.need(auth.PermView, s.targets))
+		mux.HandleFunc("PUT "+path, s.need(auth.PermUsersManage, s.targets))
+		mux.HandleFunc("DELETE "+path, s.need(auth.PermUsersManage, s.targets))
+	}
 	mux.HandleFunc("GET /api/flow-store", s.need(auth.PermView, s.storeInfo))
 	mux.HandleFunc("GET /api/flow-store/events", s.need(auth.PermView, s.storedEvents))
 	mux.HandleFunc("GET /api/flow-store/traffic", s.need(auth.PermView, s.trafficReport))

@@ -435,13 +435,14 @@ run_menu() {
 	run_menu "2\nq\ny\n"
 	[ "$status" -eq 0 ]
 	[[ "$output" == *"Interfaces Suricata captures from, comma separated."* ]]
-	[[ "$output" == *"show advanced (16 more)"* ]]
+	[[ "$output" == *"show advanced (17 more)"* ]]
 }
 
 @test "a key that the other settings switch off says so in the list" {
 	run_menu "2\na\n0\nq\ny\n"
 	[ "$status" -eq 0 ]
 	[[ "$output" == *"(not used with the current settings) How IPS gets packets"* ]]
+	[[ "$output" == *"NET_SEGMENTS"*"Enter named networks separated by commas"* ]]
 }
 
 @test "the key editor shows the hint and ? adds the level" {

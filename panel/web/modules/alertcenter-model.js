@@ -67,6 +67,7 @@ export function stateDetail(alert) {
 }
 
 export function sourceWord(alert) {
+  if (alert.source === "monitor") return "Monitor";
   return alert.source === "suricata" ? "Suricata" : "Watchdog";
 }
 

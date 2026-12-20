@@ -33,6 +33,8 @@ path_alerts_index() { echo "$(path_state_dir)/alerts-index.json"; }
 path_alerts_cursor() { echo "$(path_state_dir)/alerts-cursor.json"; }
 path_history_dir() { echo "$(path_state_dir)/history"; }
 path_history_cursor() { echo "$(path_state_dir)/history-cursor.json"; }
+path_assets_json() { echo "$(path_state_dir)/assets.json"; }
+path_monitor_alerts() { echo "$(path_state_dir)/monitor-alerts.json"; }
 path_devices_json() { echo "$(path_state_dir)/devices.json"; }
 path_detect_notify_json() { echo "$(path_state_dir)/detect-notify.json"; }
 path_profiles_json() { echo "$(path_state_dir)/profiles.json"; }

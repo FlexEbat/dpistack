@@ -23,6 +23,7 @@ const (
 	PermBackupManage     = "backup.manage"
 	PermUpdateManage     = "update.manage"
 	PermAuditView        = "audit.view"
+	PermAssetsEdit       = "assets.edit"
 	PermUsersManage      = "users.manage"
 	roleCustom           = "custom"
 	legacyAdmin          = "admin"
@@ -34,15 +35,15 @@ const (
 var AllPerms = []string{
 	PermView, PermEventsAck, PermTestsRun, PermComponentsCtl, PermRulesEdit,
 	PermSettingsEdit, PermConfigsEdit, PermIPSManage, PermBackupManage,
-	PermUpdateManage, PermAuditView, PermUsersManage,
+	PermUpdateManage, PermAuditView, PermUsersManage, PermAssetsEdit,
 }
 
 // rolePerms are the presets; `dpistack users` keeps the same table
 // (tests compare both with testdata/presets.json).
 var rolePerms = map[string][]string{
 	"viewer":   {PermView},
-	"analyst":  {PermView, PermEventsAck, PermTestsRun, PermAuditView},
-	"operator": {PermView, PermEventsAck, PermTestsRun, PermAuditView, PermComponentsCtl, PermRulesEdit},
+	"analyst":  {PermView, PermEventsAck, PermTestsRun, PermAuditView, PermAssetsEdit},
+	"operator": {PermView, PermEventsAck, PermTestsRun, PermAuditView, PermComponentsCtl, PermRulesEdit, PermAssetsEdit},
 	"admin":    AllPerms,
 }
 
@@ -73,9 +74,8 @@ func (u User) Effective() []string {
 	return RolePerms(u.Role)
 }
 
-// readOnlyPerms are the permissions that change nothing on the host: looking,
-// acknowledging events, running the self tests and reading the audit log.
-var readOnlyPerms = []string{PermView, PermEventsAck, PermTestsRun, PermAuditView}
+// These permissions do not change sensor operation. Analysts may label assets.
+var readOnlyPerms = []string{PermView, PermEventsAck, PermTestsRun, PermAuditView, PermAssetsEdit}
 
 // Privileged reports whether the user may change the system: any permission
 // beyond looking at it, acknowledging events and running the tests.
