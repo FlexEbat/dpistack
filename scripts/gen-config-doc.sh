@@ -72,6 +72,8 @@ HEAD
 			case "${SCHEMA_TYPE[$key]}" in
 			enum) values="${SCHEMA_OPTIONS[$key]//,/ \\| }" ;;
 			int) values="$w_int ${SCHEMA_OPTIONS[$key]}" ;;
+			duration) values="h, d, w" ;;
+			size) values="MB, GB, TB, MiB, GiB, TiB" ;;
 			*) values="$w_str" ;;
 			esac
 			default="${SCHEMA_DEFAULT[$key]}"

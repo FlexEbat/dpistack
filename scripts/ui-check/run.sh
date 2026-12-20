@@ -26,6 +26,7 @@ printf '%s\n' '$argon2id$v=19$m=16384,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$06P4n5MT+1p
 cat >"$work/ctl" <<'STUB'
 #!/bin/sh
 case "$*" in
+*exceptions*mark*) cat >/dev/null; echo "[]" ;;
 *settings*list*) cat "$(dirname "$0")/settings.json" ;;
 *alerts*deliveries*) echo '{"deliveries":[]}' ;;
 *alerts*test*) exit 0 ;;
@@ -78,7 +79,7 @@ JSON
 
 "$work/panel" -addr "127.0.0.1:$port" -auth-file "$work/panel.auth" -users-file "$work/none.json" \
 	-audit-file "$work/audit.jsonl" -eve-file "$work/eve.json" -health-file "$work/health.json" -ctl "$work/ctl" -sudo=false \
-	-iface-step 1s -version 0.0.0 -update-url off >"$work/panel.log" 2>&1 &
+	-flow-store-dir "$work/flow-store" -iface-step 1s -version 0.0.0 -update-url off >"$work/panel.log" 2>&1 &
 panel_pid=$!
 sleep 2
 

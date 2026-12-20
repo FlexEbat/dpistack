@@ -22,6 +22,7 @@ path_state_file() { echo "$(path_state_dir)/state"; }
 path_health_json() { echo "$(path_state_dir)/health.json"; }
 path_audit_dir() { echo "$(path_state_dir)/audit"; }
 path_audit_jsonl() { echo "$(path_audit_dir)/audit.jsonl"; }
+path_flow_store_dir() { echo "$(path_state_dir)/flow-store"; }
 path_traffic_dir() { echo "$(path_state_dir)/traffic"; }
 path_traffic_json() { echo "$(path_traffic_dir)/traffic.json"; }
 path_prefs_dir() { echo "$(path_state_dir)/prefs"; }

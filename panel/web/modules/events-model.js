@@ -1,9 +1,8 @@
 // The model of the Events workspace: filters by address, rule,
 // category, protocol, severity and domain, grouping, the events of one flow,
 // the history of one rule, and the JSON and CSV export. Pure functions, no
-// DOM. The server filters by type, text and time only (GET /api/eve); every
-// other filter works on the events the screen has loaded (at most 500), and
-// the screen says so.
+// DOM. History queries filter before paging. Live events and installations
+// without a store also need local filtering.
 
 const CELL_RISKY = /^[=+\-@\t\r]/;
 
@@ -27,6 +26,11 @@ export function domainOf(e) {
 export function matches(ev, f) {
   const e = (ev && ev.event) || {};
   const a = e.alert || {};
+  if (f.src && lower(e.src_ip) !== lower(f.src)) return false;
+  if (f.dst && lower(e.dest_ip) !== lower(f.dst)) return false;
+  if (f.port && Number(e.src_port) !== +f.port && Number(e.dest_port) !== +f.port) return false;
+  if (f.host && !lower(e.host || e.http?.hostname).includes(lower(f.host))) return false;
+  if (f.sni && !lower(e.tls?.sni).includes(lower(f.sni))) return false;
   if (f.ip) {
     const q = lower(f.ip).trim();
     if (q && !lower(e.src_ip).includes(q) && !lower(e.dest_ip).includes(q)) return false;
@@ -39,7 +43,7 @@ export function matches(ev, f) {
   }
   if (f.proto) {
     const p = lower(f.proto).trim();
-    if (p && lower(e.proto) !== p && lower(e.app_proto) !== p) return false;
+    if (p && lower(e.proto) !== p && lower(e.app_proto) !== p && lower(e.ndpi?.app_protocol) !== p) return false;
   }
   if (f.severity) {
     if (String(a.severity) !== String(f.severity)) return false;
@@ -57,7 +61,7 @@ export function filterEvents(events, f) {
 
 // activeFilters counts the filters that are set, for the line above the list.
 export function activeFilters(f) {
-  return ["ip", "sid", "category", "proto", "severity", "domain"].filter((k) => String(f[k] || "").trim() !== "").length;
+  return ["ip", "sid", "category", "proto", "severity", "domain", "src", "dst", "port", "host", "country", "sni"].filter((k) => String(f[k] || "").trim() !== "").length;
 }
 
 const sevOf = (e) => (e.alert && Number.isInteger(e.alert.severity) ? e.alert.severity : 0);

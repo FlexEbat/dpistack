@@ -1,3 +1,5 @@
+import { dateBounds, showStorage } from "./flow-store.js";
+import { tickets } from "./poll.js";
 import { dateLocale } from "./i18n.js";
 import { fromEvent, setDraft } from "./exceptions-model.js";
 import { blockTargets } from "./ips-model.js";
@@ -63,6 +65,10 @@ function when(iso) {
 }
 
 export function start(api, els, onError, initial = null) {
+  const requests = tickets();
+  let archived = false;
+  let next = "";
+  let previousQuery = "";
   let source = null;
   let running = true;
   let loaded = []; // the events of the last load, newest first
@@ -77,6 +83,13 @@ export function start(api, els, onError, initial = null) {
 
   const filters = () => ({
     ip: els.ip.value,
+    src: els.src.value,
+    dst: els.dst.value,
+    port: els.port.value,
+    host: els.host.value,
+    country: els.country.value,
+    sni: els.sni.value,
+
     sid: els.sid.value,
     category: els.category.value,
     proto: els.proto.value,
@@ -276,22 +289,38 @@ export function start(api, els, onError, initial = null) {
 
   function fillTypes(types) {
     const chosen = els.type.value;
-    const names = [...new Set(["alert", ...types])].sort();
+    const names = [...new Set(["alert", ...types, ...Array.from(els.type.options, (o) => o.value).filter(Boolean)])].sort();
     els.type.replaceChildren(option("", "All types"), ...names.map((n) => option(n, n)));
     els.type.value = names.includes(chosen) || chosen === "" ? chosen : "alert";
   }
 
-  async function load() {
+  async function load(older = false) {
+    clearTimeout(refresh);
+    const ticket = requests.next();
     stopFollow();
+    els.follow.disabled = archived && Boolean(els.country.value || els.to.value || els.from.value);
     els.error.textContent = "";
-    const query = new URLSearchParams({ limit: els.limit.value });
+    const query = archived ? dateBounds(els.from.value, els.to.value) : new URLSearchParams();
+    query.set("limit", els.limit.value);
     if (els.type.value) query.set("type", els.type.value);
     if (els.q.value.trim()) query.set("q", els.q.value.trim());
     const from = since(els.range.value);
-    if (from) query.set("since", from);
+    if (from && !query.has("from")) query.set(archived ? "from" : "since", from);
+    if (archived) {
+      for (const [k, value] of Object.entries(filters())) {
+        if (value && k !== "category") query.set(({ proto: "app", severity: "sev" })[k] || k, value.trim());
+      }
+      if (els.suppressed.checked) query.set("suppressed", "true");
+    }
+    const params = older === true ? new URLSearchParams(previousQuery) : query;
+    if (older === true) params.set("cursor", next);
+    els.older.hidden = true;
     try {
-      const res = await api(`/api/eve?${query}`);
-      if (!running) return false;
+      const res = await api(archived ? `/api/flow-store/events?${params}` : `/api/eve?${params}`);
+      if (!running || !requests.current(ticket)) return false;
+      if (older !== true) previousQuery = String(query);
+      next = res.next_cursor || "";
+      els.older.hidden = !next;
       if (!res.available) {
         // The viewer is switched off: say so instead of showing an empty list.
         note(res.reason || "Event view is unavailable.");
@@ -313,6 +342,7 @@ export function start(api, els, onError, initial = null) {
       render();
       return true;
     } catch (err) {
+      if (!running || !requests.current(ticket)) return false;
       if (err.status === 401) onError(err);
       else els.error.textContent = err.message;
       return false;
@@ -374,28 +404,45 @@ export function start(api, els, onError, initial = null) {
     });
   }
 
-  const onFilter = () => render();
-  const filterEls = [els.suppressed, els.ip, els.sid, els.category, els.proto, els.severity, els.domain, els.group];
+  let refresh = null;
+  const onFilter = () => {
+    render();
+    if (archived && els.country.value) stopFollow();
+    if (archived && !source) {
+      clearTimeout(refresh);
+      refresh = setTimeout(load, 350);
+    }
+  };
+  const filterEls = [els.src, els.dst, els.host, els.port, els.country, els.sni, els.suppressed, els.ip, els.sid, els.category, els.proto, els.severity, els.domain, els.group];
   for (const f of filterEls) f.addEventListener("input", onFilter);
   const onJSON = () => exportAs("json");
   const onCSV = () => exportAs("csv");
   els.exportJSON.addEventListener("click", onJSON);
   els.exportCSV.addEventListener("click", onCSV);
   els.show.onclick = load;
+  els.older.onclick = () => load(true);
+  els.from.onchange = els.to.onchange = () => {
+    els.range.value = "";
+    load();
+  };
   els.follow.onclick = follow;
   els.type.onchange = load;
-  els.range.onchange = load;
+  els.range.onchange = () => {
+    els.from.value = els.to.value = "";
+    load();
+  };
   els.q.onkeydown = (event) => {
     if (event.key === "Enter") load();
   };
 
   // A search from the top bar opens the screen with its filters set, on all types of event.
+  for (const k of ["src", "dst", "port", "host", "country", "sni", "from", "to"]) els[k].value = "";
   if (initial) {
     const f = initial.filters;
     els.type.replaceChildren(option("", "All types"), option("alert", "alert"));
     els.type.value = f.sid || f.severity ? "alert" : "";
     els.q.value = f.q;
-    for (const k of ["ip", "sid", "category", "proto", "severity", "domain"]) els[k].value = f[k];
+    for (const k of ["ip", "sid", "category", "proto", "severity", "domain", "src", "dst", "port", "host", "country", "sni"]) els[k].value = f[k] || "";
   }
   // the one range of the top bar is this screen's period; the screen's own control can still change it
   const takeRange = () => {
@@ -405,12 +452,22 @@ export function start(api, els, onError, initial = null) {
   };
   takeRange();
   const stopRange = followRange(() => {
-    if (takeRange() && running) load();
+    if (takeRange() && running) els.range.onchange();
   });
-  const first = load();
+  const historyFields = [els.from, els.to, els.country];
+  for (const field of historyFields) field.parentElement.hidden = true;
+  els.store.hidden = true;
+  const first = api("/api/flow-store").then((info) => {
+    if (!running) return;
+    archived = Boolean(info.days);
+    for (const field of historyFields) field.parentElement.hidden = !archived;
+    showStorage(els.store, info);
+    return load();
+  }, () => running && load());
   if (initial && initial.ignored.length) first.then(() => (els.error.textContent = `Ignored by the search, not supported yet: ${initial.ignored.join(" ")}`));
   return () => {
     running = false;
+    clearTimeout(refresh);
     stopRange();
     stopFollow();
     if (timer !== null) clearTimeout(timer);

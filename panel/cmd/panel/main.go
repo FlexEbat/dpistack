@@ -26,6 +26,7 @@ import (
 	"github.com/FlexEbat/dpistack/panel/internal/ctl"
 	"github.com/FlexEbat/dpistack/panel/internal/eve"
 	"github.com/FlexEbat/dpistack/panel/internal/export"
+	"github.com/FlexEbat/dpistack/panel/internal/flowstore"
 	"github.com/FlexEbat/dpistack/panel/internal/ifhist"
 	"github.com/FlexEbat/dpistack/panel/internal/metrics"
 	"github.com/FlexEbat/dpistack/panel/internal/system"
@@ -64,6 +65,9 @@ func run(args []string) error {
 	ctlPath := fs.String("ctl", "/usr/local/sbin/dpistack", "dpistack path")
 	version := fs.String("version", "", "the dpistack version shown in the corner of the panel")
 	updateURL := fs.String("update-url", "", "the latest-release document to check for an update (default: the project's GitHub release); \"off\" switches the check off")
+	storeDir := fs.String("flow-store-dir", "", "private directory for daily SQLite history")
+	storeDays := fs.String("flow-store-days", "30d", "event retention in hours, days or weeks")
+	storeMax := fs.String("flow-store-max", "10GB", "maximum bytes of daily event databases, with units")
 	eveFile := fs.String("eve-file", "", "eve.json to show on the Events screen; empty turns the viewer off (EVE_FILE=no)")
 	ifaceStep := fs.Duration("iface-step", ifhist.Step, "time between two readings of the interface counters for the Network sparklines")
 	trafficFile := fs.String("traffic-file", "", "traffic.json: the traffic by application and device over 7 days; interfaces.json, the history of the interface counters, is saved next to it. The directory must belong to the panel user (the panel saves through a temporary file and a rename); empty keeps both in memory only")
@@ -179,7 +183,20 @@ func run(args []string) error {
 	if *version != "" && *updateURL != "off" {
 		checker = &update.Checker{Current: *version, URL: *updateURL}
 	}
+	runner := &ctl.Runner{Path: *ctlPath, Sudo: *useSudo, Prefix: splitPrefix(*ctlPrefix)}
+	var store *flowstore.Store
+	if *storeDir != "" && events != nil {
+		age, size, err := flowstore.ParseLimits(*storeDays, *storeMax)
+		if err != nil {
+			return err
+		}
+		store, err = flowstore.New(flowstore.Config{Dir: *storeDir, Source: *eveFile, MaxAge: age, MaxBytes: size, Mark: runner.ExceptionMarks})
+		if err != nil {
+			return fmt.Errorf("flow store: %w", err)
+		}
+	}
 	handler := api.New(api.Config{
+		Store:        store,
 		Version:      *version,
 		Build:        api.BuildInfo{Commit: buildCommit, Time: buildTime},
 		Update:       checker,
@@ -198,7 +215,7 @@ func run(args []string) error {
 		AppHistory:   appHistory,
 		Audit:        auditLog(*auditFile),
 		HealthFile:   *healthFile,
-		Ctl:          &ctl.Runner{Path: *ctlPath, Sudo: *useSudo, Prefix: splitPrefix(*ctlPrefix)},
+		Ctl:          runner,
 		Eve:          events,
 		Metrics:      collector,
 		Monitor:      monitor,
@@ -241,6 +258,10 @@ func run(args []string) error {
 			defer workers.Done()
 			f()
 		}()
+	}
+	if store != nil {
+		store.Geo = monitor.Geo
+		spawn(func() { store.Run(ctx) })
 	}
 	spawn(func() { collector.Run(ctx) })
 	spawn(func() { ifRecorder.Run(ctx) })

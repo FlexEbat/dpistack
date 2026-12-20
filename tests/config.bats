@@ -163,3 +163,21 @@ EOF_T
 	run_install --set EVE_REDIS=no
 	[ "$status" -eq 0 ]
 }
+
+@test "flow store: units are explicit, bounded and never rounded" {
+	source "$REPO_DIR/lib/schema.sh"
+	for value in 12h 7d '30 days' '6 weeks'; do
+		schema_validate_entry FLOW_STORE_DAYS "$value"
+	done
+	for value in '500 MB' '10 GB' '2 TB' 4MiB 2GiB 1TiB; do
+		schema_validate_entry FLOW_STORE_MAX "$value"
+	done
+	for value in '' 0 -3 1.5GB '12 days' '1 GB extra' 9999999999TB; do
+		run schema_validate_entry FLOW_STORE_MAX "$value"
+		[ "$status" -ne 0 ]
+	done
+	for value in '' 0h 1.5d 42 '12 months' 9999999999w; do
+		run schema_validate_entry FLOW_STORE_DAYS "$value"
+		[ "$status" -ne 0 ]
+	done
+}

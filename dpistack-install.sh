@@ -3112,7 +3112,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.133.1"
+DPISTACK_VERSION="0.134.0"
 
 : "${DRY_RUN:=0}"
 
@@ -3540,6 +3540,9 @@ config_set_kv() {
 	# config_set_kv <key> <value>
 	# Routes to CONF or SECRETS depending on the schema.
 	local key="$1" value="$2"
+	if [[ "$key" == FLOW_STORE_DAYS || "$key" == FLOW_STORE_MAX ]]; then
+		value=$(store_quantity "${SCHEMA_TYPE[$key]}" "$value" || printf '%s' "$value")
+	fi
 	if schema_known "$key" && schema_is_secret "$key"; then
 		SECRETS["$key"]="$value"
 	else
@@ -4993,6 +4996,9 @@ settings_stage() {
 		schema_known "$key" || fail 5 "unknown key: $key"
 		if schema_is_secret "$key"; then
 			fail 3 "$key: a secret, changed with the settings secret command"
+		fi
+		if [[ "$key" == FLOW_STORE_DAYS || "$key" == FLOW_STORE_MAX ]]; then
+			value=$(store_quantity "${SCHEMA_TYPE[$key]}" "$value" || printf '%s' "$value")
 		fi
 		awk -v k="$key" -v v="$value" 'BEGIN{done=0} index($0, k "=")==1 {print k "=" v; done=1; next} {print} END{if(!done) print k "=" v}' \
 			"$staged" >"$staged.new" && mv "$staged.new" "$staged"
@@ -10194,6 +10200,8 @@ declare -gA KEY_HINT=(
 	[ALERT_QUIET_HOURS]='Quiet hours in local time, for example 22:00-07:00. Only critical and severity 1 messages pass. Leave empty to disable.'
 	[ALERT_MESSAGE]='Send a short message or include event details.'
 	[EVE_ALERT_PAYLOAD]='Write printable payloads to alert records. They can contain private data.'
+	[FLOW_STORE_DAYS]='How long to keep flows and events. Recommended 30 days. Use 12h, 7d or 6 weeks to adjust disk use. Older records disappear from search and tables.'
+	[FLOW_STORE_MAX]='Disk budget for event history. Recommended 10 GB. The oldest days are removed first. Examples include 500 MB, 10 GB, 2 TB and 4 GiB.'
 	[ALERT_CHANNELS]='Legacy channels used during migration. Manage current routes under Alerts, Notifications.'
 	[ALERT_TG_CHAT_ID]='Telegram chat for alerts.'
 	[ALERT_MAIL_TO]='Mail recipients, comma separated.'
@@ -11028,6 +11036,7 @@ menu_key_skipped() {
 	local suri="${CONF[SURICATA_ENABLE]:-yes}"
 	case "$k" in
 	METRICS_TOKEN) return 0 ;;
+	FLOW_STORE_*) [[ "${CONF[PANEL_ENABLE]:-yes}" == "$n" || "${CONF[EVE_FILE]:-yes}" == "$n" ]] && return 0 ;;
 	EVE_MAX_SIZE_MB) [[ "${CONF[EVE_ROTATE]:-daily}" != "size" || "$suri" == "$n" ]] && return 0 ;;
 	# the length of the Redis stream means something only when there is a Redis output
 	EVE_REDIS_MAXLEN)
@@ -12804,6 +12813,7 @@ path_state_file() { echo "$(path_state_dir)/state"; }
 path_health_json() { echo "$(path_state_dir)/health.json"; }
 path_audit_dir() { echo "$(path_state_dir)/audit"; }
 path_audit_jsonl() { echo "$(path_audit_dir)/audit.jsonl"; }
+path_flow_store_dir() { echo "$(path_state_dir)/flow-store"; }
 path_traffic_dir() { echo "$(path_state_dir)/traffic"; }
 path_traffic_json() { echo "$(path_traffic_dir)/traffic.json"; }
 path_prefs_dir() { echo "$(path_state_dir)/prefs"; }
@@ -14508,7 +14518,7 @@ put lib/schema.sh 644 <<'DPISTACK_BUNDLE_END'
 # Row format (pipe separated, 9 fields):
 #   KEY|TYPE|DEFAULT|OPTIONS|LEVEL|GROUP|STEPS|WEIGHT|SECRET
 #
-#   TYPE    enum | int | free
+#   TYPE    enum | int | free | size | duration
 #   OPTIONS enum: comma list of allowed values
 #           int:  MIN..MAX
 #           free: unused, left empty
@@ -14721,6 +14731,8 @@ schema_init() {
 	_schema_add 'ALERT_QUIET_HOURS|free|||advanced|watch|watch|light|no'
 	_schema_add 'ALERT_MESSAGE|enum|short|short,detailed|advanced|watch|watch|light|no'
 	_schema_add 'EVE_ALERT_PAYLOAD|enum|no|yes,no|advanced|eve|suricata|light|no'
+	_schema_add 'FLOW_STORE_DAYS|duration|30d||basic|eve|panel|light|no'
+	_schema_add 'FLOW_STORE_MAX|size|10GB||basic|eve|panel|light|no'
 	_schema_add 'ALERT_CHANNELS|free|panel,log||basic|watch|watch|light|no'
 	_schema_add 'ALERT_TG_CHAT_ID|free|||advanced|watch|watch|light|no'
 	_schema_add 'ALERT_MAIL_TO|free|||advanced|watch|watch|light|no'
@@ -14798,6 +14810,7 @@ _schema_depend() {
 
 schema_depends_init() {
 	SCHEMA_DEPENDS=()
+	_schema_depend 'PANEL_ENABLE=yes EVE_FILE=yes' 'FLOW_STORE_*'
 	_schema_depend 'SURICATA_ENABLE=yes EVE_ROTATE=size' EVE_MAX_SIZE_MB
 	# the length of the Redis stream: only when EVE_REDIS is on (an empty value and the off words are in the list)
 	_schema_depend 'SURICATA_ENABLE=yes EVE_REDIS!=|no|No|NO|off|Off|OFF|none|None|NONE|false|False|FALSE' EVE_REDIS_MAXLEN
@@ -14898,6 +14911,55 @@ schema_not_yet_supported() {
 	[[ -n "${SCHEMA_NOT_YET_SUPPORTED[$combo]+x}" ]]
 }
 
+# Canonical quantities are safe as a single panel argument. Check the
+# multiplier before multiplication so oversized values cannot wrap.
+store_quantity() {
+	local type="$1" raw="$2" n suffix factor
+	[[ "$raw" =~ ^[[:blank:]]*([1-9][0-9]{0,17})[[:blank:]]*([a-zA-Z]+)[[:blank:]]*$ ]] || return 1
+	n="${BASH_REMATCH[1]}"
+	case "$type:${BASH_REMATCH[2],,}" in
+	duration:h | duration:hour | duration:hours)
+		suffix=h
+		factor=3600000000000
+		;;
+	duration:d | duration:day | duration:days)
+		suffix=d
+		factor=86400000000000
+		;;
+	duration:w | duration:week | duration:weeks)
+		suffix=w
+		factor=604800000000000
+		;;
+	size:mb)
+		suffix=MB
+		factor=1000000
+		;;
+	size:gb)
+		suffix=GB
+		factor=1000000000
+		;;
+	size:tb)
+		suffix=TB
+		factor=1000000000000
+		;;
+	size:mib)
+		suffix=MiB
+		factor=1048576
+		;;
+	size:gib)
+		suffix=GiB
+		factor=1073741824
+		;;
+	size:tib)
+		suffix=TiB
+		factor=1099511627776
+		;;
+	*) return 1 ;;
+	esac
+	((n <= 9223372036854775807 / factor)) || return 1
+	printf '%s%s\n' "$n" "$suffix"
+}
+
 schema_validate_one() {
 	# schema_validate_one <key> <value>
 	# Prints an error to stdout and returns 1 if invalid, silent 0 if ok.
@@ -14915,11 +14977,21 @@ schema_validate_one() {
 
 	local type="${SCHEMA_TYPE[$key]}"
 
-	if [[ -z "$value" && "$type" != "enum" ]]; then
+	if [[ -z "$value" && "$type" != "enum" && "$type" != "duration" && "$type" != "size" ]]; then
 		return 0
 	fi
 
 	case "$type" in
+	duration | size)
+		if ! store_quantity "$type" "$value" >/dev/null; then
+			if [[ "$type" == duration ]]; then
+				echo "$key: use whole hours, days or weeks, for example 12h, 30 days or 6 weeks"
+			else
+				echo "$key: use a whole size, for example 500 MB, 10 GB, 2 TB or 4 GiB"
+			fi
+			return 1
+		fi
+		;;
 	enum)
 		local opts="${SCHEMA_OPTIONS[$key]}"
 		local ok=0
@@ -17628,6 +17700,7 @@ panel_args() {
 	# when there is an event file), but the interface history is saved in the
 	# same directory and needs no eve.json, so the option is always there.
 	args+=" -traffic-file $(path_traffic_json)"
+	args+=" -flow-store-dir $(path_flow_store_dir) -flow-store-days ${CONF[FLOW_STORE_DAYS]:-30d} -flow-store-max ${CONF[FLOW_STORE_MAX]:-10GB}"
 	args+=" -prefs-file $(path_prefs_json)"
 	# where an address is and who owns it: the databases are files on this host
 	if [[ "${CONF[GEOIP]:-on}" == "on" ]]; then
@@ -17894,6 +17967,12 @@ step_panel_apply() {
 	# interface history (interfaces.json, one hour) have a directory of their
 	# own for the same reason as the audit log: the panel saves them through a
 	# temporary file and a rename, and that needs a directory it owns.
+	local store
+	store=$(path_flow_store_dir)
+	run mkdir -p "$store" || return 1
+	run chown "$PANEL_USER:$PANEL_USER" "$store" || return 1
+	run chmod 0700 "$store" || return 1
+
 	local tdir
 	tdir=$(path_traffic_dir)
 	run mkdir -p "$tdir" || return 1

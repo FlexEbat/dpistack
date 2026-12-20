@@ -85,6 +85,8 @@ The file is made by `scripts/gen-config-doc.sh` from the key schema; do not edit
 | `EVEBOX_ES_URL` | string | empty | light | Elasticsearch address for the elasticsearch mode. (advanced) |
 | `EVEBOX_RETENTION_DAYS` | integer 0..36500 | `30` | light | How many days EveBox keeps events (0: no limit). (advanced) |
 | `EVE_ALERT_PAYLOAD` | yes \| no | `no` | light | Write printable payloads to alert records. They can contain private data. (advanced) |
+| `FLOW_STORE_DAYS` | h, d, w | `30d` | light | How long to keep flows and events. Recommended 30 days. Use 12h, 7d or 6 weeks to adjust disk use. Older records disappear from search and tables. |
+| `FLOW_STORE_MAX` | MB, GB, TB, MiB, GiB, TiB | `10GB` | light | Disk budget for event history. Recommended 10 GB. The oldest days are removed first. Examples include 500 MB, 10 GB, 2 TB and 4 GiB. |
 
 ## Rules
 

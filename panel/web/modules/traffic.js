@@ -3,6 +3,7 @@
 // source is extra; one that fails is left out and only a 401 signs the user
 // out. The model is in traffic-model.js.
 
+import { dateBounds } from "./flow-store.js";
 import { dateLocale } from "./i18n.js";
 import { applications, availability, connections, detail, devices, domains, filterConnections, filterDomains, ntopngUrl } from "./traffic-model.js";
 import { humanBytes } from "./system.js";
@@ -167,7 +168,7 @@ function renderTab(tab, v, area, pick, geo) {
       node = list.length
         ? table(
             ["Time", "From", "To", "Remote end", "Protocol", "Application", "Sent", "Received", "Duration"],
-            rows(list).map((c) => {
+            list.map((c) => {
               // where the end outside this network is and who owns it, added when the lookup answers
               const far = remoteEnd(c.src, c.dst);
               const line = el("span", "muted geo-line");
@@ -179,14 +180,16 @@ function renderTab(tab, v, area, pick, geo) {
   }
   area.replaceChildren(node);
   fillGeo(geo, geoLines);
-  const extra = more(list);
+  const extra = tab === "connections" ? null : more(list);
   if (extra) area.append(extra);
 }
 
 export function start(api, els, onError) {
   let running = true;
   let timer = null;
+  let request = 0;
   let busy = false;
+  let paged = false;
   let data = { flow: null, dns: null, tls: null };
   let ntopng = "";
   const state = { tab: "devices", text: "", device: "", external: false };
@@ -212,11 +215,23 @@ export function start(api, els, onError) {
     draw();
   }
 
-  async function once() {
-    if (busy) return;
+  let cursor = "";
+  let archived = false;
+  async function once(older = false) {
+    const ticket = ++request;
+    els.older.hidden = true;
+    paged = older;
     busy = true;
-    const get = (type) => api("/api/eve?limit=500&type=" + type);
+    const get = (type) => {
+      if (!archived) return api("/api/eve?limit=500&type=" + type);
+      const params = dateBounds(els.from.value, els.to.value);
+      params.set("limit", "500");
+      params.set("type", type);
+      if (older && type === "flow") params.set("cursor", cursor);
+      return api(`/api/flow-store/events?${params}`);
+    };
     const [flow, dns, tls, settings] = await Promise.allSettled([get("flow"), get("dns"), get("tls"), api("/api/settings")]);
+    if (ticket !== request) return;
     busy = false;
     if (!running) return;
     for (const r of [flow, dns, tls, settings]) {
@@ -224,6 +239,8 @@ export function start(api, els, onError) {
     }
     const ok = (r) => (r.status === "fulfilled" ? r.value : null);
     data = { flow: ok(flow), dns: ok(dns), tls: ok(tls) };
+    cursor = data.flow?.next_cursor || "";
+    els.older.hidden = !cursor;
     if (settings.status === "fulfilled") ntopng = ntopngUrl(settings.value, window.location);
     els.error.textContent = flow.status === "rejected" ? "The panel could not read the events." : "";
     draw();
@@ -249,8 +266,27 @@ export function start(api, els, onError) {
   els.text.addEventListener("input", onText);
   els.external.addEventListener("change", onExternal);
 
-  once();
-  timer = setInterval(once, POLL_MS);
+  els.from.onchange = els.to.onchange = () => { els.older.hidden = true; };
+  els.load.onclick = () => {
+    state.device = "";
+    state.tab = "connections";
+    once();
+  };
+  els.older.onclick = () => {
+    state.device = "";
+    state.tab = "connections";
+    once(true);
+  };
+  api("/api/flow-store").then((info) => {
+    if (!running) return;
+    archived = Boolean(info.days);
+    els.period.hidden = !archived;
+  }).catch(() => {}).finally(() => {
+    if (running) once();
+  });
+  timer = setInterval(() => {
+    if (!busy && !paged && (!archived || (!els.from.value && !els.to.value))) once();
+  }, POLL_MS);
   return () => {
     running = false;
     if (timer !== null) clearInterval(timer);
