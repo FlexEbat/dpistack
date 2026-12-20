@@ -624,7 +624,7 @@ const chooseTheme = async (code) => {
   if (kept !== "ru") problems.push(`language: the choice is not kept (${kept})`);
   const code = await page.evaluate(() => document.querySelector("#translate-btn .lang-code")?.textContent);
   if (code !== "RU") problems.push(`language: the button shows ${code}, not RU`);
-  const brands = new Set(["dpistack", "Suricata", "nDPI", "EveBox", "ntopng", "IDS", "IPS", "DNS", "TLS", "GitHub", "Grafana"]);
+  const brands = new Set(["dpistack", "Suricata", "nDPI", "EveBox", "ntopng", "IDS", "IPS", "DNS", "TLS", "BitTorrent", "GitHub", "Grafana"]);
   for (const [w, h] of WIDTHS) {
     await page.setViewport({ width: w, height: h });
     for (const v of VIEWS) {

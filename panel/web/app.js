@@ -554,6 +554,7 @@ let navigation = 0;
 
 function showView(name, ready) {
   const ticket = ++navigation;
+  const changingScreen = current !== name;
   current = name;
   if (name === "ips") history.replaceState(null, "", shell.hashOf(name));
   if (shell.viewFromHash(location.hash, VIEWS) !== name) location.hash = shell.hashOf(name);
@@ -569,6 +570,8 @@ function showView(name, ready) {
       if (b.dataset.view === name) b.setAttribute("aria-current", "page");
       else b.removeAttribute("aria-current");
     }
+    // A long table can leave the next screen scrolled past its heading.
+    if (changingScreen) window.scrollTo({ top: 0, behavior: "instant" });
     stopView = SCREENS[name]();
     idsPreset = "";
     ready?.();
