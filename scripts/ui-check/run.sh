@@ -70,6 +70,14 @@ cp "$here/settings.json" "$work/settings.json"
 newest=$(jq -rs '[.[] | .timestamp | sub("\\.[0-9]+\\+0000$"; "Z") | fromdate] | max' "$here/eve.sample.json")
 shift_by=$(($(date -u +%s) - 3600 - newest))
 jq -c --argjson d "$shift_by" '.timestamp |= ((sub("\\.[0-9]+\\+0000$"; "Z") | fromdate) + $d | strftime("%Y-%m-%dT%H:%M:%S.000000+0000"))' "$here/eve.sample.json" >"$work/eve.json"
+# A rotated flow with adjacent 64-bit IDs, outside the live reader.
+# Write decimal literals directly so jq cannot round the fixture.
+past=$(date -u -d '8 days ago' +%FT%TZ)
+gzip >"$work/eve.json.1.gz" <<JSON
+{"timestamp":"$past","event_type":"alert","flow_id":18446744073709551615,"src_ip":"192.0.2.1","dest_port":8443,"alert":{"signature":"Archive fixture","signature_id":9997771,"category":"Parity fixture","severity":2}}
+{"timestamp":"$past","event_type":"flow","flow_id":18446744073709551615,"src_ip":"192.0.2.1","dest_port":8443}
+{"timestamp":"$past","event_type":"flow","flow_id":18446744073709551614,"src_ip":"192.0.2.2","dest_port":8443}
+JSON
 cp "$here/audit.sample.jsonl" "$work/audit.jsonl"
 cp "$here/suricata.sample.yaml" "$here/local.sample.rules" "$here/dpistack.sample.conf" "$here/alerts-list.sample.json" "$here/alerts-history.sample.json" "$here/logs.sample.txt" "$here/backups.sample.json" "$here/ips-status.sample.json" "$here/report.sample.json" "$here/devices.sample.json" "$here/ntopng.sample.conf" "$here/rules-stats.sample.json" "$here/rules-history.sample.json" "$here/rules-facets.sample.json" "$here/rules-find.sample.json" "$here/security-check.sample.json" "$work/"
 chmod +x "$work/ctl"

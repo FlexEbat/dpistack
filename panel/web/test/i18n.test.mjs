@@ -348,3 +348,9 @@ test("the language menu lists every language that has a dictionary, once, with i
     if (o.code !== "en") assert.ok(readdirSync(new URL("../i18n/", import.meta.url)).includes(o.code + ".json"), `no dictionary for ${o.code}`);
   }
 });
+
+test("event inspection translates rule history and preserves decimal flow IDs", () => {
+  assert.equal(translate("Rule 9997771: Archive fixture"), "Правило 9997771: Archive fixture");
+  assert.equal(translate("Archive fixture (severity 2) 192.0.2.1"), "Archive fixture (важность 2) 192.0.2.1");
+  assert.equal(translate("Flow 18446744073709551615 · 2 events on this page, oldest first"), "2 события потока 18446744073709551615 на странице, сначала старые");
+});

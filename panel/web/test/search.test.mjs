@@ -104,3 +104,22 @@ test("the page has the box, hidden by role, and the screens take the search", ()
   assert.match(app, /search\.takePending\(\)/);
   assert.match(read("modules/events.js"), /export function start\(api, els, onError, initial = null\)/);
 });
+
+test("EveBox search accepts all fields and distinguishes literal phrases", () => {
+  const { filters, ignored } = parseSearch('src:192.0.2.1 dst:2001:db8::1 ip:192.0.2.1 port:443 host:proxy country:DE app:tls sni:bad.com domain:example.org sid:2001219 sev:2 category:"Possible Leak" flow_id:18446744073709551615 suppressed:true "bad.com"');
+  assert.deepEqual(ignored, []);
+  assert.deepEqual(filters, {
+    src:"192.0.2.1", dst:"2001:db8::1", ip:"192.0.2.1", port:"443", host:"proxy", country:"DE",
+    proto:"tls", sni:"bad.com", domain:"example.org", sid:"2001219", severity:"2", category:"Possible Leak",
+    flow_id:"18446744073709551615", suppressed:"true", q:"bad.com",
+  });
+  assert.equal(parseSearch('"sid:2001219" "192.0.2.1"').filters.q, "sid:2001219 192.0.2.1");
+});
+
+test("bad values and duplicate fields are reported, keeping the first value", () => {
+  const bad = ["src:300.1.1.1","dst:bad::bad::1","flow_id:18446744073709551616","sid:0","port:65536","sev:","country:XYZ","port:80","proto:udp"];
+  const {filters, ignored} = parseSearch(["port:443","app:tls",...bad].join(" "));
+  assert.equal(filters.port, "443");
+  assert.equal(filters.proto, "tls");
+  assert.deepEqual(ignored,bad);
+});

@@ -1,5 +1,19 @@
 {
  "strings": {
+  "Search syntax": "Синтаксис поиска",
+  "Press / to focus the search box. Combine fields with spaces and press Enter. Copy the address to share your search.": "Нажмите / для перехода к поиску. Разделяйте поля пробелами и нажмите Enter. Чтобы поделиться поиском, скопируйте адрес страницы.",
+  "Addresses, ports and names": "Адреса, порты и имена",
+  "Alerts and exceptions": "Оповещения и исключения",
+  "A bare address, rule number or domain selects its field. Quote a phrase to search the event text. Each field can appear once.": "Адрес, номер правила и домен распознаются без ключа. Для поиска по тексту события заключите фразу в кавычки. Каждое поле можно указать один раз.",
+  "Flow ID": "Идентификатор потока",
+  "Clear filters": "Сбросить фильтры",
+  "Search events with / and Enter. Open Search syntax in Events for examples.": "Для поиска событий нажмите / и Enter. Примеры есть в разделе «Синтаксис поиска» на экране событий.",
+  "Older matches": "Предыдущие совпадения",
+  "Raw JSON": "Исходный JSON",
+  "Copy JSON": "Копировать JSON",
+  "JSON copied": "JSON скопирован",
+  "Could not copy JSON": "Не удалось скопировать JSON",
+  "Download JSON": "Скачать JSON",
   "All retained events": "Все сохранённые события",
   "Source IP": "IP источника",
   "Destination IP": "IP назначения",
@@ -2009,23 +2023,43 @@
    "ru": "Версия от {a} в редакторе. Она не сохранена: «Сохранить» или «Сохранить и применить» оставит её."
   },
   {
-   "en": "{n} events of flow {a}, oldest first:",
+   "en": "Rule {n}: {a}",
+   "ru": "Правило {n}: {a}"
+  },
+  {
+   "en": "Rule {n}",
+   "ru": "Правило {n}"
+  },
+  {
+   "en": "{a} (severity {n}) {b}",
+   "ru": "{a} (важность {n}) {b}"
+  },
+  {
+   "en": "1 alert on this page at {a}.",
+   "ru": "1 оповещение на странице в {a}."
+  },
+  {
+   "en": "Flow {a} · 1 event on this page",
+   "ru": "Поток {a} · 1 событие на странице"
+  },
+  {
+   "en": "Flow {a} · {n} events on this page, oldest first",
    "plural": "n",
    "ru": {
-    "one": "{n} событие потока {a}, сначала старые:",
-    "few": "{n} события потока {a}, сначала старые:",
-    "many": "{n} событий потока {a}, сначала старые:",
-    "other": "{n} событий потока {a}, сначала старые:"
+    "one": "{n} событие потока {a} на странице, сначала старые",
+    "few": "{n} события потока {a} на странице, сначала старые",
+    "many": "{n} событий потока {a} на странице, сначала старые",
+    "other": "{n} событий потока {a} на странице, сначала старые"
    }
   },
   {
-   "en": "{n} alerts in the newest events, first {a}, last {b}.",
+   "en": "{n} alerts on this page, first {a}, last {b}.",
    "plural": "n",
    "ru": {
-    "one": "{n} оповещение среди новейших событий, первое {a}, последнее {b}.",
-    "few": "{n} оповещения среди новейших событий, первое {a}, последнее {b}.",
-    "many": "{n} оповещений среди новейших событий, первое {a}, последнее {b}.",
-    "other": "{n} оповещений среди новейших событий, первое {a}, последнее {b}."
+    "one": "{n} оповещение на странице, первое {a}, последнее {b}.",
+    "few": "{n} оповещения на странице, первое {a}, последнее {b}.",
+    "many": "{n} оповещений на странице, первое {a}, последнее {b}.",
+    "other": "{n} оповещений на странице, первое {a}, последнее {b}."
    }
   },
   {

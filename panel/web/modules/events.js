@@ -4,10 +4,10 @@ import { dateLocale } from "./i18n.js";
 import { fromEvent, setDraft } from "./exceptions-model.js";
 import { blockTargets } from "./ips-model.js";
 import { remoteEnd } from "./geo-model.js";
-import { chip, pivotsOf } from "./pivot.js";
+import { chip, copyText, pivotsOf } from "./pivot.js";
 import { current as rangeNow, pickFor, subscribe as followRange } from "./range.js";
 import { fillGeo } from "./geo.js";
-import { activeFilters, exportName, filterEvents, groupBy, related, since, sidHistory, toCSV, toJSON } from "./events-model.js";
+import { parseLive, rawEvent, readEvent, activeFilters, exportName, filterEvents, groupBy, related, since, sidHistory, toCSV, toJSON } from "./events-model.js";
 
 // The Events screen: the newest events of eve.json by type, a text filter,
 // and a live tail (SSE) that adds only new events of the chosen type.
@@ -89,7 +89,7 @@ export function start(api, els, onError, initial = null) {
     host: els.host.value,
     country: els.country.value,
     sni: els.sni.value,
-
+    flow_id: els.flow_id.value,
     sid: els.sid.value,
     category: els.category.value,
     proto: els.proto.value,
@@ -110,44 +110,46 @@ export function start(api, els, onError, initial = null) {
     box.dataset.inline = name;
     for (const l of lines) box.append(el("div", "", l));
     details.append(box);
+    return box;
   }
 
-  async function showRelated(ev, details) {
-    const id = ev.event && ev.event.flow_id;
-    if (id === undefined || id === null) {
-      inline(details, "related", ["This event has no flow id, so there is no flow to follow."]);
-      return;
-    }
+  // Page through exact matches independently of the visible table.
+  async function inspect(ev, details, name, cursor = "") {
+    const flow = name === "related";
+    const id = flow ? ev.event.flow_id : ev.event.alert.signature_id;
+    const params = new URLSearchParams({ limit: "500" });
+    if (!flow) params.set("type", "alert");
+    params.set(archived ? (flow ? "flow_id" : "sid") : "q", id);
+    if (cursor) params.set("cursor", cursor);
     try {
-      // The server finds the lines holding the id; the events already on the
-      // screen are added, because a very large id loses digits in the browser.
-      const res = await api(`/api/eve?limit=500&q=${encodeURIComponent(String(id))}`);
-      const seen = new Set();
-      const merged = [...(res.events || []), ...loaded].filter((x) => {
-        const k = `${x.time}|${x.type}|${JSON.stringify(x.event)}`;
-        return seen.has(k) ? false : (seen.add(k), true);
-      });
-      const rel = related(merged, id);
-      inline(details, "related", rel.length ? [`${rel.length} events of flow ${id}, oldest first:`, ...rel.map((x) => `${when(x.time)}  ${x.type}  ${summarize(x.type, x.event)}`)] : ["No other events of this flow in the newest events."]);
+      const res = await api(`${archived ? "/api/flow-store/events" : "/api/eve"}?${params}`);
+      if (!running || !details.isConnected) return;
+      let box;
+      if (flow) {
+        // The store matched the exact unsigned ID before paging.
+        const rel = archived ? [...res.events].reverse() : related(res.events, id);
+        box = inline(details, name, [
+          rel.length === 1 ? `Flow ${id} · 1 event on this page` : `Flow ${id} · ${rel.length} events on this page, oldest first`,
+          ...rel.map((x) => `${when(x.time)}  ${x.type}  ${summarize(x.type, x.event)}`),
+        ]);
+      } else {
+        const h = sidHistory(res.events, id);
+        const list = (xs) => xs.map((x) => `${x.value} (${x.count})`).join(", ") || "—";
+        box = inline(details, name, [
+          `Rule ${h.sid}${h.signature ? ": " + h.signature : ""}`,
+          h.count === 1 ? `1 alert on this page at ${when(h.first)}.` : `${h.count} alerts on this page, first ${when(h.first)}, last ${when(h.last)}.`,
+          `Most often from: ${list(h.sources)}`,
+          `Most often to: ${list(h.destinations)}`,
+        ]);
+      }
+      if (res.next_cursor) {
+        const older = el("button", "", "Older matches");
+        older.type = "button";
+        older.onclick = () => inspect(ev, details, name, res.next_cursor);
+        box.append(older);
+      }
     } catch (err) {
-      if (err.status === 401) onError(err);
-      else els.error.textContent = err.message;
-    }
-  }
-
-  async function showHistory(ev, details) {
-    const sid = ev.event.alert.signature_id;
-    try {
-      const res = await api(`/api/eve?type=alert&limit=500&q=${encodeURIComponent(String(sid))}`);
-      const h = sidHistory(res.events || [], sid);
-      const list = (xs) => xs.map((x) => `${x.value} (${x.count})`).join(", ") || "none";
-      inline(details, "history", [
-        `Rule ${h.sid}${h.signature ? ": " + h.signature : ""}`,
-        `${h.count} alerts in the newest events, first ${when(h.first)}, last ${when(h.last)}.`,
-        `Most often from: ${list(h.sources)}`,
-        `Most often to: ${list(h.destinations)}`,
-      ]);
-    } catch (err) {
+      if (!running) return;
       if (err.status === 401) onError(err);
       else els.error.textContent = err.message;
     }
@@ -164,7 +166,9 @@ export function start(api, els, onError, initial = null) {
     const td = el("td");
     const details = el("details");
     details.append(el("summary", "", summarize(ev.type, ev.event) || "(no description)"));
-    details.append(el("pre", "log", JSON.stringify(ev.event, null, 2)));
+    const raw = el("pre", "log", rawEvent(ev));
+    raw.tabIndex = 0;
+    raw.setAttribute("aria-label", "Raw JSON");
     // what the event is about, each value a button with the pivot menu
     const about = pivotsOf(ev.event);
     if (about.length) {
@@ -180,8 +184,13 @@ export function start(api, els, onError, initial = null) {
       b.addEventListener("click", fn);
       actions.append(b);
     };
-    if (ev.event && ev.event.flow_id !== undefined) add("Related events", () => showRelated(ev, details));
-    if (ev.event && ev.event.alert && Number.isInteger(ev.event.alert.signature_id)) add("History of this rule", () => showHistory(ev, details));
+    add("Copy JSON", async () => {
+      const ok = await copyText(document, navigator, raw.textContent);
+      els.status.textContent = ok ? "JSON copied" : "Could not copy JSON";
+    });
+    add("Download JSON", () => download("event", "json", "application/json", raw.textContent));
+    if (ev.event.flow_id != null) add("Related events", () => inspect(ev, details, "related"));
+    if (ev.event && ev.event.alert && Number.isInteger(ev.event.alert.signature_id)) add("History of this rule", () => inspect(ev, details, "history"));
     // An alert has a rule number, so an exception can start from it: the
     // Exceptions screen opens with the rule and the source address filled in.
     if (ev.type==="flow" && ev.event.src_ip) {
@@ -212,7 +221,7 @@ export function start(api, els, onError, initial = null) {
         }
       });
     }
-    details.append(actions);
+    details.append(actions, raw);
     td.append(details);
     // where the other end is and who owns it, added when the lookup answers
     const far = remoteEnd(ev.event && ev.event.src_ip, ev.event && ev.event.dest_ip);
@@ -244,7 +253,8 @@ export function start(api, els, onError, initial = null) {
         // A click on a group filters by it and shows its events.
         els[g.field === "sid" ? "sid" : g.field === "category" ? "category" : "ip"].value = g.value;
         els.group.value = "";
-        render();
+        if (archived) load();
+        else render();
       };
       tr.addEventListener("click", open);
       tr.addEventListener("keydown", (e) => {
@@ -260,12 +270,12 @@ export function start(api, els, onError, initial = null) {
   }
 
   function shownEvents() {
-    return filterEvents(loaded, filters()).filter(e => !els.suppressed.checked || e.suppressed_by);
+    return (archived && !source ? loaded : filterEvents(loaded, filters())).filter(e => !els.suppressed.checked || e.suppressed_by);
   }
 
   function render() {
     const shown = shownEvents();
-    const n = activeFilters(filters());
+    const n = archived ? 0 : activeFilters(filters());
     const [s, l] = [shown.length, loaded.length];
     els.status.textContent = !n
       ? `Showing ${s} of ${l} loaded events.`
@@ -278,7 +288,7 @@ export function start(api, els, onError, initial = null) {
       return;
     }
     if (els.group.value) return renderGroups(shown, els.group.value);
-    const t = el("table");
+    const t = el("table", "event-rows");
     const head = el("tr");
     for (const h of ["Time", "Type", "Event"]) head.append(el("th", "", h));
     geoLines = [];
@@ -307,14 +317,18 @@ export function start(api, els, onError, initial = null) {
     const from = since(els.range.value);
     if (from && !query.has("from")) query.set(archived ? "from" : "since", from);
     if (archived) {
+      query.set("raw", "true");
       for (const [k, value] of Object.entries(filters())) {
-        if (value && k !== "category") query.set(({ proto: "app", severity: "sev" })[k] || k, value.trim());
+        if (value) query.set(({ proto: "app", severity: "sev" })[k] || k, value.trim());
       }
       if (els.suppressed.checked) query.set("suppressed", "true");
     }
     const params = older === true ? new URLSearchParams(previousQuery) : query;
     if (older === true) params.set("cursor", next);
     els.older.hidden = true;
+    loaded = [];
+    els.list.replaceChildren();
+    els.status.textContent = "";
     try {
       const res = await api(archived ? `/api/flow-store/events?${params}` : `/api/eve?${params}`);
       if (!running || !requests.current(ticket)) return false;
@@ -334,7 +348,7 @@ export function start(api, els, onError, initial = null) {
         note("eve.json does not exist yet: Suricata has not created it.");
         return true;
       }
-      loaded = res.events;
+      loaded = res.events.map(readEvent);
       if (res.events.length === 0) {
         note("No events match this query.");
         return true;
@@ -381,7 +395,7 @@ export function start(api, els, onError, initial = null) {
     source.onmessage = (message) => {
       let ev;
       try {
-        ev = JSON.parse(message.data);
+        ev = parseLive(message.data);
       } catch {
         return;
       }
@@ -406,19 +420,22 @@ export function start(api, els, onError, initial = null) {
 
   let refresh = null;
   const onFilter = () => {
-    render();
-    if (archived && els.country.value) stopFollow();
-    if (archived && !source) {
+    if (!archived) render();
+    else {
+      stopFollow();
+      requests.next();
+      els.older.hidden = true;
       clearTimeout(refresh);
       refresh = setTimeout(load, 350);
     }
   };
-  const filterEls = [els.src, els.dst, els.host, els.port, els.country, els.sni, els.suppressed, els.ip, els.sid, els.category, els.proto, els.severity, els.domain, els.group];
+  const filterEls = [els.flow_id, els.src, els.dst, els.host, els.port, els.country, els.sni, els.suppressed, els.ip, els.sid, els.category, els.proto, els.severity, els.domain];
   for (const f of filterEls) f.addEventListener("input", onFilter);
   const onJSON = () => exportAs("json");
   const onCSV = () => exportAs("csv");
   els.exportJSON.addEventListener("click", onJSON);
   els.exportCSV.addEventListener("click", onCSV);
+  els.group.onchange = render;
   els.show.onclick = load;
   els.older.onclick = () => load(true);
   els.from.onchange = els.to.onchange = () => {
@@ -435,22 +452,25 @@ export function start(api, els, onError, initial = null) {
     if (event.key === "Enter") load();
   };
 
-  // A search from the top bar opens the screen with its filters set, on all types of event.
-  for (const k of ["src", "dst", "port", "host", "country", "sni", "from", "to"]) els[k].value = "";
-  if (initial) {
-    const f = initial.filters;
-    els.type.replaceChildren(option("", "All types"), option("alert", "alert"));
-    els.type.value = f.sid || f.severity ? "alert" : "";
-    els.q.value = f.q;
-    for (const k of ["ip", "sid", "category", "proto", "severity", "domain", "src", "dst", "port", "host", "country", "sni"]) els[k].value = f[k] || "";
+  function applyFilters(f) {
+    fillTypes([]);
+    els.type.value = f.sid || f.severity || f.category || f.suppressed ? "alert" : "";
+    els.suppressed.checked = f.suppressed === "true";
+    for (const k of [...Object.keys(filters()), "q", "from", "to", "range", "group"]) els[k].value = f[k] || "";
   }
+  els.clear.onclick = () => {
+    applyFilters({});
+    els.clearSearch();
+    return load();
+  };
+  if (initial) applyFilters(initial.filters);
   // the one range of the top bar is this screen's period; the screen's own control can still change it
   const takeRange = () => {
     const p = pickFor("events", rangeNow());
     if (p) els.range.value = p;
     return Boolean(p);
   };
-  takeRange();
+  if (!els.from.value && !els.to.value) takeRange();
   const stopRange = followRange(() => {
     if (takeRange() && running) els.range.onchange();
   });
@@ -464,7 +484,9 @@ export function start(api, els, onError, initial = null) {
     showStorage(els.store, info);
     return load();
   }, () => running && load());
-  if (initial && initial.ignored.length) first.then(() => (els.error.textContent = `Ignored by the search, not supported yet: ${initial.ignored.join(" ")}`));
+  if (initial?.ignored.length) first.then((ok) => {
+    if (ok && running) els.error.textContent = `Ignored by the search, not supported yet: ${initial.ignored.join(" ")}`;
+  });
   return () => {
     running = false;
     clearTimeout(refresh);

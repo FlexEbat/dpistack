@@ -3,6 +3,7 @@ import { start as startComponents } from "./modules/components.js";
 import { start as startConfigs } from "./modules/configs.js";
 import { start as startRules } from "./modules/rules.js";
 import { start as startLogs } from "./modules/logs.js";
+import { parseLive } from "./modules/events-model.js";
 import { start as startEvents } from "./modules/events.js";
 import { start as startMetrics } from "./modules/metrics.js";
 import { start as startTests } from "./modules/tests.js";
@@ -54,7 +55,7 @@ async function api(path, options = {}) {
     headers["X-CSRF-Token"] = cookie("dpistack_csrf");
   }
   const res = await fetch(path, { ...options, headers });
-  const body = await res.json().catch(() => ({}));
+  const body = await (path.startsWith("/api/eve?") ? res.text().then(parseLive) : res.json()).catch(() => ({}));
   if (!res.ok) {
     const err = new Error(body.error || `Error ${res.status}`);
     err.status = res.status;
@@ -512,6 +513,12 @@ const SCREENS = {
         from: $("ev-from"),
         to: $("ev-to"),
         store: $("ev-store"),
+        flow_id: $("ev-flow"),
+        clear: $("ev-clear"),
+        clearSearch() {
+          $("global-search").value = "";
+          history.replaceState(null, "", "#events");
+        },
         older: $("ev-older"),
         filters: $("ev-filters"),
         actions: $("ev-actions"),
@@ -620,7 +627,10 @@ async function showOverview() {
   // The address names the screen; one the user may not use opens Overview.
   const wanted = shell.viewFromHash(location.hash, VIEWS) || preferences.startView(store, VIEWS, (v) => account.visibleViews([v], me.perms).length > 0);
   const allowed = wanted && account.visibleViews([wanted], me.perms).length;
-  if (allowed && wanted === "events") search.setPending(search.textOf(location.hash)); // a shared search opens with its filters
+  if (allowed && wanted === "events") {
+    $("global-search").value = search.textOf(location.hash);
+    search.setPending($("global-search").value);
+  }
   showView(allowed ? wanted : "overview");
   // The first sign in of an account shows the tour once, when the person is not typing.
   setTimeout(() => {
@@ -881,8 +891,14 @@ shell.collapse(document, store);
 window.addEventListener("hashchange", () => {
   const name = shell.viewFromHash(location.hash, VIEWS);
   if (name === "ips" && current === name) history.replaceState(null, "", shell.hashOf(name));
-  if (!name || name === current || $("overview").hidden) return;
+  if (!name || $("overview").hidden) return;
   if (!account.visibleViews([name], me.perms).length) return showView("overview");
+  const line = name === "events" ? search.textOf(location.hash) : "";
+  if (name === current && (!line || line === $("global-search").value)) return;
+  if (line) {
+    $("global-search").value = line;
+    search.setPending(line);
+  }
   showView(name);
 });
 

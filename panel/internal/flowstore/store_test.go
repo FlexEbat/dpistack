@@ -165,3 +165,38 @@ func TestOversizedTailAndMalformedAlert(t *testing.T) {
 		t.Fatal(p)
 	}
 }
+
+func TestEventInspection(t *testing.T) {
+	s, now := fixture(t)
+	raw := fmt.Sprintf(`{"timestamp":%q, "event_type":"alert","flow_id":18446744073709551615,"alert":{"category":"Possible Leak","signature_id":123},"nested":{"flow_id":2}}`, now.Format(time.RFC3339))
+	other := strings.ReplaceAll(strings.ReplaceAll(raw, "615", "614"), "Possible Leak", "Other")
+	must(t, os.WriteFile(s.Source, []byte(raw+"\n"+strings.Repeat(other+"\n", 501)), 0600))
+	must(t, s.Poll(t.Context()))
+	for _, f := range []string{"flow_id=18446744073709551615", "category=possible+LEAK", "sid=123&flow_id=18446744073709551615&category=leak"} {
+		p := search(t, s, f+"&raw=true")
+		if len(p.Events) != 1 || p.Events[0].Raw != raw {
+			t.Fatalf("%s returned %d or changed raw event", f, len(p.Events))
+		}
+	}
+	if p := search(t, s, "flow_id=2"); len(p.Events) != 0 {
+		t.Fatal("nested ID matched")
+	}
+	if p := search(t, s, "limit=1"); p.Events[0].Raw != "" {
+		t.Fatal("raw must be opt-in")
+	}
+	for _, bad := range []string{"raw=1", "flow_id=-1", "flow_id=18446744073709551616", "flow_id=1e2", "flow_id=1&flow_id=2"} {
+		v, _ := url.ParseQuery(bad)
+		if _, err := ParseQuery(v); err == nil {
+			t.Error(bad)
+		}
+	}
+	// Old days have no expression index. The predicate must still work.
+	db, err := s.open(now.Format(dayFormat), true)
+	must(t, err)
+	_, err = db.Exec("DROP INDEX by_flow")
+	must(t, err)
+	must(t, db.Close())
+	if p := search(t, s, "flow_id=18446744073709551615"); len(p.Events) != 1 {
+		t.Fatal("old database")
+	}
+}

@@ -147,3 +147,15 @@ test("the page: every new element exists and is wired, the stream and the button
   assert.ok(!/localStorage|sessionStorage/.test(src), "no browser storage");
   assert.ok(!/innerHTML/.test(src), "no innerHTML: events hold text from packets");
 });
+
+test("raw inspection and JSON and CSV exports preserve the original unsigned flow ID", async () => {
+  const { readEvent, rawEvent, parseLive } = await import("../modules/events-model.js");
+  const raw = '{"flow_id":18446744073709551615, "bytes":9007199254740993,"text":"<script>"}';
+  const event = readEvent({time:"2026-12-19T00:00:00Z",type:"flow",event:JSON.parse(raw),raw});
+  assert.equal(event.event.flow_id, "18446744073709551615");
+  assert.equal(rawEvent(event), raw);
+  assert.ok(toJSON([event]).includes(raw));
+  assert.ok(toCSV([event]).includes("18446744073709551615"));
+  assert.equal(parseLive(raw).flow_id, event.event.flow_id);
+  assert.equal(matches(event,{flow_id:"18446744073709551614"}),false);
+});
