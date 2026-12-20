@@ -542,6 +542,24 @@ const chooseTheme = async (code) => {
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => document.getElementById("ev-port").value === "443" && /unsupported:evil/.test(document.getElementById("events-error").textContent), { timeout: 10000 }).catch(() => problems.push("search: a word that cannot be used was not named"));
   await page.waitForSelector("#ev-store:not([hidden]) tr td", { timeout: 10000 });
+  // EveBox parity: the rotated archive alone has this alert and flow.
+  await page.$eval("#global-search", (e) => (e.value = ""));
+  await page.type("#global-search", 'src:192.0.2.1 port:8443 category:"Parity fixture"');
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelector("#ev-list summary")?.textContent.includes("Archive fixture"), { timeout: 15000 });
+  await page.$eval("#ev-list summary", (e) => e.click());
+  const raw = await page.$eval("#ev-list pre", (e) => e.textContent);
+  if (!raw.includes('"flow_id":18446744073709551615')) problems.push("events: raw ID lost precision");
+  for (const [action, section] of [["Related events", "related"], ["History of this rule", "history"]]) {
+    await page.$eval("#ev-list details", (row, name) => [...row.querySelectorAll("button")].find((b) => b.textContent === name).click(), action);
+    await page.waitForSelector(`#ev-list [data-inline="${section}"]`, { timeout: 15000 });
+  }
+  const rel = await page.$eval('#ev-list [data-inline="related"]', (e) => e.innerText);
+  if (!rel.includes("18446744073709551615") || !rel.includes("2 events") || rel.includes("192.0.2.2")) problems.push("events: incorrect related flow");
+  const rule = await page.$eval('#ev-list [data-inline="history"]', (e) => e.innerText);
+  if (!rule.includes("9997771") || !rule.includes("192.0.2.1")) problems.push("events: wrong rule history");
+  await page.$eval("#ev-clear", (e) => e.click());
+  await page.waitForFunction(() => location.hash === "#events" && !document.querySelector("#global-search").value && !document.querySelector("#ev-category").value && !document.querySelector("#ev-port").value);
   // a value of an event is a button with the pivot menu: its search fills the filters of Events
   await page.evaluate(() => {
     for (const id of ["ev-q", "ev-port", "ev-ip", "ev-sid", "ev-category", "ev-proto", "ev-domain", "ev-severity"]) document.getElementById(id).value = ""; // the last search left its filters

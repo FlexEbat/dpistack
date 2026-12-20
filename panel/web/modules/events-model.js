@@ -26,6 +26,7 @@ export function domainOf(e) {
 export function matches(ev, f) {
   const e = (ev && ev.event) || {};
   const a = e.alert || {};
+  if (f.flow_id && String(e.flow_id) !== f.flow_id.trim()) return false;
   if (f.src && lower(e.src_ip) !== lower(f.src)) return false;
   if (f.dst && lower(e.dest_ip) !== lower(f.dst)) return false;
   if (f.port && Number(e.src_port) !== +f.port && Number(e.dest_port) !== +f.port) return false;
@@ -61,7 +62,7 @@ export function filterEvents(events, f) {
 
 // activeFilters counts the filters that are set, for the line above the list.
 export function activeFilters(f) {
-  return ["ip", "sid", "category", "proto", "severity", "domain", "src", "dst", "port", "host", "country", "sni"].filter((k) => String(f[k] || "").trim() !== "").length;
+  return ["ip", "sid", "category", "proto", "severity", "domain", "src", "dst", "port", "host", "country", "sni", "flow_id"].filter((k) => String(f[k] || "").trim() !== "").length;
 }
 
 const sevOf = (e) => (e.alert && Number.isInteger(e.alert.severity) ? e.alert.severity : 0);
@@ -159,9 +160,36 @@ export function toCSV(events) {
   return rows.join("\r\n") + "\r\n";
 }
 
-// toJSON is the events as the server gave them, one array, readable.
+// JSON.parse supplies the original number token in modern browsers.
+// Keep the full flow ID for lookups and CSV, and retain the whole raw
+// object for JSON export, including other integers outside JS precision.
+function exactID(key, value, context) {
+  if (key === "flow_id" && typeof value === "number" && !Number.isSafeInteger(value)) {
+    return context?.source ?? null;
+  }
+  return value;
+}
+
+export function readEvent(ev) {
+  if (ev.raw && !Number.isSafeInteger(ev.event.flow_id) && typeof ev.event.flow_id === "number") {
+    ev.event.flow_id = JSON.parse(ev.raw, exactID).flow_id;
+  }
+  return ev;
+}
+
+export function parseLive(text) {
+  return JSON.parse(text, exactID);
+}
+
+export const rawEvent = (ev) => ev.raw || JSON.stringify(ev.event, null, 2);
+
+
 export function toJSON(events) {
-  return JSON.stringify(events.map((ev) => ({ time: ev.time, type: ev.type, event: ev.event })), null, 2) + "\n";
+  const rows = events.map((ev) => {
+    const meta = JSON.stringify({ time: ev.time, type: ev.type });
+    return `${meta.slice(0, -1)},"event":${rawEvent(ev)}}`;
+  });
+  return "[" + rows.join(",\n") + "]\n";
 }
 
 export function exportName(kind, ext, now = new Date()) {

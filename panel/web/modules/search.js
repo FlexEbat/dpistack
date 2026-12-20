@@ -21,55 +21,73 @@ export const KEYS = {
   country: "country",
   sni: "sni",
   category: "category",
+  flow_id: "flow_id",
+  suppressed: "suppressed",
 };
 
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
 const IPV6 = /^[0-9a-f]*:[0-9a-f:]*:[0-9a-f:.]*$/i;
 const SID = /^\d{6,9}$/;
 const DOMAIN = /^(?!-)([a-z0-9-]+\.)+[a-z]{2,}$/i;
-const WORD = /^([a-z]+):(.+)$/i;
+const WORD = /^([a-z_]+):(.*)$/i;
 
-// words splits a line on spaces; a quoted phrase, with or without a key in
-// front of it, stays one word and loses its quotes.
-export function words(text) {
+// Remember when an entire word was quoted. "bad.com" is free text,
+// while bad.com searches the domain and sni:"bad.com" searches TLS.
+function tokens(text) {
   const out = [];
-  for (const m of String(text || "").matchAll(/([a-z]+:)?"([^"]*)"|\S+/gi)) {
-    out.push(m[2] !== undefined ? (m[1] || "") + m[2] : m[0]);
+  for (const m of String(text || "").matchAll(/([a-z_]+:)?"((?:\\.|[^"\\])*)"|\S+/gi)) {
+    const value = m[2] === undefined ? m[0] : (m[1] || "") + m[2].replace(/\\(["\\])/g, "$1");
+    if (value) out.push({ value, quoted: !m[1] && m[2] !== undefined });
   }
-  return out.filter((w) => w !== "");
+  return out;
 }
 
-export const isIP = (w) => IPV4.test(w) || (IPV6.test(w) && w.includes(":"));
+export const words = (text) => tokens(text).map((w) => w.value);
 
-// parseSearch gives { filters, ignored }. filters has the fields of the Events
-// screen (ip, sid, severity, proto, domain, category, q), all strings.
+export function isIP(w) {
+  if (IPV4.test(w)) return w.split(".").every((n) => +n <= 255 && String(+n) === n);
+  if (!IPV6.test(w)) return false;
+  try {
+    return Boolean(new URL(`http://[${w}]/`).hostname);
+  } catch {
+    return false;
+  }
+}
+
+function valid(key, value) {
+  if (!value.trim() || Array.from(value).length > 256) return false;
+  if (["ip", "src", "dst"].includes(key)) return isIP(value);
+  if (key === "country") return /^[a-z]{2}$/i.test(value);
+  if (key === "severity") return /^[123]$/.test(value);
+  if (key === "suppressed") return value === "true";
+  if (key === "flow_id") return /^(0|[1-9]\d{0,19})$/.test(value) && BigInt(value) <= 18446744073709551615n;
+  if (key === "port" || key === "sid") return /^[1-9]\d*$/.test(value) && +value <= (key === "port" ? 65535 : 4294967295);
+  return true;
+}
+
 export function parseSearch(text) {
   const filters = { ip: "", sid: "", severity: "", proto: "", domain: "", category: "", q: "" };
   const free = [];
   const ignored = [];
-  for (const w of words(text)) {
-    if (isIP(w)) {
-      filters.ip = w;
+  for (const { value: w, quoted } of tokens(text)) {
+    if (quoted || /^https?:\/\//i.test(w)) {
+      free.push(w);
       continue;
     }
     const m = WORD.exec(w);
-    if (m && !w.startsWith("http")) {
-      const key = m[1].toLowerCase();
-      const value = m[2];
-      if (Object.hasOwn(KEYS, key)) {
-        if (key === "port" && (!/^\d+$/.test(value) || +value < 1 || +value > 65535)) ignored.push(w);
-        else if (key === "country" && !/^[a-z]{2}$/i.test(value)) ignored.push(w);
-        else if (KEYS[key] === "severity" && !/^[123]$/.test(value)) ignored.push(w);
-        else if (KEYS[key] === "sid" && !/^\d+$/.test(value)) ignored.push(w);
-        else filters[KEYS[key]] = value;
-      } else {
-        ignored.push(w);
-      }
+    let key, value = w;
+    if (isIP(w)) key = "ip";
+    else if (m) {
+      key = KEYS[m[1].toLowerCase()];
+      value = m[2];
+    } else if (SID.test(w)) key = "sid";
+    else if (DOMAIN.test(w)) key = "domain";
+    else {
+      free.push(w);
       continue;
     }
-    if (SID.test(w)) filters.sid = w;
-    else if (DOMAIN.test(w)) filters.domain = w;
-    else free.push(w);
+    if (typeof key !== "string" || !valid(key, value) || filters[key]) ignored.push(w);
+    else filters[key] = value;
   }
   filters.q = free.join(" ");
   return { filters, ignored };

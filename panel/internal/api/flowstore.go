@@ -32,6 +32,13 @@ func (s *server) storedEvents(w http.ResponseWriter, r *http.Request) {
 			v.Set("from", since)
 		}
 		v.Del("since")
+		// The extra inspection fields belong to the history endpoint.
+		for _, name := range []string{"flow_id", "category", "raw"} {
+			if v.Has(name) {
+				writeError(w, 400, "invalid flow store filter: "+name)
+				return
+			}
+		}
 	}
 	q, err := flowstore.ParseQuery(v)
 	if err != nil {

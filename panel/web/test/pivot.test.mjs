@@ -147,7 +147,7 @@ test("copy uses the clipboard, and falls back to a hidden field where there is n
 });
 
 test("the chips are on the event details and the remote addresses, and the page has one menu wiring", () => {
-  assert.match(read("modules/events.js"), /import \{ chip, pivotsOf \} from "\.\/pivot\.js"/);
+  assert.match(read("modules/events.js"), /import \{ chip, copyText, pivotsOf \} from "\.\/pivot\.js"/);
   assert.match(read("modules/events.js"), /chip\(document, p\.kind, p\.value\)/);
   assert.match(read("modules/overview.js"), /chip\(document, "ip", d\.ip\)/);
   const app = read("app.js");

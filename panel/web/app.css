@@ -546,6 +546,19 @@ tr.sev-1 .sev-text { --tone: var(--sev-1); } tr.sev-2 .sev-text { --tone: var(--
 .fold > summary:hover { background: var(--raise); color: var(--text); }
 .fold[open] > summary { margin-bottom: var(--s4); }
 #view-events td:first-child { overflow-wrap: normal; word-break: normal; min-width: 5.5rem; }
+#ev-syntax p { margin-block: var(--s3) var(--s1); }
+#ev-list [data-inline] { margin-top: var(--s3); line-height: 1.6; }
+@media (max-width: 640px) {
+  #ev-list .event-rows { display: block; }
+  .event-rows > tr { display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
+  .event-rows > tr:first-child { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .event-rows td { min-width: 0; padding: var(--s2); }
+  .event-rows td:last-child { grid-column: 1 / -1; }
+  .event-rows td:first-child, .event-rows td:nth-child(2) { border-bottom: 0; }
+  .event-rows td:nth-child(2) { text-align: right; }
+  .event-rows details { padding: var(--s2); }
+  .event-rows pre { padding: var(--s2); }
+}
 .chart.stacked { width: 100%; height: auto; }
 .log-line { display: block; }
 .log-err { color: var(--red); }

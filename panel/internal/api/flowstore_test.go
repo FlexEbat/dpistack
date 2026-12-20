@@ -48,6 +48,15 @@ func TestHistoryRoutes(t *testing.T) {
 		t.Fatal(page)
 	}
 	get("/api/flow-store/events?port=65536", 400)
+	get("/api/flow-store/events?raw=yes", 400)
+	get("/api/flow-store/events?flow_id=18446744073709551616", 400)
+	get("/api/eve?raw=true", 400)
+	if page.Events[0].Raw != "" {
+		t.Fatal("returned raw without opt-in")
+	}
+	if json.Unmarshal(get("/api/flow-store/events?raw=true&suppressed=true", 200), &page) != nil || len(page.Events) != 1 || page.Events[0].Raw != strings.TrimSpace(eveLine("alert", 0)) {
+		t.Fatal("raw event mismatch")
+	}
 	code, a := getEve(t, e, cookies, "?q=sig%200&since=2026-10-15T10:00:00Z")
 	if code != 200 || len(a.Events) != 1 {
 		t.Fatal(code, len(a.Events))

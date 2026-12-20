@@ -295,7 +295,8 @@ const schema = `PRAGMA auto_vacuum=FULL;
  CREATE INDEX IF NOT EXISTS by_kind ON events(kind,ts);
  CREATE INDEX IF NOT EXISTS by_src ON events(src,ts);
  CREATE INDEX IF NOT EXISTS by_dst ON events(dst,ts);
- CREATE INDEX IF NOT EXISTS by_sid ON events(sid,ts);`
+ CREATE INDEX IF NOT EXISTS by_sid ON events(sid,ts);
+ CREATE INDEX IF NOT EXISTS by_flow ON events(` + flowIDExpr + `,ts);`
 
 func (s *Store) insert(ctx context.Context, batch []record) error {
 	if len(batch) == 0 {

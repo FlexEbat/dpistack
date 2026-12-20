@@ -93,7 +93,7 @@
     </div>
     <div class="corner">
       <select id="global-range" class="chip" aria-label="Time range" title="One time range for Overview, Events and Metrics. A screen that has no such period shows the nearest one."><option value="screen">Range: each screen</option><option value="1h">Last hour</option><option value="6h">Last 6 hours</option><option value="24h">Last 24 hours</option><option value="7d">Last 7 days</option></select>
-      <div id="search-box" class="gsearch"><input id="global-search" type="search" placeholder="Search events (press /)" aria-label="Search events" title="Words: ip: sid: sev: app: domain: category:. A bare address, rule number or domain is recognised. Press / to search." autocomplete="off" spellcheck="false" enterkeyhint="search"></div>
+      <div id="search-box" class="gsearch"><input id="global-search" type="search" placeholder="Search events (press /)" aria-label="Search events" title="Search events with / and Enter. Open Search syntax in Events for examples." autocomplete="off" spellcheck="false" enterkeyhint="search"></div>
       <div class="note-anchor" data-theme-anchor><button id="theme-btn" class="chip theme" type="button" data-theme-switch data-mode="system" aria-haspopup="menu" aria-expanded="false" aria-label="Theme" title="Theme"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="t-system"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></g><g class="t-light"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g><g class="t-dark"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></g></svg></button></div>
       <div class="note-anchor" data-lang-anchor><button id="translate-btn" class="chip lang" type="button" data-lang-switch aria-haspopup="menu" aria-expanded="false" aria-label="Language" title="Language"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.2 3.4 3.2 14.6 0 18M12 3c-3.2 3.4-3.2 14.6 0 18"/></svg><span class="lang-code">EN</span></button></div>
       <button id="version-badge" class="chip version" type="button" hidden aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg><span id="version-text"></span></button>
@@ -461,6 +461,16 @@
   </div>
   <div id="view-events" hidden>
     <p id="events-error" class="error" role="alert"></p>
+    <details class="fold" id="ev-syntax">
+      <summary>Search syntax</summary>
+      <p>Press / to focus the search box. Combine fields with spaces and press Enter. Copy the address to share your search.</p>
+      <p><code>src:192.0.2.1 port:443 app:tls</code> · <code>sev:1 category:"Possible Leak"</code></p>
+      <p>Addresses, ports and names</p>
+      <code>src: dst: ip: port: host: country: app: sni: domain: flow_id:</code>
+      <p>Alerts and exceptions</p>
+      <code>sid: sev: category: suppressed:true</code>
+      <p>A bare address, rule number or domain selects its field. Quote a phrase to search the event text. Each field can appear once.</p>
+    </details>
     <details class="fold" id="ev-store" hidden></details>
     <div id="ev-filters" class="card form-grid">
       <label>Type <select id="ev-type" aria-label="Event type"><option value="alert">alert</option></select></label>
@@ -480,11 +490,13 @@
       <label>Host name <input id="ev-host" type="text"></label>
       <label>Country code <input id="ev-country" type="text"></label>
       <label>TLS server name <input id="ev-sni" type="text"></label>
+      <label>Flow ID <input id="ev-flow" type="text" inputmode="numeric"></label>
       <label>From date <input id="ev-from" type="date"></label>
       <label>Through date <input id="ev-to" type="date"></label>
       <label>Group by <select id="ev-group"><option value="">no grouping</option><option value="signature">rule</option><option value="source">source address</option><option value="destination">destination address</option><option value="category">category</option></select></label>
     </div>
     <div id="ev-actions" class="toolbar">
+      <button id="ev-clear" type="button">Clear filters</button>
       <button id="ev-show" type="button">Refresh</button>
       <button id="ev-older" type="button" hidden>Older events</button>
       <button id="ev-follow" type="button">Follow</button>

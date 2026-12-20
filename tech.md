@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v202** (2026-12-19)
-**Program version: v0.134.0**
+**Document version: v203** (2026-12-20)
+**Program version: v0.135.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Keep the five most recent entries. Older versions are in the Git history.
+- v0.135.0: Task 101 (18.118). Search retained events, inspect original JSON and follow an exact flow or rule across pages.
 - v0.134.0: Task 100 (18.117). Events and Traffic can search retained history across UTC days.
 - v0.133.1: Configs keeps the selected file and its version when reads finish out of order (18.116).
 - v0.133.0: Task 99 (18.115). Metrics v2 adds five groups with Host always visible and account preferences for the other groups.
 - v0.132.0: Task 98 (18.114). Tests v2 adds a check catalogue, recent results, daily verification and custom probes.
-- v0.131.0: Task 97 (18.113). Panel exceptions retain alerts and show their impact.
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v203: v0.135.0. Events search, raw inspection and EveBox parity tests (18.118, D492–D494).
 - v202: v0.134.0. Daily flow and alert storage, limits and queries (18.117, D489–D491).
 - v201: v0.133.1. Config editor lifetime and browser regression coverage (18.116, D488).
 - v200: v0.133.0. Grouped metrics and account preferences (18.115, D484).
 - v199: v0.132.0. Tests v2 and the verification timer (18.114, D481).
-- v198: v0.131.0. Panel exceptions, preview and suppressed history (18.113, D478).
 
 ---
 
@@ -611,7 +611,7 @@ All answers are JSON, an error is `{"error":"text"}` with the code 4xx/5xx. All 
 | `GET /api/diagnose/{id}` | why a part does not run: `{id, text}`, the text of `dpistack diagnose <id>` (state, exit status, last log lines); the permission of the logs (task 73, 18.89) |
 | `GET /api/eve?type=&q=&since=&limit=` | `{available, reason?, file_present, types, events:[{id,type,time,event}]}`, newest first; `limit` 1-500 (50 by default), `since` in RFC 3339; with `EVE_FILE=no` `available` is false with a reason |
 | `GET /api/flow-store` | view, returns `{max_hours,max_bytes,free_bytes,rows,bytes,first?,last?,days_left,days:[{date,rows,bytes}]}` or `{available:false}` |
-| `GET /api/flow-store/events` | view, accepts `from,to,type,q,src,dst,ip,port,app,sni,domain,sid,sev,country,host,suppressed,limit,cursor`, returns the event list shape above plus `next_cursor` (18.117) |
+| `GET /api/flow-store/events` | view, accepts `from,to,type,q,src,dst,ip,port,app,sni,domain,sid,sev,country,host,suppressed,flow_id,category,raw,limit,cursor`, returns the event list shape above plus `next_cursor` and optionally `events[].raw` (18.117–18.118) |
 | `GET /api/eve/stream?type=` | SSE: only the events that came after the connection and only of the chosen type; `data` is one object like in `events` above |
 | `GET /api/metrics?range=Nh` | `{range, start, step, series, groups}` with the six series pps, drops, cpu, rss, eve_size and disk and the grouped readings of D484. Each has `{unit, available, reason?, values}` on the same grid. Whole hours 1 to 24, default 1h, otherwise 400 |
 | `POST /api/tests/{which}` | a run, the answer is an array `[{name,status,detail,duration_ms}]` like `ctl test --json`; a failed test is a result (200), not an error; a second run while one runs is 409 |
@@ -1409,6 +1409,7 @@ One row per task. **Done** means the Definition of Done of section 14 was met; a
 | 90 | A menu of themes, like the menu of languages | **done** (v0.83.0) (18.106) | v0.83.0 | 18.106 |
 | 99 | Metrics v2 | **done** (18.115). Host and four collapsible groups | v0.133.0 | 18.115 |
 | 100 | Flow and alert store | **done** (18.117). Daily databases, retention and history queries | v0.134.0 | 18.117 |
+| 101 | Events | **done** (18.118). EveBox parity for a single sensor | v0.135.0 | 18.118 |
 | 98 | Tests v2 | **done** (18.114). Catalogue, history, daily schedule and custom probes | v0.132.0 | 18.114 |
 | 96 | Alerts v2 | **done** (18.112). Inbox, ATT&CK matrix, rule coverage and notification delivery | v0.130.0 | 18.112 |
 | 95 | Rules v3 | **done** (18.111). Templates, editor, live checks, per-rule counts and offline draft replay | v0.129.0 | 18.111 |
@@ -4499,7 +4500,7 @@ The order puts the structure and the foundations first. The flow store (100) is 
 | 98 | Tests v2 **done** (18.114). Live checks, history, schedule and custom checks | M | 96 |
 | 99 | Metrics v2 **done** (18.115). Five groups, the host collectors, the Host group without a fold | M | 92 |
 | 100 | The flow and alert store **done** (18.117). the ingester, daily SQLite files, retention, the query layer under search and every table | XL | 92 |
-| 101 | Events as the EveBox replacement: the query syntax, the global search, the raw event, the checklist and its tests | L | 100, 96 |
+| 101 | Events as the EveBox replacement **done** (18.118). the query syntax, the global search, the raw event, the checklist and its tests | L | 100, 96 |
 | 102 | Traffic v2 as the ntopng replacement: flows, hosts, applications, domains, countries, TLS, risks, date ranges | XL | 100 |
 | 103 | Network v2: assets, tags, segments, the map, interfaces, monitors, SNMP devices | XL | 100 |
 | 104 | Packets on demand: the `pcap-log` ring, the download of one flow, the permission and the Audit | L | 102 |
@@ -4849,3 +4850,26 @@ The owner approved these contracts under section 15. With EVE enabled the servic
 The history endpoint filters by exact address, either port, application or protocol, type, rule ID, severity, two-letter country and suppression state. Text, TLS name, domain and host use substring matching. The panel sends local calendar dates as UTC bounds. Events and global search use the history endpoint. Category and grouping act on the displayed page. Traffic reads flows, DNS and TLS for the chosen period and pages through flows. Existing consumers of `GET /api/eve` use the same store with `since` as the lower bound. SSE still follows the live file. The history can lag during initial import.
 
 For T10 both drivers ran the same one-million-row synthetic flow benchmark on one core with Go 1.26.0, `CGO_ENABLED=0`, `GOMAXPROCS=1`, three indexes and 10,000 rows per transaction. Both used 100.46 bytes per compact row. ncruces/go-sqlite3 v0.39.0 inserted 60,685 rows/s and grouped bytes by source for the top ten in 1.071 s. modernc.org/sqlite v1.64.0 reached 67,096 rows/s and 1.228 s. Both met T10. The panel uses ncruces for its faster aggregate. Actual files include raw JSON and extra indexes, so capacity estimates use measured file sizes.
+
+### 18.118 Events and EveBox parity (Task 101, v0.135.0)
+
+The owner approved the three optional parameters for `GET /api/flow-store/events` under section 15. The existing `view` permission applies. There are no new endpoints, flags, config keys or installation defaults.
+
+| Decision | Contract |
+| --- | --- |
+| D492 | `flow_id` selects an exact unsigned 64-bit decimal ID. `category` matches a case-insensitive substring in `alert.category`. Both default to no restriction. Apply filters before the limit and cursor. SQLite reads the JSON token as text to preserve IDs larger than the signed integer range. Day files acquire the expression index on write. Earlier files use the same expression without requiring a rebuild. |
+| D493 | `raw=true` includes the stored EVE line without its line terminator as a string in `events[].raw` alongside `event`. The default is `false`. Raw JSON, individual copy and download, and JSON page export use the stored string. The viewer reads the original decimal token for large IDs in supporting browsers. Related events and rule history have their own cursors and per-page counts across retained days. The unindexed live viewer retains its bounded fallback. |
+| D494 | Global search combines the documented fields with spaces. `flow_id:` and `suppressed:true` extend the line syntax. The first occurrence of a field wins and duplicates, invalid values and unknown keys are named. Quoting a whole word forces a text search. Free words form one substring. The URL fragment `#events?q=` carries the line. A new search resets prior fields. Clear filters clears the line, fragment query, grouping, dates and suppression selection. Manual filters persist across visits under D421. |
+
+**EveBox parity checklist for one sensor**
+
+| Capability | Panel action | Verification |
+| --- | --- | --- |
+| Inbox, archive and reopen | Alerts shows active items. Resolve archives a decision and Reopen restores it. | `tests/alerts.bats` resolve and cleared-alert cases, `panel/web/test/alertcenter.test.mjs` state actions |
+| Escalate and comment | Assign the alert and record a note. Notes can also be added independently. | `tests/alerts.bats` assignment and ranged inbox cases, `panel/web/test/alertcenter.test.mjs` decision with note |
+| Tags | Inspect rule-derived ATT&CK techniques and select a technique in the matrix. | `tests/alerts.bats` ranged inbox, `panel/web/test/alertcenter.test.mjs` unique tags and untagged totals |
+| Global search and event list | Search fields, phrases, categories, date bounds and suppressed alerts. Share a search and clear it. | `panel/web/test/search.test.mjs`, `empty-states.test.mjs`, `panel/internal/api/flowstore_test.go`, `scripts/ui-check/check.mjs` |
+| Original event and export | Open a row, copy or download the JSON, export a page to JSON or CSV. | `panel/web/test/events-workspace.test.mjs` raw and CSV tests, `panel/internal/flowstore/store_test.go` inspection test |
+| Related events and rule history | Inspect the exact flow and SID across retained days and use Older matches. | `scripts/ui-check/check.mjs` compressed rotation with adjacent uint64 IDs, `panel/web/test/events-workspace.test.mjs` related events and SID statistics |
+
+The panel reads the sensor's own EVE data and alert state. No EveBox server is required. Multiple sensors remain outside the scope under Q8. Task 108 owns the future change of installation defaults.

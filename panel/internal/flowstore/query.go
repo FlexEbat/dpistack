@@ -12,6 +12,10 @@ import (
 	"time"
 )
 
+// The JSON operator keeps the decimal token even above SQLite's signed
+// integer range. Extracting a number as REAL would merge adjacent IDs.
+const flowIDExpr = `trim(raw -> '$.flow_id', '"')`
+
 // Page uses event time plus the stable primary key within that UTC day.
 // A later insert at the head cannot shift an older page.
 type Event struct {
@@ -19,6 +23,7 @@ type Event struct {
 	Type         string          `json:"type"`
 	Time         string          `json:"time"`
 	Event        json.RawMessage `json:"event"`
+	Raw          string          `json:"raw,omitempty"`
 	SuppressedBy string          `json:"suppressed_by,omitempty"`
 }
 type Page struct {
@@ -32,6 +37,7 @@ type Query struct {
 	from, to  time.Time
 	limit     int
 	cursorDay string
+	raw       bool
 }
 
 func (q *Query) add(clause string, args ...any) {
@@ -106,6 +112,19 @@ func ParseQuery(v url.Values) (Query, error) {
 			} else {
 				q.add(key+"=?", a.String())
 			}
+		case "raw":
+			if val != "true" && val != "false" {
+				return q, bad
+			}
+			q.raw = val == "true"
+		case "flow_id":
+			id, err := strconv.ParseUint(val, 10, 64)
+			if err != nil {
+				return q, bad
+			}
+			q.add(flowIDExpr+"=?", strconv.FormatUint(id, 10))
+		case "category":
+			q.add("instr(lower(json_extract(raw,'$.alert.category')),lower(?))>0", val)
 		case "type":
 			q.add("kind=?", val)
 		case "q":
@@ -185,6 +204,9 @@ func (s *Store) Search(ctx context.Context, q Query) (Page, error) {
 				return out, err
 			}
 			e.Event = json.RawMessage(raw)
+			if q.raw {
+				e.Raw = raw
+			}
 			e.Time = stamp(ts)
 			types[e.Type] = true
 			cursor = fmt.Sprintf("%d:%d", ts, e.ID)

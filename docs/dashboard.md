@@ -21,7 +21,7 @@ Everything the panel itself writes is translated: screens, buttons, messages, qu
 
 ## Finding your way
 
-- **Search box** (top bar; press `/` to reach it): type an address, a rule number, a domain or words, with the keys `ip:`, `sid:`, `sev:` (1 to 3), `app:`, `domain:` and `category:`, for example `10.0.0.5 sid:2001219 sev:1`. Events opens with those filters set and the line stays in the address, so it can be shared. A word that the screen cannot use yet (for example `port:`) is named under the filters, not dropped quietly.
+- **Search box**. Press `/`, type a query and press Enter. Try `src:192.0.2.1 port:443 app:tls`. Events opens with the matching filters. Copy the page address to share the search line. The recipient needs access to the panel and uses their own time range.
 - **Time range** (top bar): one period for the chart of the Overview, Events and Metrics: last hour, 6 hours, 24 hours or 7 days. A screen without that period shows the nearest longer one (Metrics keeps 24 hours). "Each screen" lets every screen keep its own.
 - **Values you can click:** an address, a domain, a rule number or an application in an open event, and the remote addresses of the Overview, are buttons. One click opens a menu to search the events for that value or to copy it.
 - **Help:** the `?` button opens a menu with the guided tour (shown once at the first sign in of an account), the page tooltips on or off, and a link to this documentation. A small `?` beside a heading shows what it means.
@@ -58,6 +58,12 @@ Open **Events → Event history and disk use** to see the oldest and newest even
 Try `src:192.0.2.1 port:443` in global search. Use **Older events** to page back. In Traffic choose dates, select **Show period**, then **Older flows**. Each page contains up to 500 records per type. Live following uses the active log. Importing rotations can take time.
 
 In Settings, `FLOW_STORE_DAYS` defaults to `30d` and `FLOW_STORE_MAX` to `10GB`. Enter whole units such as `12h`, `6 weeks` or `500 MiB`. Whichever limit is reached first removes the oldest data. Keep space for the original logs and temporary SQLite files.
+
+### Investigating an event without EveBox
+
+Search accepts `src:`, `dst:`, `ip:`, `port:`, `host:`, `country:` (two letters), `app:`, `sni:`, `domain:`, `flow_id:`, `sid:`, `sev:` (1–3), `category:` and `suppressed:true`. Use each field once. An address, a six- to nine-digit rule number or a domain also works alone. A quoted word like `"bad.com"` searches event text. To search a category use `category:"Possible Leak"`. Free words form one phrase. The panel lists ignored terms.
+
+Open a row to inspect, copy or download its original JSON. **Related events** matches the full flow ID. **History of this rule** shows the time span and most frequent endpoints for one page. Use **Older matches** to continue. JSON and CSV exports cover the displayed page. **Clear filters** resets the search. In Alerts, resolve to archive, assign with a note to escalate, or select a rule’s ATT&CK tag to investigate similar alerts. These views work on one sensor with EveBox switched off.
 
 ## Reading Metrics
 
