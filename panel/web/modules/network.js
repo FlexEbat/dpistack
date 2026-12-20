@@ -133,6 +133,27 @@ export function start(api, areas, onError) {
   let timer = null;
   let busy = false;
 
+  const peer = new URLSearchParams(globalThis.location?.hash.split("?")[1]).get("ip");
+  if (areas.peer) {
+    areas.peer.hidden = !peer;
+    areas.peer.replaceChildren();
+    if (peer) {
+      const events = el("a", "link", "Search this host");
+      events.href = `#events?q=ip:${encodeURIComponent(peer)}`;
+      areas.peer.append(el("h3", "mono", peer), events);
+      api("/api/history/devices").then(list => {
+        if (!running || !Array.isArray(list)) return;
+        const device = list.find(d => d.ip === peer);
+        if (!device) return;
+        for (const [label, date] of [["First seen", device.first], ["Last seen", device.last]]) {
+          const line = el("div", "toolbar");
+          line.append(el("span", "muted", label), date);
+          areas.peer.append(line);
+        }
+      }).catch(e => { if (running && e.status === 401) onError(e); });
+    }
+  }
+
   async function once() {
     if (busy) return;
     busy = true;

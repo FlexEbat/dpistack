@@ -220,6 +220,25 @@ for (const [w, h] of WIDTHS) {
         await page.waitForFunction(() => document.getElementById("flow-range")?.dataset.source === "history", { timeout: 10000 }).catch(() => problems.push("overview: the 24 hours button does not switch back to the history"));
       }
     }
+    if (v === "traffic") {
+      try {
+        await page.waitForSelector("#traffic-body tr.clickable", { visible: true, timeout: 10000 });
+        await page.click("#traffic-body tr.clickable td:first-child");
+        await page.waitForSelector("#traffic-detail .pivot-chip", { visible: true });
+        for (const tab of ["devices", "applications", "domains", "countries", "tls", "connections"]) {
+          await page.click(`#traffic-tabs [data-tab="${tab}"]`);
+          await page.waitForSelector(`#traffic-tabs [data-tab="${tab}"][aria-pressed=true]`, {timeout: 3000});
+          if (tab !== "countries" && !await page.$("#traffic-body td")) problems.push(`traffic: empty ${tab} at ${w}px`);
+        }
+        await page.click('#traffic-body input[name="app"][value="BitTorrent"]');
+        await page.waitForFunction(() => {
+          const apps = [...document.querySelectorAll('#traffic-body td [data-pivot^="app:"]')];
+          return apps.length && apps.every(b => b.dataset.pivot === "app:BitTorrent");
+        }, {timeout: 10000});
+      } catch (err) {
+        problems.push(`traffic at ${w}px: ${err.message}`);
+      }
+    }
     // Network: the panel samples the interface counters (every second here), so
     // after a few seconds at least one interface has a drawn line, not "collecting"
     if (v === "network") {

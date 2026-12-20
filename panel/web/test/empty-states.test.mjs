@@ -19,7 +19,7 @@ function node() {
   };
 }
 const page = () => new Proxy({}, { get: (t, k) => (k in t ? t[k] : (t[k] = node())) });
-const textOf = (n) => [n.textContent, ...(n.children || []).map(textOf)].join(" ");
+const textOf = (n) => typeof n === "string" ? n : [n.textContent, ...(n.children || []).map(textOf)].join(" ");
 const tick = () => new Promise((r) => setTimeout(r, 15));
 const fail = (status) => Object.assign(new Error("failed"), { status });
 
@@ -119,4 +119,75 @@ test("Events pages retained results with the same filters and cursor", async () 
   assert.equal(queries[2].get("from"), queries[1].get("from"));
   assert.equal(els.older.hidden, true);
   stop();
+});
+
+test("Traffic report tabs, details, range, page bounds and cleanup", async () => {
+  const els = page();
+  document.createElementNS = node;
+  const make = () => {
+    const n = node();
+    n.listeners = {};
+    n.addEventListener = (name, fn) => { n.listeners[name] = fn; };
+    n.nodeType = 1;
+    return n;
+  };
+  document.createElement = make;
+  els.detail.scrollIntoView = () => {};
+  els.older = make();
+  els.load = make();
+  const tabs = ["connections","devices","applications","domains","countries","tls"].map(tab => {
+    const n = make();
+    n.dataset.tab = tab;
+    return n;
+  });
+  els.tabs.querySelectorAll = () => tabs;
+  const calls = [];
+  const g = { Name:"example.org", Sent:10, Received:20, Previous:15, Flows:1, Peers:{"1.1.1.1":true}, Apps:{tls:true}, Countries:{US:true}, Buckets:Array(48).fill(0) };
+  const tls = { SNI:"example.org", Version:"TLS 1.0", JA3:{Hash:"fingerprint"} };
+  const data = {
+    Count:101, Bytes:30, Encrypted:30, New:1, AppCounts:{tls:1,quic:1}, CountryCounts:{US:1},
+    Applications:{tls:{...g,Name:"tls"}}, Domains:{test:g}, Hosts:{test:{...g,Name:"1.1.1.1"}},
+    Countries:{US:{...g,Name:"US"}}, Owners:{asn:{...g,Name:"AS123"}}, Marks:Array(48).fill(0),
+    TLS:[tls], Flows:[{ID:"18446744073709551615",Src:"10.0.0.2",Dst:"1.1.1.1",App:"tls",Sent:10,Received:20,TLS:tls,Risks:["Test risk"]}],
+  };
+  const stop = startTraffic(async path => {
+    if (path === "/api/flow-store") return {days:[]};
+    calls.push(new URL(path,"http://host").searchParams);
+    return data;
+  }, els, assert.fail);
+  try {
+    await tick();
+    assert.equal(els.error.textContent,"");
+    const findRow = n => n.className === "clickable" ? n : n.children?.map(findRow).find(Boolean);
+    const row = findRow(els.body);
+    row.listeners.click({target:{closest:()=>false}});
+    assert.match(textOf(els.detail),/Test risk/);
+    assert.match(textOf(els.detail),/18446744073709551615/);
+    els.older.listeners.click();
+    await tick();
+    assert.equal(calls[1].get("offset"),"100");
+    assert.equal(calls[1].get("to"),calls[0].get("to"));
+    for (const [i,label] of ["Duration","Peers","Previous period","NXDOMAIN","AS123","fingerprint"].entries()) {
+      tabs[i].listeners.click();
+      assert.ok(textOf(els.body).includes(label),label);
+    }
+    const checkbox = (n, value) => n.type === "checkbox" && n.value === value ? n : n.children?.map(child => checkbox(child, value)).find(Boolean);
+    for (const [value, checked] of [["tls", true], ["quic", true], ["US", true], ["tls", false]]) {
+      const box = checkbox(els.body, value);
+      box.checked = checked;
+      box.onchange();
+      await tick();
+    }
+    assert.deepEqual(calls.at(-2).getAll("app"), ["tls", "quic"]);
+    assert.deepEqual(calls.at(-1).getAll("app"), ["quic"]);
+    assert.equal(calls.at(-1).get("country"), "US");
+    assert.equal(calls.at(-1).get("offset"), "0");
+    els.from.value=els.to.value="2026-10-14";
+    els.load.listeners.click();
+    await tick();
+    assert.equal(Date.parse(calls.at(-1).get("to"))-Date.parse(calls.at(-1).get("from")),86400000);
+  } finally {
+    stop();
+    document.createElement = node;
+  }
 });

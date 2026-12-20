@@ -258,7 +258,7 @@ const SCREENS = {
       showLogin,
     ),
   network: () =>
-    startNetwork(api, { error: $("network-error"), topology: $("network-topology"), visibility: $("network-visibility"), others: $("network-others"), ifaces: $("network-ifaces") }, showLogin),
+    startNetwork(api, { peer: $("network-peer"), error: $("network-error"), topology: $("network-topology"), visibility: $("network-visibility"), others: $("network-others"), ifaces: $("network-ifaces") }, showLogin),
   history: () =>
     startHistory(
       api,
