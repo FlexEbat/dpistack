@@ -297,7 +297,7 @@ for (const [w, h] of WIDTHS) {
   await page.waitForFunction(() => document.querySelectorAll(".ac-item").length === 1 && document.querySelector("#ac-detail").innerText.includes("T1071"));
   await page.evaluate(() => document.querySelector("#ac-notifications").click());
   await page.waitForSelector("#ac-routing table", { visible: true });
-  if (await page.evaluate(() => document.querySelectorAll("#ac-routing table input").length !== 48 ||
+  if (await page.evaluate(() => document.querySelectorAll("#ac-routing table input").length !== 54 ||
     document.documentElement.scrollWidth > innerWidth)) problems.push("alert routing grid missing or overflows");
 }
 // Exercise the embedded template catalogue, editor and live check together.

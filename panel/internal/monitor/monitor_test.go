@@ -97,3 +97,20 @@ func TestTargetValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestWriteFailureLeavesDeviceAndCredentialsUntouched(t *testing.T) {
+	f := new(fake)
+	m, _ := New("", f)
+	target := Target{Name: "printer", Kind: "snmp", Target: "192.0.2.3", Version: "2c"}
+	if err := m.Change(t.Context(), true, false, target, ctl.Credentials{Community: "first"}); err != nil {
+		t.Fatal(err)
+	}
+	m.file = filepath.Join(t.TempDir(), "missing", "monitors.json")
+	target.Target = "192.0.2.4"
+	if err := m.Change(t.Context(), true, false, target, ctl.Credentials{Community: "second"}); err == nil {
+		t.Fatal("missing directory accepted")
+	}
+	if f.secret.Community != "first" || m.List(true)[0].Target.Target != "192.0.2.3" {
+		t.Fatal("failed edit changed device")
+	}
+}

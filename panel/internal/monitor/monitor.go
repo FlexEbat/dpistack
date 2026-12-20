@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"sync"
@@ -126,9 +127,33 @@ func (m *Manager) Change(ctx context.Context, device, remove bool, t Target, c c
 	if old != nil && old.busy {
 		return errors.New("probe in progress")
 	}
+	// Write the non-secret target first. A full disk must not replace the
+	// previous credentials or clear an existing alert. The scheduler cannot
+	// see a partial change while the lock is held. A credential is also bound
+	// to its destination in case of a crash between the two files.
+	if remove {
+		delete(m.entries, k)
+	} else {
+		m.entries[k] = &Entry{Target: t}
+	}
+	restore := func() {
+		if old == nil {
+			delete(m.entries, k)
+		} else {
+			m.entries[k] = old
+		}
+	}
+	if err := m.save(); err != nil {
+		restore()
+		return err
+	}
+	rollback := func(err error) error {
+		restore()
+		return errors.Join(err, m.save())
+	}
 	if old != nil && old.Failing {
 		if err := m.ctl.Transition(ctx, old.Name, old.Kind, false); err != nil {
-			return err
+			return rollback(err)
 		}
 	}
 	if device {
@@ -138,21 +163,12 @@ func (m *Manager) Change(ctx context.Context, device, remove bool, t Target, c c
 		}
 		c.Bound = t.Target
 		if _, err := m.ctl.Credentials(ctx, op, t.Name, c); err != nil {
-			return err
+			if old != nil && old.Failing {
+				// Retry the failure transition on the next failed sample.
+				old.Failing = false
+			}
+			return rollback(err)
 		}
-	}
-	if remove {
-		delete(m.entries, k)
-	} else {
-		m.entries[k] = &Entry{Target: t}
-	}
-	if err := m.save(); err != nil {
-		if old != nil {
-			m.entries[k] = old
-		} else {
-			delete(m.entries, k)
-		}
-		return err
 	}
 	return nil
 }
@@ -208,7 +224,7 @@ func (m *Manager) check(ctx context.Context, e *Entry) {
 		e.Failing = failed
 	}
 	if m.save() != nil {
-		println("cannot save network results")
+		log.Print("cannot save network results")
 	}
 }
 func (e *Entry) record(s Sample, d *Device) {

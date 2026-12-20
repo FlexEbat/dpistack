@@ -34,7 +34,7 @@ func (s *server) alertCenterList(w http.ResponseWriter, r *http.Request) {
 	}
 	if perr != nil || (state != "" && !alertStates[state]) || (source != "" && !alertSources[source]) || (sev != "" && !alertSeverity[sev]) ||
 		(asg != "" && asg != "none" && !alertUser.MatchString(asg)) {
-		writeError(w, http.StatusBadRequest, "bad filter: state is new, acknowledged, snoozed or resolved; source is watchdog or suricata; severity is crit, warn or info; assignee is a user name, mine or none")
+		writeError(w, http.StatusBadRequest, "bad filter: state is new, acknowledged, snoozed or resolved; source is watchdog, monitor or suricata; severity is crit, warn or info; assignee is a user name, mine or none")
 		return
 	}
 	period := q.Get("range")

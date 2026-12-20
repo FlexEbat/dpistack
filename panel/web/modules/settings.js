@@ -575,7 +575,7 @@ export function start(api, els, onError) {
       if (requested) say("");
       if (routing) {
         showAdvanced = els.advanced.checked = true;
-        category = "watch";
+        category = requested.search === "NET_SEGMENTS" ? "capture" : "watch";
         query = els.search.value = requested.search;
         requested = "";
       } else if (requested) {

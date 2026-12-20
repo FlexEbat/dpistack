@@ -24,6 +24,7 @@ test("words and levels", () => {
   assert.equal(severityLevel("info"), "na");
   assert.equal(stateLevel("resolved"), "ok");
   assert.equal(sourceWord({ source: "suricata" }), "Suricata");
+  assert.equal(sourceWord({ source: "monitor" }), "Monitor");
   assert.equal(sourceWord({ source: "watchdog" }), "Watchdog");
   assert.equal(actionWord("ack"), "acknowledged");
 });

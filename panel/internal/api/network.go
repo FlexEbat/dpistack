@@ -38,7 +38,7 @@ func (s *server) networkReport(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err != nil || !from.Before(to) || from.Year() < 1970 || to.Year() > 2200 || to.Sub(from) > 366*24*time.Hour {
-		writeError(w, 400, "invalid network range")
+		writeError(w, http.StatusBadRequest, "invalid network range")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
@@ -47,11 +47,11 @@ func (s *server) networkReport(w http.ResponseWriter, r *http.Request) {
 	segments := s.networkSettings(ctx, &q)
 	n, err := s.cfg.Store.Network(ctx, q, segments, s.cfg.Eve)
 	if errors.Is(err, flowstore.ErrTrafficSize) {
-		writeError(w, 413, err.Error())
+		writeError(w, http.StatusRequestEntityTooLarge, err.Error())
 		return
 	}
 	if err != nil {
-		writeError(w, 503, "network unavailable")
+		writeError(w, http.StatusServiceUnavailable, "network unavailable")
 		return
 	}
 	tags := map[string][]string{}
@@ -61,7 +61,7 @@ func (s *server) networkReport(w http.ResponseWriter, r *http.Request) {
 			err = json.Unmarshal(b, &tags)
 		}
 		if err != nil && !os.IsNotExist(err) {
-			writeError(w, 503, "tags unavailable")
+			writeError(w, http.StatusServiceUnavailable, "tags unavailable")
 			return
 		}
 	}
@@ -80,7 +80,7 @@ func readNetwork(w http.ResponseWriter, r *http.Request, b any) bool {
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
 	d.DisallowUnknownFields()
 	if d.Decode(b) != nil || d.Decode(new(any)) != io.EOF {
-		writeError(w, 400, "invalid network request")
+		writeError(w, http.StatusBadRequest, "invalid network request")
 		return false
 	}
 	return true
@@ -98,18 +98,18 @@ func (s *server) assetTags(w http.ResponseWriter, r *http.Request) {
 	}
 	ip, err := netip.ParseAddr(b.Address)
 	if err != nil || ip.Zone() != "" || b.Tags == nil || len(b.Tags) > 16 {
-		writeError(w, 400, "invalid asset")
+		writeError(w, http.StatusBadRequest, "invalid asset")
 		return
 	}
 	for _, t := range b.Tags {
 		if !tagName.MatchString(t) {
-			writeError(w, 400, "invalid tag")
+			writeError(w, http.StatusBadRequest, "invalid tag")
 			return
 		}
 	}
 	auditDetail(r, ip.String())
 	if s.cfg.Ctl == nil || s.cfg.Ctl.Tag(r.Context(), ip.String(), b.Tags) != nil {
-		writeError(w, 503, "cannot save asset")
+		writeError(w, http.StatusServiceUnavailable, "cannot save asset")
 		return
 	}
 	writeJSON(w, 200, map[string]bool{"ok": true})
@@ -118,7 +118,7 @@ func (s *server) targets(w http.ResponseWriter, r *http.Request) {
 	device := strings.HasSuffix(r.URL.Path, "/devices")
 	m := s.cfg.Monitors
 	if m == nil {
-		writeError(w, 503, "monitoring unavailable")
+		writeError(w, http.StatusServiceUnavailable, "monitoring unavailable")
 		return
 	}
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
@@ -126,7 +126,7 @@ func (s *server) targets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if who(r).Role != "admin" {
-		writeError(w, 403, "admin required")
+		writeError(w, http.StatusForbidden, "admin required")
 		return
 	}
 	var b struct {
@@ -141,11 +141,11 @@ func (s *server) targets(w http.ResponseWriter, r *http.Request) {
 	}
 	err := m.Change(r.Context(), device, r.Method == http.MethodDelete, b.Target, b.Credentials)
 	if errors.Is(err, monitor.Invalid) {
-		writeError(w, 400, "invalid target")
+		writeError(w, http.StatusBadRequest, "invalid target")
 		return
 	}
 	if err != nil {
-		writeError(w, 503, "cannot update target")
+		writeError(w, http.StatusServiceUnavailable, "cannot update target")
 		return
 	}
 	writeJSON(w, 200, map[string]bool{"ok": true})

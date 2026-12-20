@@ -226,14 +226,15 @@ function editor(device, old, save) {
 function targets(device, list, admin, save) {
   const box=el("div"), form=el("div"), detail=el("div");
   function edit(old) {form.replaceChildren(editor(device,old,save));form.querySelector("input").focus();}
+  const rates = v => v == null ? "—" : `${(v/1e6).toFixed(2)} Mb/s`;
   function ports(d) {
-    const rates = v => v == null ? "—" : `${(v/1e6).toFixed(2)} Mb/s`;
-    detail.replaceChildren(el("h3",d.Name),el("p",when(d.Device.At*1000),"muted"),table(["Port","Name","Received","Sent","Inbound","Outbound","Errors"],Object.entries(d.Device.Ports).map(([id,p])=>[id,p.Name,humanBytes(p.In),humanBytes(p.Out),rates(p.InBps),rates(p.OutBps),p.Errors])));
+    detail.replaceChildren(el("h3",d.Name),row(el("span","Last sample","muted"),when(d.Device.At*1000)),table(["Port","Name","Received","Sent","Inbound","Outbound","Errors"],Object.entries(d.Device.Ports).map(([id,p])=>[id,p.Name,humanBytes(p.In),humanBytes(p.Out),rates(p.InBps),rates(p.OutBps),p.Errors])));
   }
   box.append(el("p",device?"SNMP polls start after you add a device. Enter credentials again when editing.":"Probes start after you add a monitor. Consecutive failures trigger an alert.","muted"));
   if (admin) box.append(button(device?"Add a device":"Add a monitor",()=>edit(null)));
   const heads=["Name",device?"Version":"Kind","Target","Every","Last","24 hours"];
-  if (device) heads.push("Uptime","Ports","Errors");
+  if (device) heads.push("Uptime","Ports","Inbound","Outbound","Errors");
+  heads.push("Failure threshold");
   const rows=list.map(d=>{
     const samples=d.Samples||[], last=samples.at(-1);
     const good=samples.filter(s=>s.OK).length;
@@ -243,8 +244,13 @@ function targets(device, list, admin, save) {
     const values=[d.Name,device?d.Version:d.Kind,d.Resolver?`${d.Target} via ${d.Resolver}`:d.Target,`${d.Every} s`,state,history];
     if (device) {
       const ps=Object.values(d.Device?.Ports||{});
-      values.push(d.Device?`${(d.Device.Uptime/8640000).toFixed(1)} d`:"—",d.Device?button(String(ps.length),()=>ports(d)):"—",d.Device?ps.reduce((s,p)=>s+p.Errors,0):"—");
+      const total = read => {
+        const values = ps.map(read).filter(Number.isFinite);
+        return last?.OK && values.length ? rates(values.reduce((a,b)=>a+b,0)) : "—";
+      };
+      values.push(d.Device?`${(d.Device.Uptime/8640000).toFixed(1)} d`:"—",d.Device?button(String(ps.length),()=>ports(d)):"—",total(p=>p.InBps),total(p=>p.OutBps),d.Device?ps.reduce((s,p)=>s+p.Errors,0):"—");
     }
+    values.push(d.Threshold);
     if (admin) values.push(row(button("Edit",()=>edit(d)),button("Remove",()=>{
       if (confirm(t(`Remove ${d.Name}?`))) save("DELETE",{Name:d.Name});
     })));
@@ -305,7 +311,7 @@ export function startReport(api, areas, onError) {
   });
   const csv=button("Export CSV",()=>download(visible,data.Tags));
   const note=el("p",null,"muted");
-  nav.append(...actions,button("Refresh",load),csv);
+  nav.append(...actions,button("Refresh",()=>tab>=4?draw():load()),csv);
   root.replaceChildren(summary,note,nav,message,layout);
 
   function fail(err) {
@@ -316,7 +322,7 @@ export function startReport(api, areas, onError) {
   async function save(path,method,body) {
     try {
       await api(path,{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-      if (active) load();
+      if (active) { if (tab>=4) draw(); else load(); }
     } catch (e) {fail(e);}
   }
   function open(ip) {
@@ -420,8 +426,8 @@ export function startReport(api, areas, onError) {
       }));
       note.replaceChildren(period," · ",el("span",data.Network.Live?"Limited to recent captured events.":"Only addresses observed by the sensor are shown."));
       csv.disabled=false;
-      draw();
-    } catch(e){if(id===request&&active){data=null;summary.replaceChildren();draw();fail(e);}}
+      if (tab<4) draw();
+    } catch(e){if(id===request&&active){data=null;summary.replaceChildren();if(tab<4){draw();fail(e);}}}
   }
   draw();
   load();

@@ -3817,12 +3817,12 @@ cmd_snmp() {
 	next=$(printf '%s\n' "$doc" "$input" | jq -ces --arg op "$1" '.[1] as $r | .[0] |
 		if $op=="delete" then del(.[$r.name]) else .[$r.name]=($r.credentials | select(type=="object")) end' 2>/dev/null) || fail 5 "invalid credentials"
 	encoded=$(printf '%s' "$next" | base64 -w0) || fail 1 "cannot encode credentials"
-	local rest=""
+	local other_secrets=""
 	if [[ -e "$file" ]]; then
-		rest=$(sed '/^SNMP_CREDENTIALS=/d' "$file") || fail 1 "cannot read credentials"
+		other_secrets=$(sed '/^SNMP_CREDENTIALS=/d' "$file") || fail 1 "cannot read credentials"
 	fi
 	{
-		[[ -z "$rest" ]] || printf '%s\n' "$rest"
+		[[ -z "$other_secrets" ]] || printf '%s\n' "$other_secrets"
 		[[ "$next" == '{}' ]] || printf 'SNMP_CREDENTIALS=%s\n' "$encoded"
 	} | atomic_write "$file" 0600 || fail 1 "cannot save credentials"
 	ctl_unlock

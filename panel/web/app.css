@@ -860,8 +860,9 @@ button.mx-value:hover, button.mx-value[aria-expanded="true"] { text-decoration: 
 }
 
 /* Network inventory and the capture map */
+#network-report, #network-interfaces { min-width:0; }
 .net-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(9rem,1fr)); gap:var(--s3); margin-top:var(--s4); }
-.net-stats strong { display:block; font-size:1.55rem; margin-top:.4rem; }
+.net-stats strong { display:block; font-size:var(--t-xl); margin-top:.4rem; }
 .net-layout { display:flex; gap:var(--s3); align-items:flex-start; }
 .net-layout > div { flex:1; min-width:0; }
 .network-detail { width:min(42%,30rem); max-height:72vh; overflow:auto; scroll-margin-top:6rem; overflow-wrap:anywhere; }
@@ -869,8 +870,8 @@ button.mx-value:hover, button.mx-value[aria-expanded="true"] { text-decoration: 
 .network-detail .toolbar { justify-content:space-between; }
 .network-map { overflow:auto; max-height:58vh; }
 .network-map svg { display:block; margin:auto; }
-.network-map text { fill:var(--text); text-anchor:middle; font-size:13px; paint-order:stroke; stroke:var(--card); stroke-width:4px; }
-.network-map .net-heading { font-weight:650; }
+.network-map text { fill:var(--text); text-anchor:middle; font-size:var(--t-sm); paint-order:stroke; stroke:var(--card); stroke-width:4px; }
+.network-map .net-heading { font-weight:600; }
 .network-map path { stroke:var(--accent); opacity:.38; fill:none; }
 .network-map circle { fill:var(--accent); }
 .network-map .net-alert { stroke:var(--crit); stroke-width:4; }
