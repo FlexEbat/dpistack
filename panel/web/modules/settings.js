@@ -222,8 +222,10 @@ export function start(api, els, onError) {
     const body = el("div", "setting-body");
     let input;
     if (k.key === "SNMP_CREDENTIALS") {
-      input = el("a", "link", "Managed in Network");
-      input.href = "#network?tab=devices";
+      input = el("button", "linklike", "Managed in Network");
+      input.type = "button";
+      input.id = label.htmlFor;
+      input.onclick = () => { location.hash = "#network?tab=devices"; };
       body.append(input);
     } else if (k.secret) {
       const sr = secretRow(k);
