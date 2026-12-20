@@ -158,8 +158,6 @@ schema_init() {
 	_schema_add 'EVE_REDIS|free|||advanced|eve|suricata|light|no'
 	_schema_add 'EVE_REDIS_MAXLEN|int|100000|1000..100000000|advanced|eve|suricata|light|no'
 	_schema_add 'EVE_ROTATE|enum|daily|daily,weekly,size|advanced|eve|suricata|light|no'
-	_schema_add 'FLOW_STORE_DAYS|duration|30d||basic|eve|panel|light|no'
-	_schema_add 'FLOW_STORE_MAX|size|10GB||basic|eve|panel|light|no'
 	_schema_add 'EVE_KEEP|int|14|0..3650|advanced|eve|suricata|light|no'
 	_schema_add 'EVE_MAX_SIZE_MB|int|100|1..1000000|advanced|eve|suricata|light|no'
 	_schema_add 'STATS_INTERVAL_SEC|int|30|5..300|advanced|eve|suricata watch|light|no'
@@ -222,6 +220,8 @@ schema_init() {
 	_schema_add 'ALERT_QUIET_HOURS|free|||advanced|watch|watch|light|no'
 	_schema_add 'ALERT_MESSAGE|enum|short|short,detailed|advanced|watch|watch|light|no'
 	_schema_add 'EVE_ALERT_PAYLOAD|enum|no|yes,no|advanced|eve|suricata|light|no'
+	_schema_add 'FLOW_STORE_DAYS|duration|30d||basic|eve|panel|light|no'
+	_schema_add 'FLOW_STORE_MAX|size|10GB||basic|eve|panel|light|no'
 	_schema_add 'ALERT_CHANNELS|free|panel,log||basic|watch|watch|light|no'
 	_schema_add 'ALERT_TG_CHAT_ID|free|||advanced|watch|watch|light|no'
 	_schema_add 'ALERT_MAIL_TO|free|||advanced|watch|watch|light|no'
@@ -299,6 +299,7 @@ _schema_depend() {
 
 schema_depends_init() {
 	SCHEMA_DEPENDS=()
+	_schema_depend 'PANEL_ENABLE=yes EVE_FILE=yes' 'FLOW_STORE_*'
 	_schema_depend 'SURICATA_ENABLE=yes EVE_ROTATE=size' EVE_MAX_SIZE_MB
 	# the length of the Redis stream: only when EVE_REDIS is on (an empty value and the off words are in the list)
 	_schema_depend 'SURICATA_ENABLE=yes EVE_REDIS!=|no|No|NO|off|Off|OFF|none|None|NONE|false|False|FALSE' EVE_REDIS_MAXLEN

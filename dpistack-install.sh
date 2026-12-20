@@ -10143,8 +10143,6 @@ declare -gA KEY_HINT=(
 	[EVE_REDIS]='Send the events to Redis as well: yes (Redis of this host), or host[:port][/key], for example 127.0.0.1:6379/suricata. Empty or no: eve.json only. Needs a Suricata built with Redis support (a source build has it).'
 	[EVE_REDIS_MAXLEN]='How many events the Redis stream keeps (EVE_REDIS). Redis trims it to about this length, so a stream that nobody reads cannot fill the memory. 100000 by default.'
 	[EVE_ROTATE]='How to rotate eve.json: daily, weekly or by size.'
-	[FLOW_STORE_DAYS]='How long to keep flows and events. Recommended 30 days. Use 12h, 7d or 6 weeks to adjust disk use. Older records disappear from search and tables.'
-	[FLOW_STORE_MAX]='Disk budget for event history. Recommended 10 GB. The oldest days are removed first. Examples include 500 MB, 10 GB, 2 TB and 4 GiB.'
 	[EVE_KEEP]='How many rotated files to keep.'
 	[EVE_MAX_SIZE_MB]='File size in MB that triggers rotation (the size mode). 100 by default.'
 	[STATS_INTERVAL_SEC]='How often Suricata writes statistics (seconds).'
@@ -10202,6 +10200,8 @@ declare -gA KEY_HINT=(
 	[ALERT_QUIET_HOURS]='Quiet hours in local time, for example 22:00-07:00. Only critical and severity 1 messages pass. Leave empty to disable.'
 	[ALERT_MESSAGE]='Send a short message or include event details.'
 	[EVE_ALERT_PAYLOAD]='Write printable payloads to alert records. They can contain private data.'
+	[FLOW_STORE_DAYS]='How long to keep flows and events. Recommended 30 days. Use 12h, 7d or 6 weeks to adjust disk use. Older records disappear from search and tables.'
+	[FLOW_STORE_MAX]='Disk budget for event history. Recommended 10 GB. The oldest days are removed first. Examples include 500 MB, 10 GB, 2 TB and 4 GiB.'
 	[ALERT_CHANNELS]='Legacy channels used during migration. Manage current routes under Alerts, Notifications.'
 	[ALERT_TG_CHAT_ID]='Telegram chat for alerts.'
 	[ALERT_MAIL_TO]='Mail recipients, comma separated.'
@@ -11036,6 +11036,7 @@ menu_key_skipped() {
 	local suri="${CONF[SURICATA_ENABLE]:-yes}"
 	case "$k" in
 	METRICS_TOKEN) return 0 ;;
+	FLOW_STORE_*) [[ "${CONF[PANEL_ENABLE]:-yes}" == "$n" || "${CONF[EVE_FILE]:-yes}" == "$n" ]] && return 0 ;;
 	EVE_MAX_SIZE_MB) [[ "${CONF[EVE_ROTATE]:-daily}" != "size" || "$suri" == "$n" ]] && return 0 ;;
 	# the length of the Redis stream means something only when there is a Redis output
 	EVE_REDIS_MAXLEN)
@@ -14668,8 +14669,6 @@ schema_init() {
 	_schema_add 'EVE_REDIS|free|||advanced|eve|suricata|light|no'
 	_schema_add 'EVE_REDIS_MAXLEN|int|100000|1000..100000000|advanced|eve|suricata|light|no'
 	_schema_add 'EVE_ROTATE|enum|daily|daily,weekly,size|advanced|eve|suricata|light|no'
-	_schema_add 'FLOW_STORE_DAYS|duration|30d||basic|eve|panel|light|no'
-	_schema_add 'FLOW_STORE_MAX|size|10GB||basic|eve|panel|light|no'
 	_schema_add 'EVE_KEEP|int|14|0..3650|advanced|eve|suricata|light|no'
 	_schema_add 'EVE_MAX_SIZE_MB|int|100|1..1000000|advanced|eve|suricata|light|no'
 	_schema_add 'STATS_INTERVAL_SEC|int|30|5..300|advanced|eve|suricata watch|light|no'
@@ -14732,6 +14731,8 @@ schema_init() {
 	_schema_add 'ALERT_QUIET_HOURS|free|||advanced|watch|watch|light|no'
 	_schema_add 'ALERT_MESSAGE|enum|short|short,detailed|advanced|watch|watch|light|no'
 	_schema_add 'EVE_ALERT_PAYLOAD|enum|no|yes,no|advanced|eve|suricata|light|no'
+	_schema_add 'FLOW_STORE_DAYS|duration|30d||basic|eve|panel|light|no'
+	_schema_add 'FLOW_STORE_MAX|size|10GB||basic|eve|panel|light|no'
 	_schema_add 'ALERT_CHANNELS|free|panel,log||basic|watch|watch|light|no'
 	_schema_add 'ALERT_TG_CHAT_ID|free|||advanced|watch|watch|light|no'
 	_schema_add 'ALERT_MAIL_TO|free|||advanced|watch|watch|light|no'
@@ -14809,6 +14810,7 @@ _schema_depend() {
 
 schema_depends_init() {
 	SCHEMA_DEPENDS=()
+	_schema_depend 'PANEL_ENABLE=yes EVE_FILE=yes' 'FLOW_STORE_*'
 	_schema_depend 'SURICATA_ENABLE=yes EVE_ROTATE=size' EVE_MAX_SIZE_MB
 	# the length of the Redis stream: only when EVE_REDIS is on (an empty value and the off words are in the list)
 	_schema_depend 'SURICATA_ENABLE=yes EVE_REDIS!=|no|No|NO|off|Off|OFF|none|None|NONE|false|False|FALSE' EVE_REDIS_MAXLEN
