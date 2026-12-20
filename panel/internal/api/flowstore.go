@@ -2,7 +2,15 @@ package api
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
+	"net/netip"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/FlexEbat/dpistack/panel/internal/flowstore"
@@ -58,4 +66,105 @@ func (s *server) storedEvents(w http.ResponseWriter, r *http.Request) {
 		present = s.cfg.Eve.Present() || len(page.Events) > 0
 	}
 	writeJSON(w, 200, map[string]any{"available": true, "events": page.Events, "types": page.Types, "next_cursor": page.Cursor, "file_present": present})
+}
+
+func (s *server) trafficReport(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.Store == nil {
+		writeJSON(w, 200, map[string]bool{"available": false})
+		return
+	}
+	v, parseErr := url.ParseQuery(r.URL.RawQuery)
+	if parseErr != nil || !validTrafficParams(v) {
+		writeError(w, 400, "invalid traffic filter")
+		return
+	}
+	q := flowstore.TrafficQuery{
+		Direction: v.Get("direction"), Apps: v["app"], Countries: v["country"],
+		Encrypted: v.Get("encrypted"), Alerts: v.Get("alerts"), Text: strings.ToLower(v.Get("q")), Sort: v.Get("sort"),
+	}
+	var err error
+	if v.Has("offset") {
+		q.Offset, err = strconv.Atoi(v.Get("offset"))
+	}
+	from, a := time.Parse(time.RFC3339, v.Get("from"))
+	to, b := time.Parse(time.RFC3339, v.Get("to"))
+	if err != nil || q.Offset < 0 || a != nil || b != nil || from.Year() < 1970 || to.Year() > 2200 || !from.Before(to) || to.Sub(from) > 366*24*time.Hour ||
+		!slices.Contains([]string{"", "in", "out"}, q.Direction) || !slices.Contains([]string{"", "yes", "no"}, q.Encrypted) ||
+		(q.Alerts != "" && q.Alerts != "yes") || (q.Sort != "" && q.Sort != "bytes") || len(q.Text) > 512 {
+		writeError(w, 400, "invalid traffic filter")
+		return
+	}
+	q.From, q.To = from, to
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	home := "auto"
+	if s.cfg.Ctl != nil {
+		var cfg struct{ Keys []struct{ Key, Value string } }
+		raw, _ := s.cfg.Ctl.SettingsList(ctx)
+		if json.Unmarshal(raw, &cfg) == nil {
+			for _, k := range cfg.Keys {
+				if k.Key == "HOME_NET" && k.Value != "" {
+					home = k.Value
+				}
+			}
+		}
+	}
+	if home == "auto" {
+		home = "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+	}
+	for _, cidr := range strings.Split(home, ",") {
+		if p, err := netip.ParsePrefix(strings.TrimSpace(cidr)); err == nil {
+			q.Home = append(q.Home, p)
+		} else if ip, err := netip.ParseAddr(strings.TrimSpace(cidr)); err == nil {
+			q.Home = append(q.Home, netip.PrefixFrom(ip, ip.BitLen()))
+		}
+	}
+	if s.geo != nil {
+		q.Lookup = func(ip netip.Addr) (string, string) {
+			info := s.geo.Lookup(ip)
+			owner := info.Org
+			if info.ASN != 0 {
+				owner = strings.TrimSpace(fmt.Sprintf("AS%d %s", info.ASN, owner))
+			}
+			return info.Country, owner
+		}
+	}
+	out, err := s.cfg.Store.Traffic(ctx, q)
+	if errors.Is(err, flowstore.ErrTrafficSize) {
+		writeError(w, 413, err.Error())
+		return
+	}
+	if err != nil {
+		writeError(w, 503, "traffic unavailable")
+		return
+	}
+	writeJSON(w, 200, out)
+}
+
+func validTrafficParams(v url.Values) bool {
+	for key, values := range v {
+		switch key {
+		case "country":
+			for i, value := range values {
+				code := strings.ToUpper(value)
+				if len(code) != 2 || code[0] < 'A' || code[0] > 'Z' || code[1] < 'A' || code[1] > 'Z' {
+					return false
+				}
+				values[i] = code
+			}
+		case "app":
+			for _, value := range values {
+				if value == "" || len(value) > 256 {
+					return false
+				}
+			}
+		case "from", "to", "direction", "encrypted", "alerts", "q", "sort", "offset":
+			if len(values) != 1 {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }

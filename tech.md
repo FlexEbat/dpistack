@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v203** (2026-12-20)
-**Program version: v0.135.0**
+**Document version: v204** (2026-12-20)
+**Program version: v0.136.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Keep the five most recent entries. Older versions are in the Git history.
+- v0.136.0: Task 102 (18.119). Explore retained Traffic by flow, host, application, domain, country, owner and TLS.
 - v0.135.0: Task 101 (18.118). Search retained events, inspect original JSON and follow an exact flow or rule across pages.
 - v0.134.0: Task 100 (18.117). Events and Traffic can search retained history across UTC days.
 - v0.133.1: Configs keeps the selected file and its version when reads finish out of order (18.116).
 - v0.133.0: Task 99 (18.115). Metrics v2 adds five groups with Host always visible and account preferences for the other groups.
-- v0.132.0: Task 98 (18.114). Tests v2 adds a check catalogue, recent results, daily verification and custom probes.
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v204: v0.136.0. Traffic v2 and verified nDPI metadata (18.119, D495–D496).
 - v203: v0.135.0. Events search, raw inspection and EveBox parity tests (18.118, D492–D494).
 - v202: v0.134.0. Daily flow and alert storage, limits and queries (18.117, D489–D491).
 - v201: v0.133.1. Config editor lifetime and browser regression coverage (18.116, D488).
 - v200: v0.133.0. Grouped metrics and account preferences (18.115, D484).
-- v199: v0.132.0. Tests v2 and the verification timer (18.114, D481).
 
 ---
 
@@ -552,7 +552,7 @@ The threshold rule for `health.json` and `ctl health`: a value exactly at a thre
 | `stats.decoder.{invalid,vlan,gre,erspan,vxlan,geneve}`, `stats.tcp.{reassembly_gap,ssn_memcap_drop,segment_memcap_drop}`, `stats.flow.memcap` | stats | optional cumulative counters for Mode |
 | `dest_port`, `app_proto` | flow | optional port and protocol for encrypted DNS indicators |
 
-There are no separate `ndpi.*` fields in EVE: the merged nDPI plugin gives only the rule keywords `ndpi-protocol` and `ndpi-risk`, and the result is visible through `alert.signature` and `alert.metadata` (assumption A2 closed).
+Optional nDPI fields on flow, netflow and alert events are defined in D495. Rule alerts remain the fallback.
 
 The drop rate of an interval: `delta(kernel_drops) / delta(kernel_packets) * 100`. The counters accumulate; a reset (a value lower than before) skips the interval.
 
@@ -611,6 +611,7 @@ All answers are JSON, an error is `{"error":"text"}` with the code 4xx/5xx. All 
 | `GET /api/diagnose/{id}` | why a part does not run: `{id, text}`, the text of `dpistack diagnose <id>` (state, exit status, last log lines); the permission of the logs (task 73, 18.89) |
 | `GET /api/eve?type=&q=&since=&limit=` | `{available, reason?, file_present, types, events:[{id,type,time,event}]}`, newest first; `limit` 1-500 (50 by default), `since` in RFC 3339; with `EVE_FILE=no` `available` is false with a reason |
 | `GET /api/flow-store` | view, returns `{max_hours,max_bytes,free_bytes,rows,bytes,first?,last?,days_left,days:[{date,rows,bytes}]}` or `{available:false}` |
+| `GET /api/flow-store/traffic` | view, retained traffic report (D496) |
 | `GET /api/flow-store/events` | view, accepts `from,to,type,q,src,dst,ip,port,app,sni,domain,sid,sev,country,host,suppressed,flow_id,category,raw,limit,cursor`, returns the event list shape above plus `next_cursor` and optionally `events[].raw` (18.117–18.118) |
 | `GET /api/eve/stream?type=` | SSE: only the events that came after the connection and only of the chosen type; `data` is one object like in `events` above |
 | `GET /api/metrics?range=Nh` | `{range, start, step, series, groups}` with the six series pps, drops, cpu, rss, eve_size and disk and the grouped readings of D484. Each has `{unit, available, reason?, values}` on the same grid. Whole hours 1 to 24, default 1h, otherwise 400 |
@@ -1278,7 +1279,7 @@ The tasks are not listed here: the index of tasks, with what is done and what re
 | # | assumption | confirmed in task |
 | --- | --- | --- |
 | A1 | The name of the bundle `dpistack` and all the derived paths of 4.2 | agreed by the owner before task 1 |
-| A2 | Closed (v5): there are no separate `ndpi.*` fields in EVE, nDPI is visible through `alert.signature` and `alert.metadata` (4.7) | closed |
+| A2 | Rechecked with Suricata 8.0.8 (D495) | closed |
 | A3 | The `distro` and `oisf` packages may not contain `ndpi.so` | 0, 4 |
 | A4 | The way to set the ntopng administrator password at install; until it is found, ntopng listens on `127.0.0.1` only and the installer prints a warning | 0, 5 |
 | A5 | A full render of `suricata.yaml` instead of `include` additions (lists in `include` may be replaced, not merged) | 0, 2 |
@@ -4873,3 +4874,23 @@ The owner approved the three optional parameters for `GET /api/flow-store/events
 | Related events and rule history | Inspect the exact flow and SID across retained days and use Older matches. | `scripts/ui-check/check.mjs` compressed rotation with adjacent uint64 IDs, `panel/web/test/events-workspace.test.mjs` related events and SID statistics |
 
 The panel reads the sensor's own EVE data and alert state. No EveBox server is required. Multiple sensors remain outside the scope under Q8. Task 108 owns the future change of installation defaults.
+
+### 18.119 Traffic v2 (Task 102, v0.136.0)
+
+The owner approved both additions under section 15.
+
+D495. Suricata 8.0.8 with ndpi.so replayed tests/data/bittorrent.pcap. Alert, flow and netflow records included optional ndpi.proto (string), ndpi.encrypted (0 or 1) and ndpi.flow_risk (object keyed by risk ID with risk and severity strings). Missing metadata is unavailable. Use existing application fields and nDPI risk rule signatures as fallbacks.
+
+D496. GET /api/flow-store/traffic requires view and RFC3339 from (inclusive) and to (exclusive), up to 366 days. Optional filters are direction (in or out against HOME_NET), app, country, encrypted (yes or no), alerts (yes), q (substring), sort (bytes, otherwise newest first) and offset (nonnegative, default zero). Repeat app or country to select multiple values. Values within a facet are alternatives. All selected facets apply together. Other parameters are single-valued. A page holds 100 Flows with decimal string IDs, related TLS, DNS, alerts, risks and active days. Count, Bytes, Encrypted (bytes), New (destinations), Hosts, Applications, Countries, Owners, Domains, TLS, Marks, AppCounts and CountryCounts cover the selected range. Buckets and alert markers use 48 equal intervals. Compare applications with the preceding equal interval. First seen means first in retained records. A report that exceeds the processing budget returns 413, an invalid range or filter 400 and a failed read 503. Without the store the endpoint returns available false and the panel uses its bounded live viewer. No installation defaults change.
+
+**Traffic parity checklist for one sensor**
+
+| Capability | Panel action | Verification |
+| --- | --- | --- |
+| Live and historical flows | Open Traffic, change the global range or the inclusive calendar dates, select oldest pages or sort by bytes, open a row and inspect its related events. | TestTrafficReport, TestTrafficPagingAndFacets and the retained Traffic DOM test |
+| Hosts and applications | Compare peers, directional bytes, alerts, the sparkline and application trends. Open Network for the address. | TestTrafficReport and the retained Traffic DOM test |
+| Countries and owners | Inspect remote peers by country and autonomous system when GeoIP data is present. | TestTrafficPagingAndFacets |
+| DNS and TLS | Inspect first observations, NXDOMAIN shares, TLS versions, server names, JA3 and certificate warnings. | TestTrafficPriorDaysAndDNS, TestTrafficReport and traffic.test.mjs |
+| Risks | Inspect native risk names and severity or matching rule alerts. | TestTrafficReport and an offline Suricata 8.0.8 replay of tests/data/bittorrent.pcap (one flow, 53 packets, 43120 bytes, two risks) |
+
+The browser check in scripts/ui-check/check.mjs exercises tabs, flow detail and application selection. A loopback HTTPS build opened all six tabs and flow detail in Chromium with 146 flows, 15 hosts and seven countries from a private sensor snapshot. The installed v0.115.1 control program lacks exceptions mark, so the snapshot used the current CLI result for that operation. Packet download belongs to task 104.

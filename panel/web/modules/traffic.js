@@ -1,10 +1,14 @@
-// The Traffic Explorer screen: devices, applications, domains and
-// connections from the newest flow, dns and tls events. It only reads. Every
-// source is extra; one that fails is left out and only a 401 signs the user
-// out. The model is in traffic-model.js.
+// Traffic uses a retained report when available. Standalone panels without
+// a store keep the bounded live viewer.
+import * as range from "./range.js";
+import { chip } from "./pivot.js";
+import { setDraft } from "./exceptions-model.js";
+import { cell } from "./events-model.js";
+import { stackedChart, sparkline } from "./charts.js";
+import { renderReport } from "./history.js";
 
 import { dateBounds } from "./flow-store.js";
-import { dateLocale } from "./i18n.js";
+import { dateLocale, t } from "./i18n.js";
 import { applications, availability, connections, detail, devices, domains, filterConnections, filterDomains, ntopngUrl } from "./traffic-model.js";
 import { humanBytes } from "./system.js";
 import { remoteEnd } from "./geo-model.js";
@@ -62,9 +66,9 @@ function table(heads, rows, onRow) {
     if (onRow && cells.key) {
       tr.className = "clickable";
       tr.tabIndex = 0;
-      tr.addEventListener("click", () => onRow(cells.key));
+      tr.addEventListener("click", (ev) => { if (!ev.target.closest("button,a")) onRow(cells.key); });
       tr.addEventListener("keydown", (ev) => {
-        if (ev.key === "Enter" || ev.key === " ") {
+        if (ev.target === tr && (ev.key === "Enter" || ev.key === " ")) {
           ev.preventDefault();
           onRow(cells.key);
         }
@@ -184,12 +188,12 @@ function renderTab(tab, v, area, pick, geo) {
   if (extra) area.append(extra);
 }
 
-export function start(api, els, onError) {
+function live(api, els, onError) {
   let running = true;
   let timer = null;
   let request = 0;
   let busy = false;
-  let paged = false;
+
   let data = { flow: null, dns: null, tls: null };
   let ntopng = "";
   const state = { tab: "devices", text: "", device: "", external: false };
@@ -215,21 +219,12 @@ export function start(api, els, onError) {
     draw();
   }
 
-  let cursor = "";
-  let archived = false;
-  async function once(older = false) {
+  async function once() {
     const ticket = ++request;
     els.older.hidden = true;
-    paged = older;
+
     busy = true;
-    const get = (type) => {
-      if (!archived) return api("/api/eve?limit=500&type=" + type);
-      const params = dateBounds(els.from.value, els.to.value);
-      params.set("limit", "500");
-      params.set("type", type);
-      if (older && type === "flow") params.set("cursor", cursor);
-      return api(`/api/flow-store/events?${params}`);
-    };
+    const get = type => api(`/api/eve?limit=500&type=${type}`);
     const [flow, dns, tls, settings] = await Promise.allSettled([get("flow"), get("dns"), get("tls"), api("/api/settings")]);
     if (ticket !== request) return;
     busy = false;
@@ -239,8 +234,7 @@ export function start(api, els, onError) {
     }
     const ok = (r) => (r.status === "fulfilled" ? r.value : null);
     data = { flow: ok(flow), dns: ok(dns), tls: ok(tls) };
-    cursor = data.flow?.next_cursor || "";
-    els.older.hidden = !cursor;
+
     if (settings.status === "fulfilled") ntopng = ntopngUrl(settings.value, window.location);
     els.error.textContent = flow.status === "rejected" ? "The panel could not read the events." : "";
     draw();
@@ -266,26 +260,9 @@ export function start(api, els, onError) {
   els.text.addEventListener("input", onText);
   els.external.addEventListener("change", onExternal);
 
-  els.from.onchange = els.to.onchange = () => { els.older.hidden = true; };
-  els.load.onclick = () => {
-    state.device = "";
-    state.tab = "connections";
-    once();
-  };
-  els.older.onclick = () => {
-    state.device = "";
-    state.tab = "connections";
-    once(true);
-  };
-  api("/api/flow-store").then((info) => {
-    if (!running) return;
-    archived = Boolean(info.days);
-    els.period.hidden = !archived;
-  }).catch(() => {}).finally(() => {
-    if (running) once();
-  });
+  once();
   timer = setInterval(() => {
-    if (!busy && !paged && (!archived || (!els.from.value && !els.to.value))) once();
+    if (!busy) once();
   }, POLL_MS);
   return () => {
     running = false;
@@ -294,4 +271,381 @@ export function start(api, els, onError) {
     els.text.removeEventListener("input", onText);
     els.external.removeEventListener("change", onExternal);
   };
+}
+
+const total = g => g.Sent + g.Received;
+const ranked = groups => Object.values(groups).sort((a,b) => total(b)-total(a) || b.Flows-a.Flows);
+const percent = (n,d) => d ? `${(100*n/d).toFixed(1)}%` : "—";
+const pivot = (kind,value) => value ? chip(document,kind,value) : "—";
+function link(label,href) {
+  const a = el("a","link",label);
+  a.href = href;
+  return a;
+}
+function action(label,fn) {
+  const b = el("button","",label);
+  b.type = "button";
+  b.onclick = fn;
+  return b;
+}
+function list(values,kind) {
+  const line = el("div","chips");
+  for (const name of Object.keys(values)) line.append(pivot(kind,name));
+  return line;
+}
+export function tlsFlags(tls, now = Date.now()) {
+  const flags = [];
+  if (/^(TLS\s*)?1\.[01]$/i.test(tls.Version)) flags.push("Obsolete TLS");
+  if (tls.Subject && tls.Subject === tls.Issuerdn) flags.push("Possibly self-signed");
+  const expiry = Date.parse(tls.NotAfter);
+  if (expiry < now) flags.push("Expired");
+  else if (expiry <= now+30*86400000) flags.push("Expires within 30 days");
+  return flags;
+}
+function flowDetail(f,area) {
+  const title = el("div","toolbar");
+  title.append(el("strong","mono",`${f.ID || "—"} · ${f.Proto}`),pivot("ip",f.Src),String(f.Sport),"→",pivot("ip",f.Dst),String(f.Dport),pivot("app",f.App),f.DPI ? "nDPI" : "",action("Close",()=>area.replaceChildren()));
+  area.replaceChildren(title);
+  const line = (label,value) => {
+    const row = el("p","");
+    row.append(el("strong","",label)," · ",value || "—");
+    area.append(row);
+  };
+  line("Sent",humanBytes(f.Sent));
+  line("Received",humanBytes(f.Received));
+  line("Packets",String(f.Packets));
+  line("Duration",`${f.Age} s`);
+  line("Active days in the last 30 days",String(f.Days));
+  line("Prior DNS answer",pivot("domain",f.DNS));
+  line("Risks (nDPI)",f.Risks?.join(", "));
+  line("Alerts",f.Alerts?.join(", "));
+  if (f.TLS) {
+    line("TLS",pivot("domain",f.TLS.SNI));
+    line("Version",f.TLS.Version);
+    line("JA3",f.TLS.JA3.Hash);
+    line("Certificate",[f.TLS.Subject,f.TLS.Issuerdn,f.TLS.NotAfter].filter(Boolean).join(" · "));
+  }
+  const links = el("div","toolbar");
+  if (f.ID) links.append(link("Same flow events",`#events?q=flow_id:${f.ID}`));
+  links.append(link("Search this host",`#events?q=ip:${encodeURIComponent(f.Src)}`),action("Create exception",()=>{
+    setDraft({kind:"suppress",scope:"one",side:"src",ip:f.Src,sid:"",expiry:"default"});
+    location.hash="exceptions";
+  }));
+  area.append(links);
+  // Account for the wrapping toolbar on desktop and the static header on mobile.
+  const header = document.querySelector("#overview > header");
+  const inset = header && getComputedStyle(header).position === "sticky" ? header.offsetHeight : 0;
+  window.scrollBy({top: area.getBoundingClientRect().top - inset - 12, behavior: "instant"});
+}
+
+function chart(data,from,to) {
+  const step = (to-from)/48;
+  const apps = ranked(data.Applications);
+  const names = apps.slice(0,5).map(g=>g.Name);
+  if (apps.length>5) names.push(t("Other"));
+  const series = names.map((name,i)=>({name,tone:`c${i+1}`,values:Array(48).fill(0)}));
+  apps.forEach((g,i)=>g.Buckets.forEach((n,j)=>{series[Math.min(i,5)].values[j]+=n*8000/step;}));
+  const labels = data.Marks.map((_,i)=>new Date(from+i*step).toLocaleString(dateLocale(),{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}));
+  const markers = data.Marks.flatMap((n,index)=>n?[{index,severity:2}]:[]);
+  const root = el("div","");
+  const key = el("div","toolbar");
+  key.append(el("strong","","Bits per second"));
+  for (const s of series) key.append(el("i",`dot tone-${s.tone}`),s.name);
+  root.append(key,stackedChart({series,labels,markers,format:n=>Math.round(n).toLocaleString()}));
+  return root;
+}
+
+function reportRows(tab,data,area) {
+  const rows = [];
+  const add = (...values)=>rows.push({values});
+  let heads;
+  if (tab==="connections") {
+    heads=["Time","From","To","Application","Bytes","Duration","Alerts"];
+    for (const f of data.Flows || []) {
+      const dest = el("div","");
+      dest.append(pivot("ip",f.Dst),el("small","muted",` ${f.Dport} · ${f.Country} ${f.Owner}`));
+      if (f.TLS?.SNI || f.DNS) dest.append(pivot("domain",f.TLS?.SNI || f.DNS));
+      const source = el("div","");
+      source.append(pivot("ip",f.Src),el("small","muted",` ${f.Sport} · ${f.Proto}`));
+      rows.push({key:f,values:[when(f.Time),source,dest,pivot("app",f.App),humanBytes(total(f)),`${f.Age} s`,f.Alerts?.length || 0]});
+    }
+  } else if (tab==="devices") {
+    heads=["Host","Sent","Received","Flows","Peers","Applications","Countries","Alerts","Traffic"];
+    for (const g of ranked(data.Hosts)) {
+      const host=el("div","");
+      host.append(pivot("ip",g.Name),link("Network",`#network?ip=${encodeURIComponent(g.Name)}`));
+      add(host,humanBytes(g.Sent),humanBytes(g.Received),g.Flows,Object.keys(g.Peers).length,list(g.Apps,"app"),Object.keys(g.Countries).join(", "),g.Alerts,sparkline({rx:g.Buckets,tx:[],label:g.Name}));
+    }
+  } else if (tab==="applications") {
+    heads=["Application","Flows","Bytes","Share","Previous period","Change"];
+    for (const g of ranked(data.Applications)) add(pivot("app",g.Name),g.Flows,bytesCell(total(g),data.Bytes),percent(total(g),data.Bytes),humanBytes(g.Previous),percent(total(g)-g.Previous,g.Previous));
+  } else if (tab==="domains") {
+    heads=["Domain","Hosts","Records","NXDOMAIN","New"];
+    for (const g of ranked(data.Domains)) add(pivot("domain",g.Name),list(g.Peers,"ip"),g.Flows,percent(g.NX,g.Answers),g.New?"✓":"");
+  } else if (tab==="countries") {
+    heads=["Country / ASN","Bytes","Flows","Peers"];
+    for (const g of [...ranked(data.Countries),...ranked(data.Owners)]) add(g.Name,bytesCell(total(g),data.Bytes),g.Flows,list(g.Peers,"ip"));
+  } else {
+    heads=["Server name","Records","Version","JA3","Certificate","Expires","Warnings"];
+    const events=data.TLS || [];
+    const counts=new Map();
+    for (const x of events) counts.set(x.SNI,(counts.get(x.SNI)||0)+1);
+    const versions = new Map();
+    for (const x of events) versions.set(x.Version || "—", (versions.get(x.Version || "—") || 0) + 1);
+    const summary = el("div", "toolbar");
+    for (const [version,n] of versions) summary.append(el("span", "tag", `${version} · ${percent(n,events.length)}`));
+    area.append(summary);
+    const old=events.filter(x=>tlsFlags(x).includes("Obsolete TLS")).length;
+    area.append(el("p","muted",`${t("Obsolete TLS")} · ${percent(old,events.length)}`));
+    if (!events.some(x=>x.JA3.Hash)) area.append(el("p","muted","JA3 unavailable. Check ja3-fingerprints in Suricata."));
+    for (const x of events.sort((a,b)=>counts.get(b.SNI)-counts.get(a.SNI))) add(pivot("domain",x.SNI),counts.get(x.SNI),x.Version,x.JA3.Hash,x.Subject,when(x.NotAfter),tlsFlags(x).map(t).join(", "));
+  }
+  if (tab === "connections") {
+    return {heads, rows, csv: [
+      ["time", "flow_id", "src_ip", "src_port", "dest_ip", "dest_port", "proto", "application", "sent", "received", "packets", "seconds", "country", "owner", "sni", "risks", "alerts"],
+      ...(data.Flows || []).map(f => [f.Time, f.ID, f.Src, f.Sport, f.Dst, f.Dport, f.Proto, f.App, f.Sent, f.Received, f.Packets, f.Age, f.Country, f.Owner, f.TLS?.SNI, f.Risks?.join(", "), f.Alerts?.join(", ")]),
+    ]};
+  }
+  return {heads,rows};
+}
+
+function exportRows({heads, rows, csv: raw}) {
+  const values = raw || [heads.map(t), ...rows.map(r => r.values.map(v => {
+    if (!v?.nodeType) return v;
+    const chips = [...v.querySelectorAll(".pivot-chip")];
+    return chips.length ? chips.map(c => c.textContent).join(", ") : v.textContent;
+  }))];
+  const csv = values.map(row=>row.map(cell).join(",")).join("\r\n");
+  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+  const a=link("",url);
+  a.download="traffic.csv";
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+function retained(api, els, onError, info) {
+  const abort=new AbortController();
+  const listen=(node,type,fn)=>node.addEventListener(type,fn,{signal:abort.signal});
+  let ticket=0, timer, busy=false, offset=0, tab="connections", data, bounds, custom=false, selected;
+  const filters=new URLSearchParams();
+  let appliedDates = new URLSearchParams();
+  const tabs=[...els.tabs.querySelectorAll("button[data-tab]")];
+  const external=els.external.parentElement;
+  external.hidden=true;
+  els.controls.hidden=els.period.hidden=els.body.hidden=els.detail.hidden=false;
+  els.text.value=els.from.value=els.to.value="";
+  els.detail.replaceChildren();
+  els.body.replaceChildren();
+  const layout=el("div","traffic-layout");
+  const facets=el("aside","traffic-facets"), main=el("div","traffic-main");
+  layout.append(facets,main);
+  els.body.append(layout);
+  const back = action("Previous page", () => load(Math.max(0, offset - 100), true));
+  const csv=action("Export CSV",()=>exportRows(selected));
+  const reset=action("Clear filters",()=>{
+    for (const k of [...filters.keys()]) filters.delete(k);
+    els.text.value="";
+    load();
+  });
+  csv.disabled=true;
+  els.controls.append(reset,csv);
+  els.period.append(back);
+  back.hidden=els.older.hidden=true;
+  tabs.forEach(b=>{
+    b.hidden=false;
+    if (b.dataset.tab==="connections") b.textContent="Flows";
+    if (b.dataset.tab==="devices") b.textContent="Hosts";
+    listen(b,"click",()=>{tab=b.dataset.tab;els.detail.replaceChildren();if(data)draw();});
+  });
+  function facet(key,label,options) {
+    const field=el("label","",label);
+    const select=el("select","");
+    for (const [value,name] of options) {
+      const option=el("option","",name);
+      option.value=value;
+      select.append(option);
+    }
+    select.value=filters.get(key)||"";
+    select.name=key;
+    select.onchange=()=>{
+      if(select.value) filters.set(key,select.value);
+      else filters.delete(key);
+      load();
+    };
+    field.append(select);
+    facets.append(field);
+  }
+  function choices(key, label, counts) {
+    const field = el("fieldset", "");
+    field.append(el("legend", "", label));
+    const selected = new Set(filters.getAll(key));
+    const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+    for (const value of selected) {
+      if (!Object.hasOwn(counts, value)) entries.push([value, 0]);
+    }
+    const group = el("div", "traffic-choices");
+    for (const [value, count] of entries) {
+      const row = el("label", "");
+      const box = el("input", "");
+      box.type = "checkbox";
+      box.name = key;
+      box.value = value;
+      box.checked = selected.has(value);
+      box.onchange = () => {
+        if (box.checked) filters.append(key, value);
+        else filters.delete(key, value);
+        load();
+      };
+      row.append(box, el("span", "", value), el("small", "muted", count));
+      group.append(row);
+    }
+    if (!entries.length) group.append(el("small", "muted", "No matches"));
+    field.append(group);
+    facets.append(field);
+  }
+  function draw() {
+    for (const b of tabs) b.setAttribute("aria-pressed", String(b.dataset.tab === tab));
+    const active = document.activeElement;
+    facets.replaceChildren();
+    facet("direction", "Direction", [["", "Both"], ["out", "Outbound"], ["in", "Inbound"]]);
+    choices("app", "Application", data.AppCounts);
+    choices("country", "Country", data.CountryCounts);
+    if (active?.type === "checkbox") {
+      const replacement = [...facets.querySelectorAll("input")].find(b => b.name === active.name && b.value === active.value);
+      replacement?.focus({preventScroll: true});
+      replacement?.scrollIntoView({block: "nearest"});
+    }
+    facet("encrypted","Encrypted",[["","All"],["yes","Yes"],["no","No"]]);
+    facet("alerts","Alerts",[["","All"],["yes","With alerts"]]);
+    facet("sort","Sort by",[["","Newest first"],["bytes","Bytes"]]);
+    const tiles=el("div","toolbar");
+    for (const [label,value] of [["Bytes",humanBytes(data.Bytes)],["Flows",data.Count],["Hosts",Object.keys(data.Hosts).length],["Countries",Object.keys(data.Countries).length],["Encrypted share",percent(data.Encrypted,data.Bytes)],["New destinations",data.New]]) {
+      const box=el("div","");
+      box.append(el("div","muted",label),el("strong","",value));
+      tiles.append(box);
+    }
+    els.notes.replaceChildren(tiles,el("p","muted",`${when(bounds.get("from"))} – ${when(bounds.get("to"))}`));
+    const from=Date.parse(bounds.get("from"));
+    if (info.first && from < Date.parse(info.first)) {
+      els.notes.append(link("Limited retention. See daily totals in History.", "#history"));
+      const day = bounds.get("from").slice(0,10);
+      const older = el("details", "");
+      older.append(el("summary", "", day));
+      const body = el("div", "");
+      older.append(body);
+      els.notes.append(older);
+      older.ontoggle = async () => {
+        if (!older.open || body.childElementCount) return;
+        try {
+          const res = await api(`/api/history/report?kind=daily&date=${day}`);
+          if (older.isConnected) renderReport(res, body, els.geo);
+        } catch (e) {
+          if (older.isConnected && e.status === 401) onError(e);
+          body.textContent = "No matches";
+        }
+      };
+    }
+    main.replaceChildren();
+    if(data.Count) main.append(chart(data,from,Date.parse(bounds.get("to"))));
+    selected=reportRows(tab,data,main);
+    const flows=tab==="connections";
+    back.hidden=!flows||!offset;
+    els.older.hidden=!flows||offset+100>=data.Count;
+    csv.disabled=!selected.rows.length;
+    if (!selected.rows.length) main.append(el("p","muted empty","No matches"));
+    else {
+      const wrap=el("div","traffic-table");
+      const render = count => {
+        wrap.replaceChildren(table(selected.heads, selected.rows.slice(0, count), f => flowDetail(f, els.detail)));
+        if (count < selected.rows.length) wrap.append(action("Show more", () => render(count + SHOWN)));
+      };
+      render(SHOWN);
+      main.append(wrap);
+    }
+  }
+  async function load(next=0,paging=false) {
+    clearTimeout(timer);
+    const id=++ticket;
+    busy=true;
+    els.detail.replaceChildren();
+    csv.disabled=true;
+    const p=new URLSearchParams(filters);
+    if(els.text.value)p.set("q",els.text.value);
+    const now=Date.now();
+    const hours={"1h":1,"6h":6,"24h":24,"7d":168}[range.current()]||24;
+    const dates = appliedDates;
+    p.set("to",dates.get("to")||new Date(now).toISOString());
+    p.set("from",dates.get("from")||new Date(Date.parse(p.get("to"))-hours*3600000).toISOString());
+    if(paging && bounds) {
+      p.set("from",bounds.get("from"));
+      p.set("to",bounds.get("to"));
+    }
+    p.set("offset",String(next));
+    try {
+      const res=await api(`/api/flow-store/traffic?${p}`);
+      if(id!==ticket)return;
+      offset=next;
+      bounds=p;
+      data=res;
+      els.error.textContent="";
+      draw();
+    } catch(e) {
+      if(id!==ticket)return;
+      if(e.status===401)return onError(e);
+      els.error.textContent="Could not load traffic. Try a shorter period.";
+      back.hidden=els.older.hidden=true;
+      main.replaceChildren();
+      els.notes.replaceChildren();
+      csv.disabled=true;
+      data=null;
+    } finally {if(id===ticket)busy=false;}
+  }
+  listen(els.text,"input",()=>{clearTimeout(timer);timer=setTimeout(()=>load(),250);});
+  listen(els.load, "click", () => {
+    appliedDates = dateBounds(els.from.value, els.to.value);
+    custom = appliedDates.size > 0;
+    load();
+  });
+  listen(els.older,"click",()=>load(offset+100,true));
+  const unsubscribe = range.subscribe(() => {
+    custom = false;
+    appliedDates = new URLSearchParams();
+    els.from.value = els.to.value = "";
+    load();
+  });
+  const poll = setInterval(() => {
+    if (busy || custom || offset || document.hidden || els.detail.childElementCount) return;
+    if (els.notes.querySelector("details[open]") || els.body.contains(document.activeElement)) return;
+    load();
+  }, POLL_MS);
+  load();
+  return ()=>{
+    ++ticket;
+    clearTimeout(timer);
+    clearInterval(poll);
+    els.detail.replaceChildren();
+    els.notes.replaceChildren();
+    abort.abort();
+    unsubscribe();
+    back.remove();reset.remove();csv.remove();layout.remove();
+    external.hidden=false;
+    for(const b of tabs){
+      b.hidden=["countries","tls"].includes(b.dataset.tab);
+      if(b.dataset.tab==="connections") b.textContent="Connections";
+      if(b.dataset.tab==="devices") b.textContent="Devices";
+    }
+  };
+}
+
+export function start(api, els, onError) {
+  let stopped=false,stop;
+  els.period.hidden=true;
+  api("/api/flow-store").then(info=>{
+    if(!stopped)stop=info.days?retained(api,els,onError,info):live(api,els,onError);
+  }).catch(e=>{
+    if(stopped)return;
+    if(e.status===401)onError(e);
+    else stop=live(api,els,onError);
+  });
+  return ()=>{stopped=true;stop?.();};
 }

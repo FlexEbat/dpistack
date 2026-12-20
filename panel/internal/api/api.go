@@ -305,6 +305,7 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/history/devices", s.need(auth.PermView, s.historyDevices))
 	mux.HandleFunc("GET /api/flow-store", s.need(auth.PermView, s.storeInfo))
 	mux.HandleFunc("GET /api/flow-store/events", s.need(auth.PermView, s.storedEvents))
+	mux.HandleFunc("GET /api/flow-store/traffic", s.need(auth.PermView, s.trafficReport))
 	mux.HandleFunc("GET /api/eve", s.need(auth.PermView, s.eveList))
 	mux.HandleFunc("GET /api/eve/stream", s.need(auth.PermView, s.eveStream))
 	mux.HandleFunc("GET /api/logs/{id}", s.need(auth.PermView, s.logs))

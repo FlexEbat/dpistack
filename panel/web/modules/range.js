@@ -10,6 +10,7 @@ export const VALUES = ["screen", "1h", "6h", "24h", "7d"];
 
 // The periods that each screen can show.
 export const SUPPORTED = {
+  traffic: ["1h", "6h", "24h", "7d"],
   overview: ["1h", "6h", "24h", "7d"],
   events: ["15m", "1h", "24h", "7d"],
   metrics: ["1h", "6h", "12h", "24h"],

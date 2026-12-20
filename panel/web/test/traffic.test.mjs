@@ -168,3 +168,19 @@ test("the page has the Traffic screen: view, menu entry in Detect, route and sta
   assert.match(app, /traffic: \(\) =>/);
   for (const id of ["traffic-error", "traffic-notes", "traffic-tabs", "traffic-q", "traffic-external", "traffic-detail", "traffic-body"]) assert.ok(app.includes('$("' + id + '")'), id);
 });
+
+test("TLS warning thresholds and native nDPI application names", async () => {
+  const { tlsFlags } = await import("../modules/traffic.js");
+  assert.deepEqual(tlsFlags({Version:"TLS 1.1", Subject:"CN=a", Issuerdn:"CN=a", NotAfter:"2026-12-30"},Date.parse("2026-12-20")),["Obsolete TLS","Possibly self-signed","Expires within 30 days"]);
+  assert.deepEqual(tlsFlags({Version:"TLS 1.3"}),[]);
+  assert.equal(connections({events:[{event:{src_ip:"1.1.1.1",dest_ip:"2.2.2.2",ndpi:{proto:"BitTorrent"}}}]})[0].app,"BitTorrent");
+});
+
+test("live traffic keeps the fallback name and reads DNS question arrays", () => {
+  const item = flow("10.0.0.2", "1.1.1.1");
+  item.event.ndpi = { proto: "Unknown", app_protocol: "DNS" };
+  assert.equal(connections(res([item]))[0].app, "DNS");
+  const query = dnsEv("10.0.0.2", "");
+  query.event.dns.queries = [{ rrname: "EXAMPLE.org." }];
+  assert.equal(domains(res([query]), null)[0].domain, "example.org");
+});

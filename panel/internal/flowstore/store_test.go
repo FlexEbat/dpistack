@@ -4,6 +4,7 @@ import (
 	"compress/gzip"
 	"context"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -198,5 +199,85 @@ func TestEventInspection(t *testing.T) {
 	must(t, db.Close())
 	if p := search(t, s, "flow_id=18446744073709551615"); len(p.Events) != 1 {
 		t.Fatal("old database")
+	}
+}
+
+func TestTrafficPagingAndFacets(t *testing.T) {
+	s, now := fixture(t)
+	var raw strings.Builder
+	for i := 1; i <= 102; i++ {
+		fmt.Fprintf(&raw, `{"timestamp":"%s","event_type":"netflow","src_ip":"203.0.113.1","dest_ip":"10.0.0.1","flow_id":%d,"netflow":{"bytes":%d,"pkts":1}}`+"\n", now.Add(-time.Duration(i)*time.Minute).Format(time.RFC3339), i, i)
+	}
+	must(t, os.WriteFile(s.Source, []byte(raw.String()), 0600))
+	must(t, s.Poll(t.Context()))
+	q := TrafficQuery{From: now.Add(-2 * time.Hour), To: *now, Home: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}, Lookup: func(ip netip.Addr) (string, string) {
+		if ip.String() != "203.0.113.1" {
+			t.Fatal(ip)
+		}
+		return "US", "AS123 Example"
+	}, Direction: "in", Countries: []string{"US"}, Apps: []string{"unknown"}}
+	report, err := s.Traffic(t.Context(), q)
+	must(t, err)
+	if report.Count != 102 || len(report.Flows) != 100 || report.Flows[0].ID != "1" || report.Owners["AS123 Example"].Flows != 102 || report.Countries["US"].Sent != 5253 {
+		t.Fatal(report)
+	}
+	q.Sort = "bytes"
+	q.Offset = 100
+	report, err = s.Traffic(t.Context(), q)
+	must(t, err)
+	if len(report.Flows) != 2 || report.Flows[0].ID != "2" || report.Bytes != 5253 {
+		t.Fatal(report)
+	}
+	q.Countries = []string{"DE"}
+	report, err = s.Traffic(t.Context(), q)
+	must(t, err)
+	if report.Count != 0 || report.CountryCounts["US"] != 102 {
+		t.Fatal(report)
+	}
+}
+
+func TestTrafficPriorDaysAndDNS(t *testing.T) {
+	s, now := fixture(t)
+	old := now.Add(-4 * 24 * time.Hour)
+	dns := func(tm time.Time) string {
+		return fmt.Sprintf(`{"timestamp":"%s","event_type":"dns","src_ip":"10.0.0.1","dest_ip":"1.1.1.1","dns":{"type":"answer","queries":[{"rrname":"Test.Example"}],"rcode":"NXDOMAIN"}}`+"\n", tm.Format(time.RFC3339))
+	}
+	must(t, os.WriteFile(s.Source, []byte(line(old, "flow")+strings.Replace(dns(old), "Test.Example", "TEST.EXAMPLE.", 1)+dns(now.Add(-time.Minute))+line(now.Add(-time.Minute), "flow")), 0600))
+	must(t, s.Poll(t.Context()))
+	report, err := s.Traffic(t.Context(), TrafficQuery{From: now.Add(-time.Hour), To: *now})
+	must(t, err)
+	d := report.Domains["test.example"]
+	if report.New != 0 || report.Count != 1 || report.Flows[0].Days != 2 || d == nil || d.New || d.NX != 1 || d.Answers != 1 {
+		t.Fatalf("%+v %+v", report, d)
+	}
+}
+
+func TestTrafficEncryptedBytes(t *testing.T) {
+	s, now := fixture(t)
+	var input strings.Builder
+	for i, fields := range []string{
+		`"app_proto":"tls","ndpi":{"app_protocol":"Video"}`,
+		`"ndpi":{"proto":"QUIC.Google"}`,
+		`"ndpi":{"app_protocol":"TLS.YouTube"}`,
+		`"app_proto":"tls","ndpi":{"proto":"TLS.Example","encrypted":0}`,
+		`"ndpi":{"proto":"Unknown","encrypted":1}`,
+		`"app_proto":"http"`,
+	} {
+		fmt.Fprintf(&input, `{"timestamp":"%s","event_type":"flow","src_ip":"10.0.0.1","dest_ip":"1.1.1.1","flow":{"bytes_toserver":%d},%s}`+"\n", now.Add(-time.Minute).Format(time.RFC3339), 1<<i, fields)
+	}
+	must(t, os.WriteFile(s.Source, []byte(input.String()), 0600))
+	must(t, s.Poll(t.Context()))
+	q := TrafficQuery{From: now.Add(-time.Hour), To: *now}
+	report, err := s.Traffic(t.Context(), q)
+	must(t, err)
+	const encrypted = 1 + 2 + 4 + 16
+	if report.Bytes != 63 || report.Encrypted != encrypted || report.Applications["Video"] == nil {
+		t.Fatalf("incorrect classification: %+v", report)
+	}
+	q.Encrypted = "yes"
+	report, err = s.Traffic(t.Context(), q)
+	must(t, err)
+	if report.Count != 4 || report.Bytes != encrypted {
+		t.Fatalf("encrypted filter: %+v", report)
 	}
 }

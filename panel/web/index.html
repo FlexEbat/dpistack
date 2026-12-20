@@ -507,6 +507,7 @@
     <section id="ev-list"><div class="skeleton" aria-hidden="true"></div></section>
   </div>
   <div id="view-network" hidden>
+    <section id="network-peer" hidden></section>
     <p id="network-error" class="error" role="alert"></p>
     <h2 data-help="network.chain">Capture chain</h2>
     <section id="network-topology"><div class="skeleton" aria-hidden="true"></div></section>
@@ -620,15 +621,17 @@
       <label>Through date <input id="traffic-to" type="date"></label>
       <button id="traffic-load" type="button">Show period</button>
       <button id="traffic-older" type="button" hidden>Older flows</button>
-      <span class="muted">Each page shows up to 500 records per event type.</span>
+      <span class="muted">Flows appear at export or close. Rates are estimates.</span>
     </div>
     <section id="traffic-notes"><div class="skeleton" aria-hidden="true"></div></section>
     <div id="traffic-controls" class="toolbar">
       <div id="traffic-tabs" class="toolbar" role="group" aria-label="Traffic view">
+        <button type="button" data-tab="connections" aria-pressed="false">Connections</button>
         <button type="button" data-tab="devices" aria-pressed="true">Devices</button>
         <button type="button" data-tab="applications" aria-pressed="false">Applications</button>
         <button type="button" data-tab="domains" aria-pressed="false">Domains</button>
-        <button type="button" data-tab="connections" aria-pressed="false">Connections</button>
+        <button type="button" data-tab="countries" hidden>Countries and owners</button>
+        <button type="button" data-tab="tls" hidden>TLS</button>
       </div>
       <input id="traffic-q" type="text" class="wide" placeholder="address, port, protocol, application or domain" aria-label="Filter the traffic" autocomplete="off">
       <label><input id="traffic-external" type="checkbox"> External addresses</label>

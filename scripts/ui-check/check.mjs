@@ -220,6 +220,34 @@ for (const [w, h] of WIDTHS) {
         await page.waitForFunction(() => document.getElementById("flow-range")?.dataset.source === "history", { timeout: 10000 }).catch(() => problems.push("overview: the 24 hours button does not switch back to the history"));
       }
     }
+    if (v === "traffic") {
+      try {
+        await page.waitForSelector("#traffic-body tr.clickable", { visible: true, timeout: 10000 });
+        // The fixture includes TLS.YouTube, TLS.Microsoft365 and QUIC.Google.
+        const share = await page.$eval("#traffic-notes", root => [...root.querySelectorAll("strong")].find(node => node.textContent.includes("%"))?.textContent);
+        if (share !== "91.9%") problems.push(`traffic: encrypted byte share at ${w}px is ${share}`);
+        await page.click("#traffic-body tr.clickable td:first-child");
+        await page.waitForSelector("#traffic-detail .pivot-chip", { visible: true });
+        const covered = await page.evaluate(() => {
+          const header = document.querySelector("#overview > header");
+          const edge = getComputedStyle(header).position === "sticky" ? header.getBoundingClientRect().bottom : 0;
+          return document.querySelector("#traffic-detail .pivot-chip").getBoundingClientRect().top < edge;
+        });
+        if (covered) problems.push(`traffic: header covers flow details at ${w}px`);
+        for (const tab of ["devices", "applications", "domains", "countries", "tls", "connections"]) {
+          await page.click(`#traffic-tabs [data-tab="${tab}"]`);
+          await page.waitForSelector(`#traffic-tabs [data-tab="${tab}"][aria-pressed=true]`, {timeout: 3000});
+          if (tab !== "countries" && !await page.$("#traffic-body td")) problems.push(`traffic: empty ${tab} at ${w}px`);
+        }
+        await page.click('#traffic-body input[name="app"][value="BitTorrent"]');
+        await page.waitForFunction(() => {
+          const apps = [...document.querySelectorAll('#traffic-body td [data-pivot^="app:"]')];
+          return apps.length && apps.every(b => b.dataset.pivot === "app:BitTorrent");
+        }, {timeout: 10000});
+      } catch (err) {
+        problems.push(`traffic at ${w}px: ${err.message}`);
+      }
+    }
     // Network: the panel samples the interface counters (every second here), so
     // after a few seconds at least one interface has a drawn line, not "collecting"
     if (v === "network") {
@@ -599,7 +627,7 @@ const chooseTheme = async (code) => {
   if (kept !== "ru") problems.push(`language: the choice is not kept (${kept})`);
   const code = await page.evaluate(() => document.querySelector("#translate-btn .lang-code")?.textContent);
   if (code !== "RU") problems.push(`language: the button shows ${code}, not RU`);
-  const brands = new Set(["dpistack", "Suricata", "nDPI", "EveBox", "ntopng", "IDS", "IPS", "DNS", "TLS", "GitHub", "Grafana"]);
+  const brands = new Set(["dpistack", "Suricata", "nDPI", "EveBox", "ntopng", "IDS", "IPS", "DNS", "TLS", "BitTorrent", "GitHub", "Grafana"]);
   for (const [w, h] of WIDTHS) {
     await page.setViewport({ width: w, height: h });
     for (const v of VIEWS) {

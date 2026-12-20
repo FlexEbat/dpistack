@@ -225,10 +225,14 @@ type record struct {
 	App       string `json:"app_proto"`
 	Proto     string
 	NDPI      struct {
-		App string `json:"app_protocol"`
+		App   string `json:"app_protocol"`
+		Proto string
 	}
-	TLS   struct{ SNI string }
-	DNS   struct{ RRName string }
+	TLS struct{ SNI string }
+	DNS struct {
+		RRName  string
+		Queries []struct{ RRName string }
+	}
 	HTTP  struct{ Hostname string }
 	Host  any
 	Alert *struct {
@@ -263,7 +267,13 @@ func (s *Store) decode(line []byte, offset int64, cutoff time.Time) (record, boo
 	}
 	e.raw = string(line)
 	e.offset = offset
+	if e.NDPI.Proto != "" && !strings.EqualFold(e.NDPI.Proto, "unknown") {
+		e.NDPI.App = e.NDPI.Proto
+	}
 	e.domain = e.DNS.RRName
+	if e.domain == "" && len(e.DNS.Queries) > 0 {
+		e.domain = e.DNS.Queries[0].RRName
+	}
 	if e.domain == "" {
 		e.domain = e.HTTP.Hostname
 	}

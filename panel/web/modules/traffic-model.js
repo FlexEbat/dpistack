@@ -37,8 +37,10 @@ function asEvents(res) {
 
 // ndpiApp is the application nDPI named for a flow, when the plugin ran.
 function ndpiApp(e) {
-  const name = e && e.ndpi && e.ndpi.app_protocol;
-  return typeof name === "string" && name && name.toLowerCase() !== "unknown" ? name : "";
+  for (const name of [e?.ndpi?.proto, e?.ndpi?.app_protocol]) {
+    if (typeof name === "string" && name && name.toLowerCase() !== "unknown") return name;
+  }
+  return "";
 }
 
 // connections turns flow events into rows, newest first as served.
@@ -132,7 +134,7 @@ export function domains(dnsRes, tlsRes) {
     const e = item && item.event;
     const q = e && e.dns;
     if (!q || (q.type && q.type !== "query")) continue;
-    add(q.rrname, "dns", e.src_ip, item.time || "");
+    add(q.rrname || q.queries?.[0]?.rrname, "dns", e.src_ip, item.time || "");
   }
   for (const item of asEvents(tlsRes)) {
     const e = item && item.event;
