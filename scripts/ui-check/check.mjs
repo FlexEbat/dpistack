@@ -225,6 +225,12 @@ for (const [w, h] of WIDTHS) {
         await page.waitForSelector("#traffic-body tr.clickable", { visible: true, timeout: 10000 });
         await page.click("#traffic-body tr.clickable td:first-child");
         await page.waitForSelector("#traffic-detail .pivot-chip", { visible: true });
+        const covered = await page.evaluate(() => {
+          const header = document.querySelector("#overview > header");
+          const edge = getComputedStyle(header).position === "sticky" ? header.getBoundingClientRect().bottom : 0;
+          return document.querySelector("#traffic-detail .pivot-chip").getBoundingClientRect().top < edge;
+        });
+        if (covered) problems.push(`traffic: header covers flow details at ${w}px`);
         for (const tab of ["devices", "applications", "domains", "countries", "tls", "connections"]) {
           await page.click(`#traffic-tabs [data-tab="${tab}"]`);
           await page.waitForSelector(`#traffic-tabs [data-tab="${tab}"][aria-pressed=true]`, {timeout: 3000});

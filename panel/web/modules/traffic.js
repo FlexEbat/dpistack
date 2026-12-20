@@ -332,7 +332,10 @@ function flowDetail(f,area) {
     location.hash="exceptions";
   }));
   area.append(links);
-  area.scrollIntoView({block:"nearest"});
+  // Account for the wrapping toolbar on desktop and the static header on mobile.
+  const header = document.querySelector("#overview > header");
+  const inset = header && getComputedStyle(header).position === "sticky" ? header.offsetHeight : 0;
+  window.scrollBy({top: area.getBoundingClientRect().top - inset - 12, behavior: "instant"});
 }
 
 function chart(data,from,to) {

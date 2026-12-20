@@ -132,7 +132,10 @@ test("Traffic report tabs, details, range, page bounds and cleanup", async () =>
     return n;
   };
   document.createElement = make;
-  els.detail.scrollIntoView = () => {};
+  let scroll;
+  document.querySelector = () => null;
+  els.detail.getBoundingClientRect = () => ({ top: -50 });
+  window.scrollBy = options => { scroll = options; };
   els.older = make();
   els.load = make();
   const tabs = ["connections","devices","applications","domains","countries","tls"].map(tab => {
@@ -161,6 +164,7 @@ test("Traffic report tabs, details, range, page bounds and cleanup", async () =>
     const findRow = n => n.className === "clickable" ? n : n.children?.map(findRow).find(Boolean);
     const row = findRow(els.body);
     row.listeners.click({target:{closest:()=>false}});
+    assert.deepEqual(scroll, { top: -62, behavior: "instant" });
     assert.match(textOf(els.detail),/Test risk/);
     assert.match(textOf(els.detail),/18446744073709551615/);
     els.older.listeners.click();
@@ -188,6 +192,8 @@ test("Traffic report tabs, details, range, page bounds and cleanup", async () =>
     assert.equal(Date.parse(calls.at(-1).get("to"))-Date.parse(calls.at(-1).get("from")),86400000);
   } finally {
     stop();
+    delete window.scrollBy;
+    delete document.querySelector;
     document.createElement = node;
   }
 });
