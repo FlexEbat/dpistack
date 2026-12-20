@@ -11,7 +11,8 @@
   "backup.manage",
   "update.manage",
   "audit.view",
-  "users.manage"
+  "users.manage",
+  "assets.edit"
  ],
  "roles": {
   "viewer": [
@@ -21,7 +22,8 @@
    "view",
    "events.ack",
    "tests.run",
-   "audit.view"
+   "audit.view",
+   "assets.edit"
   ],
   "operator": [
    "view",
@@ -29,7 +31,8 @@
    "tests.run",
    "audit.view",
    "components.control",
-   "rules.edit"
+   "rules.edit",
+   "assets.edit"
   ],
   "admin": [
    "view",
@@ -43,7 +46,8 @@
    "backup.manage",
    "update.manage",
    "audit.view",
-   "users.manage"
+   "users.manage",
+   "assets.edit"
   ]
  }
 }

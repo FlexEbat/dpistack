@@ -36,7 +36,7 @@ When the dashboard is opened over plain HTTP (the address starts with `http://`)
 | Screen | What is on it |
 | --- | --- |
 | Overview | the overall status of the stack, the state of the components, key figures; the busiest addresses outside this network with their country, city and the owner of the network (a menu on that block chooses how much is shown, and `GEOIP_SHOW` is the default for those who have not chosen), and the same line under the other end of each latest alert |
-| Network | the capture chain (host, capture interfaces, Suricata, `eve.json`, EveBox) and the table of interfaces; read only |
+| Network | capture chain, map, assets and tags, interfaces, segments, monitors and SNMP devices |
 | Traffic | devices, applications, domains and connections from the newest `flow`, `dns` and `tls` events, with a filter, a detail view of one device and a link to ntopng; read only |
 | Components | start, stop and restart of every component, **Why?** on a part that does not run (its state and the last lines of its log), the IDS/IPS mode with a confirmation and a countdown, capture interfaces |
 | Settings | every `dpistack.conf` setting and the secrets, a strip above them with the counts (settings, changed, staged, risky) chips on each setting that say what a change does (instant, restart, rebuild), an icon on each category, a dot on a setting that differs from its default, a Reset to default button and, in the details, links to the screens that show the setting; the last category, About and updates, shows the build and whether a newer release exists, and opens the Build info window to update |
@@ -129,3 +129,13 @@ The Audit screen shows the log, newest first, with filters (user, part of the ac
 - The panel does not run as root; it does privileged things by calling `sudo -n dpistack <command>`, where `dpistack` lets the panel user reach the control commands only and checks the arguments against lists.
 - The config editor equals root access to the host: edits of `suricata.yaml` allow running foreign code. Do not open the panel to the network without need; the `lan` and `nginx` modes need a confirmation, and in `lan` the HTTP without TLS is visible on the network, so use `nginx` with TLS or an SSH tunnel.
 - Every request that changes something is protected by a CSRF token; the session is a cookie.
+
+## Network
+
+Use **Map** to see the 40 busiest pairs in the selected range. A circle opens the asset. **Assets** searches names, tags and addresses. Export CSV uses the filtered list. A live-only panel sees a limited event window. A missing host may simply be outside the capture. A router can supply the same MAC for multiple addresses. MACs require Ethernet metadata, and vendor names require the local IEEE registry.
+
+Analysts and higher roles can save comma-separated tags. Use up to 16 tags with 1–32 letters A–Z, digits, hyphens or underscores each. Clear the field and save to remove them. Under **Segments**, stage entries such as `Office=10.1.0.0/24,Lab=10.1.1.0/24` and review them in Settings. The longest prefix wins. Rows send bytes to columns. **Interfaces** shows the last hour of rates and current utilisation when the link speed is known.
+
+Administrators can add a named target under **Monitors**. Use a host for ping, a host and port for TCP, a name and resolver for DNS, or a full HTTP or HTTPS URL without secrets or a query. The sensor needs the ping utility for ping checks. Only add destinations you administer or have permission to monitor. Under **Devices (SNMP)** use a read-only community for v2c or a v3 user with SHA-256 and AES and passwords of at least eight characters. Enter credentials again on edits. Select the port count for details. Rates need two samples.
+
+No checks run until you add a target. The default is every minute with an alert after three consecutive failures. Choose channels for **Monitor failed** in Notifications. Success clears the condition. The panel retains up to 24 hours of results. Editing or removing a target clears its history.

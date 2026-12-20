@@ -3,7 +3,7 @@
 # shell substitution. Unknown keys or values outside their documented
 # options stop the installer.
 #
-# Secrets (ALERT_TG_TOKEN, ALERT_SMTP_URL, ALERT_WEBHOOK_URL, METRICS_TOKEN) do not go in
+# Secrets (ALERT_TG_TOKEN, ALERT_SMTP_URL, ALERT_WEBHOOK_URL, METRICS_TOKEN, SNMP_CREDENTIALS) do not go in
 # this file: they live only in /etc/dpistack/secrets.conf (0600).
 #
 # "auto"/empty values mean "computed at install/apply time"; see the
@@ -81,6 +81,7 @@ EXCEPTIONS_DEFAULT_DAYS=30
 FIREWALL_MANAGE=no
 FLOW_MEMCAP=128mb
 HOME_NET=auto
+NET_SEGMENTS=
 IFACES=enp2s0
 IPS_METHOD=nfq
 IPS_NFQ_CHAINS=INPUT,OUTPUT,FORWARD

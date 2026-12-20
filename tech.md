@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v204** (2026-12-20)
-**Program version: v0.136.0**
+**Document version: v205** (2026-12-20)
+**Program version: v0.137.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Keep the five most recent entries. Older versions are in the Git history.
+- v0.137.0: Task 103 (18.120). Map captured assets, label hosts, compare segments and monitor configured targets.
 - v0.136.0: Task 102 (18.119). Explore retained Traffic by flow, host, application, domain, country, owner and TLS.
 - v0.135.0: Task 101 (18.118). Search retained events, inspect original JSON and follow an exact flow or rule across pages.
 - v0.134.0: Task 100 (18.117). Events and Traffic can search retained history across UTC days.
 - v0.133.1: Configs keeps the selected file and its version when reads finish out of order (18.116).
-- v0.133.0: Task 99 (18.115). Metrics v2 adds five groups with Host always visible and account preferences for the other groups.
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v205: v0.137.0. Network v2, optional monitoring and SNMP (18.120, D497–D499).
 - v204: v0.136.0. Traffic v2 and verified nDPI metadata (18.119, D495–D496).
 - v203: v0.135.0. Events search, raw inspection and EveBox parity tests (18.118, D492–D494).
 - v202: v0.134.0. Daily flow and alert storage, limits and queries (18.117, D489–D491).
 - v201: v0.133.1. Config editor lifetime and browser regression coverage (18.116, D488).
-- v200: v0.133.0. Grouped metrics and account preferences (18.115, D484).
 
 ---
 
@@ -261,6 +261,7 @@ The format is `KEY=value`, one per line, no quotes and no substitutions. The che
 | `NIC_OFFLOADS_OFF` | `no` | `yes` writes the drop-in `suricata.service.d/dpistack-nic.conf`: `ExecStartPre=-ethtool -K IFACE gro off lro off gso off tso off` for every interface of `IFACES` (installs `ethtool` when missing; refused with `SURICATA_RUNTIME=docker`); `no` removes it; `uninstall` removes it (D191) |
 | `PCAP_MAX_MB` | `100` | 1 to 2048: the largest file `pcap analyze` accepts (task 60) |
 | `FLOW_MEMCAP` `STREAM_MEMCAP` `STREAM_REASSEMBLY_MEMCAP` | `128mb` `64mb` `256mb` | a number with `kb`, `mb` or `gb`: `flow.memcap`, `stream.memcap`, `stream.reassembly.memcap` (the defaults are the values the template always had) |
+| `NET_SEGMENTS` | empty | comma-separated name=CIDR entries for Network. Longest matching prefix wins. |
 | `HOME_NET` | auto | a list of CIDRs; auto = the RFC 1918 private ranges |
 | `IPS_METHOD` | `nfq` | `nfq` `afpacket` |
 | `IPS_NFQ_CHAINS` | `INPUT,OUTPUT,FORWARD` | a subset of these chains |
@@ -322,7 +323,7 @@ The format is `KEY=value`, one per line, no quotes and no substitutions. The che
 | `WATCH_RULES_WARN_DAYS` `WATCH_RULES_CRIT_DAYS` | `10` `30` | the age of the rules |
 | `WATCH_REPEAT_MIN` | `60` | repeat an alert until the status is `ok` |
 | `WATCH_AUTORESTART` | `no` | `yes` `no`; `yes` = at most 3 restarts an hour per component |
-| `ALERT_ROUTES` | `crit:log,warn:log,device:log,sev1:log` | comma-separated event:channel pairs, D474 |
+| `ALERT_ROUTES` | `crit:log,warn:log,device:log,sev1:log` | comma-separated event:channel pairs including optional monitor, D474 and D499 |
 | `ALERT_QUIET_HOURS` | empty | HH:MM-HH:MM local time |
 | `ALERT_MESSAGE` | `short` | short, detailed |
 | `EVE_ALERT_PAYLOAD` | `no` | yes, no |
@@ -362,6 +363,7 @@ The format is `KEY=value`, one per line, no quotes and no substitutions. The che
 | secret `ALERT_TG_TOKEN` | empty | the bot token |
 | secret `ALERT_SMTP_URL` | empty | `smtp://user:pass@host:587` |
 | secret `ALERT_WEBHOOK_URL` | empty | `https://...`, needed with `webhook`; the URL of a Slack or Discord hook is the credential |
+| secret `SNMP_CREDENTIALS` | empty | base64-encoded JSON map keyed by device name. Internal SNMP verb only. |
 | secret `METRICS_TOKEN` | generated | 32 random bytes in hex, created with `METRICS_EXPORT=yes` |
 
 Load-time checks (cross checks):
@@ -431,6 +433,9 @@ The only place of the privileged actions of the panel and the watchdog. It works
 | `rules-sources list [--enabled]\|enable\|disable\|add-url\|remove <arg>` | rule sources; `list --enabled` shows the enabled ones |
 | `rules-group enable\|disable\|drop\|alert <group>` | `enable` and `disable` edit `enable.conf`; `drop` adds `group:NAME.rules` to `drop.conf` (suricata-update turns the rules of the group into `drop`), `alert` removes it (task 58) |
 | `rules-sid enable\|disable\|drop\|alert <sid>` | `enable` and `disable` edit `disable.conf`; `drop` adds the sid to `drop.conf`, `alert` removes it; `sid` is a number only (task 58) |
+| `assets tag` | stdin JSON with address and tags. Atomically replace one entry in assets.json. |
+| `snmp set`, `snmp get`, `snmp delete` | internal panel caller only. Read name and, on set, credentials from stdin. Only get returns the named secret to the polling process. |
+| `alerts monitor` | stdin JSON with name, kind and failing. See D499. |
 | `exceptions list [--json]` | Engine entries and current panel entries with scope, dest and paused_until. Panel IDs are panel: followed by 16 lowercase hex digits. See D478. |
 | `exceptions add suppress\|limit <sid> [--scope panel\|engine] [--track src\|dst] [--ip ADDR] [--dest ADDR] [--replace ID] [--pause 24] [--count N --seconds S] [--days N\|--never] [--note TEXT] [--by NAME]` | D478. Preview uses the same arguments with preview in place of add. Engine writes still require the Suricata check and reload. |
 | `exceptions remove <id>` | removes a panel ID or engine entry (`kind:sid:track:ip`, `any` for none) |
@@ -611,6 +616,10 @@ All answers are JSON, an error is `{"error":"text"}` with the code 4xx/5xx. All 
 | `GET /api/diagnose/{id}` | why a part does not run: `{id, text}`, the text of `dpistack diagnose <id>` (state, exit status, last log lines); the permission of the logs (task 73, 18.89) |
 | `GET /api/eve?type=&q=&since=&limit=` | `{available, reason?, file_present, types, events:[{id,type,time,event}]}`, newest first; `limit` 1-500 (50 by default), `since` in RFC 3339; with `EVE_FILE=no` `available` is false with a reason |
 | `GET /api/flow-store` | view, returns `{max_hours,max_bytes,free_bytes,rows,bytes,first?,last?,days_left,days:[{date,rows,bytes}]}` or `{available:false}` |
+| `GET /api/network` | view, optional RFC3339 from and to, defaults to the preceding 24 hours (D497) |
+| `PUT /api/network/tags` | assets.edit for analyst, operator and admin. JSON Address and Tags, empty array clears tags |
+| `GET /api/network/monitors`, `GET /api/network/devices` | view, configured targets and bounded results |
+| `PUT /api/network/monitors`, `PUT /api/network/devices`, `DELETE /api/network/monitors`, `DELETE /api/network/devices` | admin session, audited. See D498. |
 | `GET /api/flow-store/traffic` | view, retained traffic report (D496) |
 | `GET /api/flow-store/events` | view, accepts `from,to,type,q,src,dst,ip,port,app,sni,domain,sid,sev,country,host,suppressed,flow_id,category,raw,limit,cursor`, returns the event list shape above plus `next_cursor` and optionally `events[].raw` (18.117–18.118) |
 | `GET /api/eve/stream?type=` | SSE: only the events that came after the connection and only of the chosen type; `data` is one object like in `events` above |
@@ -4503,7 +4512,7 @@ The order puts the structure and the foundations first. The flow store (100) is 
 | 100 | The flow and alert store **done** (18.117). the ingester, daily SQLite files, retention, the query layer under search and every table | XL | 92 |
 | 101 | Events as the EveBox replacement **done** (18.118). the query syntax, the global search, the raw event, the checklist and its tests | L | 100, 96 |
 | 102 | Traffic v2 as the ntopng replacement: flows, hosts, applications, domains, countries, TLS, risks, date ranges | XL | 100 |
-| 103 | Network v2: assets, tags, segments, the map, interfaces, monitors, SNMP devices | XL | 100 |
+| 103 | **done** (18.120, v0.137.0) Network v2: assets, tags, segments, the map, interfaces, monitors, SNMP devices | XL | 100 |
 | 104 | Packets on demand: the `pcap-log` ring, the download of one flow, the permission and the Audit | L | 102 |
 | 105 | Behaviour checks over the flow store | L | 100, 96 |
 | 106 | AI, the server side: `/mcp` on the 2026-07-28 revision with the shim, `/api/ai/v1`, `ai` tokens, the tools, proposals, approvals and the optional auto approve, the Audit entries, `AI_ENABLE` on by default | L | 96, 97, 100 |
@@ -4894,3 +4903,15 @@ D496. GET /api/flow-store/traffic requires view and RFC3339 from (inclusive) and
 | Risks | Inspect native risk names and severity or matching rule alerts. | TestTrafficReport and an offline Suricata 8.0.8 replay of tests/data/bittorrent.pcap (one flow, 53 packets, 43120 bytes, two risks) |
 
 The browser check in scripts/ui-check/check.mjs exercises tabs, flow detail and application selection. A loopback HTTPS build opened all six tabs and flow detail in Chromium with 146 flows, 15 hosts and seven countries from a private sensor snapshot. The installed v0.115.1 control program lacks exceptions mark, so the snapshot used the current CLI result for that operation. Packet download belongs to task 104.
+
+### 18.120 Network v2 (Task 103, v0.137.0)
+
+The owner approved these three contract changes under section 15 on 2026-12-20.
+
+**D497. Inventory and labels.** The panel reads local hosts from HOME_NET and NET_SEGMENTS. The report returns Network (Assets, Pairs, Matrix, Segments and Live), Tags and, when available, Interfaces. The UTC interval includes from and excludes to. The maximum is 366 days. Bad parameters return 400, an excessive report 413 and failed reads 503. A panel without retained flows uses at most 10,000 live events. The map draws the 40 busiest pairs. One flow contributes both directions, with netflow as fallback. The report groups internet nodes by country. Optional EVE fields include dns.queries[].rrname, dns.answers[].rrname and rdata, DHCP hostname, assigned_ip and client_ip, TLS sni, and ether.src_mac and dest_mac. The capture defaults stay unchanged. Local IEEE oui.csv can supply a vendor. The panel never sends an address to a vendor database. The root-owned /var/lib/dpistack/assets.json maps IP addresses to up to 16 labels each. Tags and target names use 1–32 ASCII letters, digits, underscores or hyphens. The new assets.edit permission allows annotations without sensor administration.
+
+**D498. Explicit monitoring.** Both lists start empty. A PUT replaces one named target and resets its results. DELETE takes Name. The panel keeps at most 64 total entries in /var/lib/dpistack/prefs/monitors.json alongside prefs.json, with 24 hours of samples per entry (maximum 2,880) and the most recent SNMP snapshot. An entry has Name, Kind, Target, Every (seconds, 30–3600, default 60), Threshold (1–20, default 3). ping uses the system ping command. tcp takes host:port. dns uses a hostname and Resolver. http and https use a URL without credentials, query or fragment and do not follow redirects. snmp uses UDP 161 with Version 2c (Credentials.Community) or 3 (Credentials.User, Auth and Privacy using SHA-256 and AES). The panel uses gosnmp, bounds the port table at 512, and omits rates until two compatible samples exist. Credential values travel on stdin, live only in /etc/dpistack/secrets.conf and never appear in HTTP replies, target snapshots or audit detail. New Go code lives in panel/internal/monitor, the API, ctl and flowstore packages. The UI module is network-report.js.
+
+**D499. Monitor alerts.** The panel signals a transition after Threshold consecutive failures and on recovery or removal. The CLI serializes updates to /var/lib/dpistack/monitor-alerts.json. Source monitor and key monitor:kind:name work with the existing alert actions. A transition into failure invokes the monitor row of ALERT_ROUTES once. No external delivery is enabled by default.
+
+**Review.** An isolated loopback HTTPS build opened all six tabs in Chromium with twelve fixture assets, two segments and a saved tag. A scheduled ping succeeded. An unavailable loopback SNMP device raised one warning. A temporary Net-SNMP agent then reported four interfaces and cleared the warning. No changes were made to the installed panel. Regression coverage includes network_v2.bats, TestNetworkInventory, API role and request tests, scheduler tests, network-report.test.mjs and the browser navigation in scripts/ui-check.

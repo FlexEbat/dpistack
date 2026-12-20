@@ -1,3 +1,4 @@
+import { startReport } from "./network-report.js";
 // The Network screen: the topology of the capture chain and the
 // table of the interfaces. It only reads: adding or removing a capture
 // interface stays on Components, where it is confirmed and applied. Every
@@ -106,7 +107,7 @@ function renderIfaces(system, area, history) {
   }
   const t = el("table");
   const head = el("tr");
-  for (const h of ["Interface", "State", "Speed", "Received", "Sent", "Dropped", "Errors", "Recent rate", ""]) head.append(el("th", "", h));
+  for (const h of ["Interface", "State", "Speed", "Received", "Sent", "Dropped", "Errors", "Recent rate", "Peak", "Utilisation", "MTU", ""]) head.append(el("th", "", h));
   t.append(head);
   const maxRx = Math.max(0, ...rows.map((r) => r.rxBytes));
   const maxTx = Math.max(0, ...rows.map((r) => r.txBytes));
@@ -115,10 +116,15 @@ function renderIfaces(system, area, history) {
     const state = el("td");
     state.append(el("i", "dot tone-" + (r.state === "up" ? "ok" : r.state === "down" ? "na" : "warn")), " ", r.state);
     const count = (n) => el("td", n > 0 ? "state-text tone-crit" : "", String(n));
-    tr.append(el("td", "", r.name + (r.virtual ? " (virtual)" : "")), state, el("td", "", r.speed || "not reported"), bytesCell(r.rx, r.rxBytes, maxRx), bytesCell(r.tx, r.txBytes, maxTx), count(r.lost), count(r.errors), historyCell(history[r.name]), el("td", "", r.capture));
+    const info = system.interfaces.find(i => i.name === r.name);
+    const h = history[r.name];
+    const peak = h && [...h.rx, ...h.tx].filter(Number.isFinite);
+    const rate = h && [h.rxNow, h.txNow].filter(Number.isFinite);
+    const load = info.speed_mbps && rate?.length ? `${(Math.max(...rate) * 8 / (info.speed_mbps * 10000)).toFixed(1)}%` : "—";
+    tr.append(el("td", "", r.name + (r.virtual ? " (virtual)" : "")), state, el("td", "", r.speed || "not reported"), bytesCell(r.rx, r.rxBytes, maxRx), bytesCell(r.tx, r.txBytes, maxTx), count(r.lost), count(r.errors), historyCell(h), el("td", "", peak?.length ? rateText(Math.max(...peak)) : "—"), el("td", "", load), el("td", "", info.mtu || "—"), el("td", "", r.capture));
     t.append(tr);
   }
-  area.replaceChildren(t);
+  area.replaceChildren(t, el("p", "muted", "Peak shows the busiest direction in the last hour. Utilisation uses the current rate and link speed. Drops count packets the interface discarded."));
 }
 
 export function render({ status, system, mode, history = {} }, areas) {
@@ -133,26 +139,7 @@ export function start(api, areas, onError) {
   let timer = null;
   let busy = false;
 
-  const peer = new URLSearchParams(globalThis.location?.hash.split("?")[1]).get("ip");
-  if (areas.peer) {
-    areas.peer.hidden = !peer;
-    areas.peer.replaceChildren();
-    if (peer) {
-      const events = el("a", "link", "Search this host");
-      events.href = `#events?q=ip:${encodeURIComponent(peer)}`;
-      areas.peer.append(el("h3", "mono", peer), events);
-      api("/api/history/devices").then(list => {
-        if (!running || !Array.isArray(list)) return;
-        const device = list.find(d => d.ip === peer);
-        if (!device) return;
-        for (const [label, date] of [["First seen", device.first], ["Last seen", device.last]]) {
-          const line = el("div", "toolbar");
-          line.append(el("span", "muted", label), date);
-          areas.peer.append(line);
-        }
-      }).catch(e => { if (running && e.status === 401) onError(e); });
-    }
-  }
+  const stop = areas.report && startReport(api, areas, onError);
 
   async function once() {
     if (busy) return;
@@ -171,6 +158,7 @@ export function start(api, areas, onError) {
   once();
   timer = setInterval(once, POLL_MS);
   return () => {
+    stop?.();
     running = false;
     if (timer !== null) clearInterval(timer);
   };

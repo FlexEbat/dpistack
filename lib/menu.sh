@@ -389,7 +389,7 @@ menu_advanced_count() {
 	local group="$1" key n=0
 	for key in "${SCHEMA_KEYS[@]}"; do
 		[[ "${SCHEMA_GROUP[$key]}" == "$group" ]] || continue
-		[[ "$key" == "METRICS_TOKEN" ]] && continue
+		[[ "$key" == "METRICS_TOKEN" || "$key" == SNMP_CREDENTIALS ]] && continue
 		schema_is_basic "$key" || n=$((n + 1))
 	done
 	echo "$n"
@@ -399,7 +399,7 @@ menu_section_keys() {
 	local group="$1" key
 	for key in "${SCHEMA_KEYS[@]}"; do
 		[[ "${SCHEMA_GROUP[$key]}" == "$group" ]] || continue
-		[[ "$key" == "METRICS_TOKEN" ]] && continue # generated, not editable (5.0)
+		[[ "$key" == "METRICS_TOKEN" || "$key" == SNMP_CREDENTIALS ]] && continue # generated, not editable (5.0)
 		if [[ "$MENU_SHOW_ADVANCED" != "1" ]] && ! schema_is_basic "$key"; then
 			continue
 		fi
@@ -788,7 +788,7 @@ menu_key_skipped() {
 	local k="$1" y=yes n=no
 	local suri="${CONF[SURICATA_ENABLE]:-yes}"
 	case "$k" in
-	METRICS_TOKEN) return 0 ;;
+	METRICS_TOKEN | SNMP_CREDENTIALS) return 0 ;;
 	FLOW_STORE_*) [[ "${CONF[PANEL_ENABLE]:-yes}" == "$n" || "${CONF[EVE_FILE]:-yes}" == "$n" ]] && return 0 ;;
 	EVE_MAX_SIZE_MB) [[ "${CONF[EVE_ROTATE]:-daily}" != "size" || "$suri" == "$n" ]] && return 0 ;;
 	# the length of the Redis stream means something only when there is a Redis output
@@ -818,7 +818,7 @@ menu_key_skipped() {
 	PANEL_ENABLE) ;;
 	PANEL_TLS) [[ "${CONF[PANEL_ENABLE]:-yes}" != "yes" ]] || access_proxied && return 0 ;;
 	PANEL_CERT | PANEL_KEY) [[ "${CONF[PANEL_ENABLE]:-yes}" != "yes" || "${CONF[ACCESS_MODE]:-localhost}" =~ ^(nginx|caddy)$ || "${CONF[PANEL_TLS]:-none}" != "existing" ]] && return 0 ;;
-	PANEL_* | METRICS_EXPORT) [[ "${CONF[PANEL_ENABLE]:-yes}" == "$n" ]] && return 0 ;;
+	PANEL_* | METRICS_EXPORT | NET_SEGMENTS) [[ "${CONF[PANEL_ENABLE]:-yes}" == "$n" ]] && return 0 ;;
 	LAN_CIDR) [[ "${CONF[ACCESS_MODE]:-localhost}" != "lan" ]] && return 0 ;;
 	CADDY_DOMAIN) [[ "${CONF[ACCESS_MODE]:-localhost}" != "caddy" ]] && return 0 ;;
 	NGINX_MANAGE | NGINX_TLS) [[ "${CONF[ACCESS_MODE]:-localhost}" != "nginx" ]] && return 0 ;;

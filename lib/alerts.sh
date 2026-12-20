@@ -17,7 +17,7 @@
 # verb), under a lock and replaced atomically. Sourced by install.sh; it
 # defines functions only.
 
-ALERTS_KEY_RE='^(watch:[a-z0-9_.-]{1,64}|sid:[0-9]{1,10})$'
+ALERTS_KEY_RE='^(watch:[a-z0-9_.-]{1,64}|monitor:(ping|tcp|dns|https?|snmp):[A-Za-z0-9_-]{1,32}|sid:[0-9]{1,10})$'
 ALERTS_NOTE_RE='^[A-Za-z0-9 ._:/@+,=-]{0,80}$'
 ALERTS_BY_RE='^[A-Za-z0-9][A-Za-z0-9._@-]{0,31}$'
 ALERTS_EVE_TAIL=8388608
@@ -69,6 +69,11 @@ alerts_conditions() {
 				severity: (if (.severity // 3) <= 1 then "crit" elif .severity == 2 then "warn" else "info" end),
 				title: .msg, detail: (.category // ""), first_seen: .first_seen, last_seen: .last_seen, count: .count, count_7d, hours_covered, activity: .last_seen}]) as $i
 			| ($recent[0] + $i) | group_by(.key) | map(sort_by(.last_seen) | .[-1] + {count_7d: (map(.count_7d)|max), hours_covered: (map(.hours_covered)|max), first_seen: (map(.first_seen) | min), count: (map(.count) | max), activity: (map(.activity) | max)})' 2>/dev/null) && suri="$merged"
+	fi
+	local active
+	active=$(path_monitor_alerts)
+	if [[ -s "$active" ]]; then
+		watch=$(jq -c --argjson a "$watch" '$a + [.[]]' "$active")
 	fi
 	jq -nc --argjson a "$watch" --slurpfile b <(printf '%s' "$suri") '$a + $b[0]'
 }
@@ -139,7 +144,7 @@ alerts_list() {
 				fs="$2"
 				;;
 			--source)
-				[[ "$2" =~ ^(watchdog|suricata)$ ]] || fail 5 "alerts list: source is watchdog or suricata"
+				[[ "$2" =~ ^(watchdog|suricata|monitor)$ ]] || fail 5 "alerts list: source is watchdog, monitor or suricata"
 				fsrc="$2"
 				;;
 			--severity)
@@ -240,7 +245,7 @@ alerts_act() {
 		*) fail 2 "alerts $action: unknown argument: $1" ;;
 		esac
 	done
-	[[ "$key" =~ $ALERTS_KEY_RE ]] || fail 5 "alerts $action: the key is watch:<check> or sid:<number>"
+	[[ "$key" =~ $ALERTS_KEY_RE ]] || fail 5 "alerts $action: the key is watch:<check>, monitor:<kind>:<name> or sid:<number>"
 	[[ "$note" =~ $ALERTS_NOTE_RE ]] || fail 5 "alerts $action: the note is 80 characters of letters, digits and . _ : / @ + , = -"
 	[[ "$by" =~ $ALERTS_BY_RE ]] || fail 5 "alerts $action: --by is a user name"
 	if [[ "$action" == assign ]]; then
@@ -327,6 +332,7 @@ cmd_alerts() {
 	local sub="${1:-}"
 	[[ $# -ge 1 ]] && shift
 	case "$sub" in
+	monitor) monitor_transition "$@" ;;
 	list) alerts_list "$@" ;;
 	history) alerts_history "$@" ;;
 	note)
@@ -398,7 +404,7 @@ alerts_enrich() {
 		($events | map(. + {time:([.timestamp | epoch][0] // 0)})) as $ev |
 		($ev | map(select(.sid and .time>=$now-$hours*3600 and .time<=$now)) | group_by(.sid) | map({key:.[0].sid,value:.})|from_entries) as $groups |
 		($now - $hours*3600) as $cutoff |
-		map(select((.source=="watchdog" and .cleared!=true)
+		map(select(((.source=="watchdog" or .source=="monitor") and .cleared!=true)
 			or (([.last_seen|strings|epoch][0] // 0) >= $cutoff)
 			or (([.decided_at|strings|epoch][0] // 0) >= $cutoff))) |
 		map(.key as $key | .notes=[$state[0].history[]? | select(.key==$key and (.note//"")!="") | {ts,by,note}] |
@@ -415,4 +421,27 @@ alerts_enrich() {
 				host_hour:(if $e.src_ip then [$ev[]|select(.time>$e.time-3600 and .time<=$e.time and (.src_ip==$e.src_ip or .dest_ip==$e.src_ip))]|length else null end),
 				hosts:([$recent[].src_ip|strings]|unique|length)}
 			end)'
+}
+
+monitor_transition() {
+	[[ $# == 0 ]] || fail 2 "alerts monitor"
+	local input key file next now old watch
+	input=$(jq -ces 'select(length==1) | .[0] | select((.failing|type=="boolean") and
+		(.kind|test("^(ping|tcp|dns|https?|snmp)$")) and (.name|test("^[A-Za-z0-9_-]{1,32}$")))') || fail 5 "invalid monitor"
+	key=$(jq -r '"monitor:"+.kind+":"+.name' <<<"$input")
+	ctl_lock
+	file=$(path_monitor_alerts)
+	[[ -e "$file" ]] || echo '{}' | atomic_write "$file" 0600 || fail 1 "cannot create monitor state"
+	now=$(alerts_iso "$(alerts_now)")
+	old=$(jq -r --arg k "$key" 'has($k)' "$file") || fail 1 "cannot read monitor state"
+	next=$(jq -ce --arg k "$key" --arg ts "$now" --argjson r "$input" '
+		if $r.failing then .[$k]={key:$k,source:"monitor",severity:"warn",title:($r.name+" ("+$r.kind+")"),
+			detail:"Failure threshold reached",first_seen:(.[$k].first_seen // $ts),last_seen:$ts,count:null,activity:$ts}
+		else del(.[$k]) end' "$file") || fail 1 "invalid monitor state"
+	printf '%s\n' "$next" | atomic_write "$file" 0600 || fail 1 "cannot update monitor state"
+	ctl_unlock
+	watch=$(path_watch_bin)
+	if [[ "$old" == false && -x "$watch" ]] && jq -e .failing <<<"$input" >/dev/null; then
+		"$watch" --monitor "${key#monitor:}" >/dev/null 2>&1 || true
+	fi
 }

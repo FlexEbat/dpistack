@@ -1,5 +1,5 @@
 const channels = { panel: "Panel", log: "Log file", tg: "Telegram", mail: "Email", webhook: "Webhook", syslog: "Syslog" };
-const events = { sev1: "Suricata severity 1", sev2: "Suricata severity 2", sev3: "Suricata severity 3", crit: "Watchdog critical", warn: "Watchdog warning", device: "New device", check: "Check failed", backup: "Backup failed" };
+const events = { monitor: "Monitor failed", sev1: "Suricata severity 1", sev2: "Suricata severity 2", sev3: "Suricata severity 3", crit: "Watchdog critical", warn: "Watchdog warning", device: "New device", check: "Check failed", backup: "Backup failed" };
 
 export function legacyRoutes(v) {
   if (v.ALERT_ROUTES != null) return v.ALERT_ROUTES;

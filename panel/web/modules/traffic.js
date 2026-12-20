@@ -188,6 +188,10 @@ function renderTab(tab, v, area, pick, geo) {
   if (extra) area.append(extra);
 }
 
+function networkPeer() {
+  return new URLSearchParams(globalThis.location?.hash?.split("?")[1]).get("ip") || "";
+}
+
 function live(api, els, onError) {
   let running = true;
   let timer = null;
@@ -254,7 +258,7 @@ function live(api, els, onError) {
     state.external = els.external.checked;
     draw();
   };
-  els.text.value = "";
+  state.text = els.text.value = networkPeer();
   els.external.checked = false;
   els.tabs.addEventListener("click", onTab);
   els.text.addEventListener("input", onText);
@@ -433,7 +437,8 @@ function retained(api, els, onError, info) {
   const external=els.external.parentElement;
   external.hidden=true;
   els.controls.hidden=els.period.hidden=els.body.hidden=els.detail.hidden=false;
-  els.text.value=els.from.value=els.to.value="";
+  els.text.value=networkPeer();
+  els.from.value=els.to.value="";
   els.detail.replaceChildren();
   els.body.replaceChildren();
   const layout=el("div","traffic-layout");

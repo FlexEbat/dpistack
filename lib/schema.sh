@@ -52,6 +52,8 @@ SCHEMA_PATTERN[STREAM_MEMCAP]='^[1-9][0-9]{0,5}(kb|mb|gb)$'
 SCHEMA_PATTERN[STREAM_REASSEMBLY_MEMCAP]='^[1-9][0-9]{0,5}(kb|mb|gb)$'
 SCHEMA_PATTERN[CAPTURE_CPUS]='^([0-9]{1,4}(-[0-9]{1,4})?(,[0-9]{1,4}(-[0-9]{1,4})?)*)?$'
 SCHEMA_PATTERN[BPF_FILTER]='^[]A-Za-z0-9 .,:/()!&|<>=+*%_[-]*$'
+SCHEMA_PATTERN[NET_SEGMENTS]='^([A-Za-z][A-Za-z0-9_-]{0,31}=[0-9a-fA-F:.]+/[0-9]{1,3})(,[A-Za-z][A-Za-z0-9_-]{0,31}=[0-9a-fA-F:.]+/[0-9]{1,3})*$'
+SCHEMA_PATTERN[SNMP_CREDENTIALS]='^[A-Za-z0-9+/]+=*$'
 SCHEMA_PATTERN[HOME_NET]="^(auto|[0-9A-Fa-f:.]+(/[0-9]{1,3})?(,[0-9A-Fa-f:.]+(/[0-9]{1,3})?)*)\$"
 SCHEMA_PATTERN[IPS_NFQ_CHAINS]='^[A-Z]+(,[A-Z]+)*$'
 SCHEMA_PATTERN[EVE_TYPES]='^[a-z0-9_]+(,[a-z0-9_]+)*$'
@@ -71,7 +73,7 @@ SCHEMA_PATTERN[PANEL_KEY]='^/[A-Za-z0-9._/@+-]+$'
 SCHEMA_PATTERN[NGINX_CERT]='^/[A-Za-z0-9._/@+-]+$'
 SCHEMA_PATTERN[NGINX_KEY]='^/[A-Za-z0-9._/@+-]+$'
 SCHEMA_PATTERN[METRICS_RETENTION]='^[0-9]+[dhwmy]?$'
-SCHEMA_PATTERN[ALERT_ROUTES]='^((sev[123]|crit|warn|device|check|backup):(log|tg|mail|webhook|syslog)(,(sev[123]|crit|warn|device|check|backup):(log|tg|mail|webhook|syslog))*)?$'
+SCHEMA_PATTERN[ALERT_ROUTES]='^((sev[123]|crit|warn|device|check|backup|monitor):(log|tg|mail|webhook|syslog)(,(sev[123]|crit|warn|device|check|backup|monitor):(log|tg|mail|webhook|syslog))*)?$'
 SCHEMA_PATTERN[ALERT_QUIET_HOURS]='^(([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9])?$'
 SCHEMA_PATTERN[ALERT_CHANNELS]='^[a-z]+(,[a-z]+)*$'
 SCHEMA_PATTERN[ALERT_TG_CHAT_ID]='^(-?[0-9]+|@[A-Za-z0-9_]+)$'
@@ -147,6 +149,8 @@ schema_init() {
 	_schema_add 'FLOW_MEMCAP|free|128mb||advanced|capture|suricata|light|no'
 	_schema_add 'STREAM_MEMCAP|free|64mb||advanced|capture|suricata|light|no'
 	_schema_add 'STREAM_REASSEMBLY_MEMCAP|free|256mb||advanced|capture|suricata|light|no'
+	_schema_add 'NET_SEGMENTS|free|||advanced|capture|panel|light|no'
+	_schema_add 'SNMP_CREDENTIALS|free|||advanced|access|panel|light|yes'
 	_schema_add 'HOME_NET|free|auto||advanced|capture|suricata|light|no'
 	_schema_add 'IPS_METHOD|enum|nfq|nfq,afpacket|advanced|capture|suricata|light|no'
 	_schema_add 'IPS_NFQ_CHAINS|free|INPUT,OUTPUT,FORWARD||advanced|capture|suricata|light|no'
@@ -316,7 +320,7 @@ schema_depends_init() {
 	_schema_depend 'NTOPNG_ENABLE=yes' 'NTOPNG_*'
 	_schema_depend 'PANEL_ENABLE=yes ACCESS_MODE!=nginx ACCESS_MODE!=caddy' PANEL_TLS
 	_schema_depend 'PANEL_ENABLE=yes ACCESS_MODE!=nginx ACCESS_MODE!=caddy PANEL_TLS=existing' PANEL_CERT PANEL_KEY
-	_schema_depend 'PANEL_ENABLE=yes' 'PANEL_*' METRICS_EXPORT
+	_schema_depend 'PANEL_ENABLE=yes' 'PANEL_*' METRICS_EXPORT NET_SEGMENTS SNMP_CREDENTIALS
 	_schema_depend 'ACCESS_MODE=lan' LAN_CIDR
 	_schema_depend 'ACCESS_MODE=nginx' NGINX_MANAGE NGINX_TLS
 	_schema_depend 'ACCESS_MODE=caddy' CADDY_DOMAIN
@@ -575,9 +579,10 @@ schema_address_problem() {
 	local key="$1" value="$2" el
 	[[ -n "$value" ]] || return 0
 	case "$key" in
-	HOME_NET | LAN_CIDR)
+	HOME_NET | LAN_CIDR | NET_SEGMENTS)
 		local IFS=,
 		for el in $value; do
+			[[ "$key" != NET_SEGMENTS ]] || el="${el#*=}"
 			[[ "$el" == auto ]] && continue
 			schema_cidr_ok "$el" || {
 				echo "$key=$value: $el is not an address or a network (octets 0..255, prefix up to 32, IPv6 up to 128)"
@@ -737,6 +742,7 @@ schema_effective() {
 # One line per release: "version: KEY KEY ...". Add the keys of a release when
 # it is cut.
 SCHEMA_SINCE_TABLE="
+0.137.0: NET_SEGMENTS SNMP_CREDENTIALS
 0.52.0: ALERT_WEBHOOK_FORMAT ALERT_SYSLOG_TARGET ALERT_SYSLOG_PROTO DETECT_NOTIFY DETECT_NOTIFY_SEVERITY DETECT_NOTIFY_CHANNELS DETECT_NOTIFY_MAX_PER_HOUR DETECT_NOTIFY_DEDUP_MIN
 0.54.0: CAPTURE_THREADS CAPTURE_TPACKET CAPTURE_RING_SIZE CAPTURE_BLOCK_SIZE CAPTURE_CPUS NIC_OFFLOADS_OFF FLOW_MEMCAP STREAM_MEMCAP STREAM_REASSEMBLY_MEMCAP
 0.55.0: PCAP_MAX_MB

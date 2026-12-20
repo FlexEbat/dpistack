@@ -221,7 +221,11 @@ export function start(api, els, onError) {
     label.append(chips(k));
     const body = el("div", "setting-body");
     let input;
-    if (k.secret) {
+    if (k.key === "SNMP_CREDENTIALS") {
+      input = el("a", "link", "Managed in Network");
+      input.href = "#network?tab=devices";
+      body.append(input);
+    } else if (k.secret) {
       const sr = secretRow(k);
       input = sr.input;
       input.addEventListener("focus", () => select(k.key));

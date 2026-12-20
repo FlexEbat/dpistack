@@ -70,7 +70,7 @@ key() { jq -c --arg k "$1" '.keys[] | select(.key==$k)' <<<"$LIST"; }
 		check() {
 			local k s o
 			for k in "${SCHEMA_KEYS[@]}"; do
-				[[ $k == METRICS_TOKEN ]] && continue # the guided setup never asks it, a different reason
+				[[ $k == METRICS_TOKEN || $k == SNMP_CREDENTIALS ]] && continue # the guided setup never asks it, a different reason
 				n=$((n + 1))
 				if menu_key_skipped "$k"; then s=1; else s=0; fi
 				if schema_depends_ok "$k" val; then o=0; else o=1; fi

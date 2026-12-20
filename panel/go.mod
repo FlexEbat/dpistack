@@ -3,6 +3,7 @@ module github.com/FlexEbat/dpistack/panel
 go 1.26.0
 
 require (
+	github.com/gosnmp/gosnmp v1.47.0
 	github.com/ncruces/go-sqlite3 v0.39.0
 	github.com/oschwald/maxminddb-golang v1.13.1
 	github.com/pquerna/otp v1.5.0

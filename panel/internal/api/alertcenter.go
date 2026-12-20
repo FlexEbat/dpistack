@@ -15,10 +15,10 @@ import (
 // of status changes, which stays as it is. The routes run one verb each and send its
 // JSON on as it is; the verb is the only writer of alerts-state.json.
 var (
-	alertKey      = regexp.MustCompile(`^(watch:[a-z0-9_.-]{1,64}|sid:[0-9]{1,10})$`)
+	alertKey      = regexp.MustCompile(`^(watch:[a-z0-9_.-]{1,64}|monitor:(ping|tcp|dns|https?|snmp):[A-Za-z0-9_-]{1,32}|sid:[0-9]{1,10})$`)
 	alertNote     = regexp.MustCompile(`^[A-Za-z0-9 ._:/@+,=-]{0,80}$`)
 	alertStates   = map[string]bool{"new": true, "acknowledged": true, "snoozed": true, "resolved": true}
-	alertSources  = map[string]bool{"watchdog": true, "suricata": true}
+	alertSources  = map[string]bool{"monitor": true, "watchdog": true, "suricata": true}
 	alertSeverity = map[string]bool{"crit": true, "warn": true, "info": true}
 	alertDur      = map[string]bool{"1h": true, "4h": true, "24h": true, "7d": true}
 	alertUser     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._@-]{0,31}$`)
@@ -127,7 +127,7 @@ func (s *server) alertCenterAct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !alertKey.MatchString(body.Key) {
-		writeError(w, http.StatusBadRequest, "key is watch:<check> or sid:<number>")
+		writeError(w, http.StatusBadRequest, "key is watch:<check>, monitor:<kind>:<name> or sid:<number>")
 		return
 	}
 	if !alertNote.MatchString(body.Note) || (body.Action == "note" && strings.TrimSpace(body.Note) == "") {

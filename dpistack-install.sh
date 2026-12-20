@@ -1001,7 +1001,7 @@ require_root() {
 
 # The verbs that act on an installed system (section 4.5). `status` and
 # `reconfigure` also exist as installer commands: see dispatch_ctl.
-CTL_VERBS=(status start stop restart reload logs config-read config-write config-revert settings
+CTL_VERBS=(assets status start stop restart reload logs config-read config-write config-revert settings
 	reconfigure rules-update rules-sources rules-group rules-sid rules-search capture iface mode
 	mode-confirm mode-rollback fw panel-passwd test health runtime users backup tls diagnose version self-update update update-keys migrate help rules config info)
 
@@ -2344,6 +2344,11 @@ main() {
 		deliver "$2" notice "dpistack TEST" "dpistack TEST - channel delivery check" test
 		exit $?
 		;;
+	--monitor)
+		[[ "${2:-}" =~ ^(ping|tcp|dns|https?|snmp):[A-Za-z0-9_-]{1,32}$ ]] || exit 2
+		route_event monitor warning "dpistack: $2 failed" "Monitor $2 failed. See Network." "$2"
+		exit 0
+		;;
 	--failure)
 		[[ "${2:-}" =~ ^(check|backup)$ ]] || exit 2
 		route_event "$2" warning "dpistack: $2 failed" "dpistack: $2 failed. See the audit log." "$2"
@@ -2410,7 +2415,7 @@ put lib/alerts.sh 644 <<'DPISTACK_BUNDLE_END'
 # verb), under a lock and replaced atomically. Sourced by install.sh; it
 # defines functions only.
 
-ALERTS_KEY_RE='^(watch:[a-z0-9_.-]{1,64}|sid:[0-9]{1,10})$'
+ALERTS_KEY_RE='^(watch:[a-z0-9_.-]{1,64}|monitor:(ping|tcp|dns|https?|snmp):[A-Za-z0-9_-]{1,32}|sid:[0-9]{1,10})$'
 ALERTS_NOTE_RE='^[A-Za-z0-9 ._:/@+,=-]{0,80}$'
 ALERTS_BY_RE='^[A-Za-z0-9][A-Za-z0-9._@-]{0,31}$'
 ALERTS_EVE_TAIL=8388608
@@ -2462,6 +2467,11 @@ alerts_conditions() {
 				severity: (if (.severity // 3) <= 1 then "crit" elif .severity == 2 then "warn" else "info" end),
 				title: .msg, detail: (.category // ""), first_seen: .first_seen, last_seen: .last_seen, count: .count, count_7d, hours_covered, activity: .last_seen}]) as $i
 			| ($recent[0] + $i) | group_by(.key) | map(sort_by(.last_seen) | .[-1] + {count_7d: (map(.count_7d)|max), hours_covered: (map(.hours_covered)|max), first_seen: (map(.first_seen) | min), count: (map(.count) | max), activity: (map(.activity) | max)})' 2>/dev/null) && suri="$merged"
+	fi
+	local active
+	active=$(path_monitor_alerts)
+	if [[ -s "$active" ]]; then
+		watch=$(jq -c --argjson a "$watch" '$a + [.[]]' "$active")
 	fi
 	jq -nc --argjson a "$watch" --slurpfile b <(printf '%s' "$suri") '$a + $b[0]'
 }
@@ -2532,7 +2542,7 @@ alerts_list() {
 				fs="$2"
 				;;
 			--source)
-				[[ "$2" =~ ^(watchdog|suricata)$ ]] || fail 5 "alerts list: source is watchdog or suricata"
+				[[ "$2" =~ ^(watchdog|suricata|monitor)$ ]] || fail 5 "alerts list: source is watchdog, monitor or suricata"
 				fsrc="$2"
 				;;
 			--severity)
@@ -2633,7 +2643,7 @@ alerts_act() {
 		*) fail 2 "alerts $action: unknown argument: $1" ;;
 		esac
 	done
-	[[ "$key" =~ $ALERTS_KEY_RE ]] || fail 5 "alerts $action: the key is watch:<check> or sid:<number>"
+	[[ "$key" =~ $ALERTS_KEY_RE ]] || fail 5 "alerts $action: the key is watch:<check>, monitor:<kind>:<name> or sid:<number>"
 	[[ "$note" =~ $ALERTS_NOTE_RE ]] || fail 5 "alerts $action: the note is 80 characters of letters, digits and . _ : / @ + , = -"
 	[[ "$by" =~ $ALERTS_BY_RE ]] || fail 5 "alerts $action: --by is a user name"
 	if [[ "$action" == assign ]]; then
@@ -2720,6 +2730,7 @@ cmd_alerts() {
 	local sub="${1:-}"
 	[[ $# -ge 1 ]] && shift
 	case "$sub" in
+	monitor) monitor_transition "$@" ;;
 	list) alerts_list "$@" ;;
 	history) alerts_history "$@" ;;
 	note)
@@ -2791,7 +2802,7 @@ alerts_enrich() {
 		($events | map(. + {time:([.timestamp | epoch][0] // 0)})) as $ev |
 		($ev | map(select(.sid and .time>=$now-$hours*3600 and .time<=$now)) | group_by(.sid) | map({key:.[0].sid,value:.})|from_entries) as $groups |
 		($now - $hours*3600) as $cutoff |
-		map(select((.source=="watchdog" and .cleared!=true)
+		map(select(((.source=="watchdog" or .source=="monitor") and .cleared!=true)
 			or (([.last_seen|strings|epoch][0] // 0) >= $cutoff)
 			or (([.decided_at|strings|epoch][0] // 0) >= $cutoff))) |
 		map(.key as $key | .notes=[$state[0].history[]? | select(.key==$key and (.note//"")!="") | {ts,by,note}] |
@@ -2808,6 +2819,29 @@ alerts_enrich() {
 				host_hour:(if $e.src_ip then [$ev[]|select(.time>$e.time-3600 and .time<=$e.time and (.src_ip==$e.src_ip or .dest_ip==$e.src_ip))]|length else null end),
 				hosts:([$recent[].src_ip|strings]|unique|length)}
 			end)'
+}
+
+monitor_transition() {
+	[[ $# == 0 ]] || fail 2 "alerts monitor"
+	local input key file next now old watch
+	input=$(jq -ces 'select(length==1) | .[0] | select((.failing|type=="boolean") and
+		(.kind|test("^(ping|tcp|dns|https?|snmp)$")) and (.name|test("^[A-Za-z0-9_-]{1,32}$")))') || fail 5 "invalid monitor"
+	key=$(jq -r '"monitor:"+.kind+":"+.name' <<<"$input")
+	ctl_lock
+	file=$(path_monitor_alerts)
+	[[ -e "$file" ]] || echo '{}' | atomic_write "$file" 0600 || fail 1 "cannot create monitor state"
+	now=$(alerts_iso "$(alerts_now)")
+	old=$(jq -r --arg k "$key" 'has($k)' "$file") || fail 1 "cannot read monitor state"
+	next=$(jq -ce --arg k "$key" --arg ts "$now" --argjson r "$input" '
+		if $r.failing then .[$k]={key:$k,source:"monitor",severity:"warn",title:($r.name+" ("+$r.kind+")"),
+			detail:"Failure threshold reached",first_seen:(.[$k].first_seen // $ts),last_seen:$ts,count:null,activity:$ts}
+		else del(.[$k]) end' "$file") || fail 1 "invalid monitor state"
+	printf '%s\n' "$next" | atomic_write "$file" 0600 || fail 1 "cannot update monitor state"
+	ctl_unlock
+	watch=$(path_watch_bin)
+	if [[ "$old" == false && -x "$watch" ]] && jq -e .failing <<<"$input" >/dev/null; then
+		"$watch" --monitor "${key#monitor:}" >/dev/null 2>&1 || true
+	fi
 }
 DPISTACK_BUNDLE_END
 put lib/blocklist.sh 644 <<'DPISTACK_BUNDLE_END'
@@ -3112,7 +3146,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.136.0"
+DPISTACK_VERSION="0.137.0"
 
 : "${DRY_RUN:=0}"
 
@@ -4129,7 +4163,7 @@ MODE_ROLLBACK_UNIT="dpistack-mode-rollback"
 RULES_SEARCH_MAX=50
 
 # Every verb that ctl_dispatch knows, for "did you mean" and for completion.
-CTL_ALL_VERBS=(status start stop restart reload logs config-read config-write config-revert config-history
+CTL_ALL_VERBS=(assets snmp status start stop restart reload logs config-read config-write config-revert config-history
 	settings self-update update migrate reconfigure rules-update rules-sources rules-group rules-sid rules-search rules-stats
 	rules-history rules-describe rules-find rules-facets rules-local exceptions alerts geoip tokens security capture iface mode
 	mode-confirm ips fw panel-passwd test health diagnose runtime users backup tls version help rules config info)
@@ -4138,6 +4172,7 @@ ctl_usage() {
 	cat <<'USAGE'
 Usage: dpistack <command> [arguments]
 
+  assets tag | snmp set|get|delete   internal Network operations on stdin
   status [--json]                    component state
   start|stop|restart <id>            control a component
   reload suricata                    reload the rules without stopping
@@ -5205,6 +5240,7 @@ settings_job() {
 settings_secret() {
 	[[ $# -eq 1 ]] || fail 2 "settings secret: KEY is needed"
 	local key="$1" value tmp
+	[[ "$key" != SNMP_CREDENTIALS ]] || fail 5 "use Network Devices"
 	if ! schema_known "$key" || ! schema_is_secret "$key"; then
 		fail 5 "$key: not a schema secret"
 	fi
@@ -6372,7 +6408,7 @@ cmd_runtime() {
 
 # --- users, roles and permissions (users and roles) ---
 
-USERS_PERMS=(view events.ack tests.run components.control rules.edit settings.edit configs.edit ips.manage backup.manage update.manage audit.view users.manage)
+USERS_PERMS=(view events.ack tests.run components.control rules.edit settings.edit configs.edit ips.manage backup.manage update.manage audit.view users.manage assets.edit)
 USERS_ROLES=(viewer analyst operator admin custom)
 
 # users_presets - the permissions of every role as one JSON object. The panel
@@ -6383,8 +6419,8 @@ users_presets() {
 	all=$(printf '%s\n' "${USERS_PERMS[@]}" | jq -R . | jq -sc .)
 	jq -nc --argjson all "$all" '{
 		viewer: ["view"],
-		analyst: ["view","events.ack","tests.run","audit.view"],
-		operator: ["view","events.ack","tests.run","audit.view","components.control","rules.edit"],
+		analyst: ["view","events.ack","tests.run","audit.view","assets.edit"],
+		operator: ["view","events.ack","tests.run","audit.view","components.control","rules.edit","assets.edit"],
 		admin: $all}'
 }
 
@@ -7450,6 +7486,7 @@ cmd_backup() {
 audit_wanted() {
 	local sub="${2:-}"
 	case "$1" in
+	assets) [[ "$sub" == tag ]] ;;
 	start | stop | restart | reload | config-write | config-revert | self-update | update | reconfigure | rules-update | rules-group | rules-sid | mode-confirm | mode-rollback | fw | panel-passwd) return 0 ;;
 	test) [[ "$sub" != list && "$sub" != history ]] ;;
 	settings) [[ "$sub" == set || "$sub" == secret || ("$sub" == profile && "${3:-}" =~ ^(save|delete|apply)$) ]] ;;
@@ -7726,6 +7763,8 @@ ctl_dispatch() {
 	local cmd="$1"
 	shift
 	case "$cmd" in
+	assets) cmd_assets "$@" ;;
+	snmp) cmd_snmp "$@" ;;
 	status) ctl_cmd_status "$@" ;;
 	start | stop | restart) cmd_control "$cmd" "$@" ;;
 	reload) cmd_reload "$@" ;;
@@ -7880,6 +7919,56 @@ for direction in ingress egress; do
 done
 trap - EXIT HUP INT TERM
 SOURCE
+}
+
+# Network operations read JSON exclusively on stdin. The unprivileged panel
+# reads assets.json but cannot replace the root-owned file.
+cmd_assets() {
+	[[ $# == 1 && "$1" == tag ]] || fail 2 "assets tag"
+	local file input next
+	input=$(jq -ces 'select(length==1) | .[0] | select((.address|test("^[0-9a-fA-F:.]{2,45}$")) and
+		(.tags|type=="array" and length<=16 and all(.[];type=="string" and test("^[A-Za-z0-9_-]{1,32}$"))))') || fail 5 "invalid asset"
+	ctl_lock
+	file=$(path_assets_json)
+	[[ -e "$file" ]] || echo '{}' | atomic_write "$file" 0644 || fail 1 "cannot create assets"
+	next=$(jq -ce --argjson row "$input" 'if ($row.tags|length)==0 then del(.[$row.address]) else .[$row.address]=($row.tags|unique) end' "$file") || fail 1 "invalid assets"
+	printf '%s\n' "$next" | atomic_write "$file" 0644 || fail 1 "cannot save assets"
+	ctl_unlock
+}
+
+cmd_snmp() {
+	restricted_caller || fail 5 "internal panel operation"
+	[[ $# == 1 && "$1" =~ ^(get|set|delete)$ ]] || fail 2 "snmp get|set|delete"
+	local file key doc encoded input next
+	input=$(jq -ces 'select(length==1) | .[0] | select(.name|test("^[A-Za-z0-9_-]{1,32}$"))' 2>/dev/null) || fail 5 "invalid device"
+	key=$(jq -r .name <<<"$input")
+	ctl_lock
+	file=$(path_secrets)
+	encoded=""
+	if [[ -e "$file" ]]; then
+		encoded=$(sed -n 's/^SNMP_CREDENTIALS=//p' "$file") || fail 1 "cannot read credentials"
+	fi
+	doc='{}'
+	if [[ -n "$encoded" ]]; then
+		doc=$(printf '%s' "$encoded" | base64 -d) || fail 1 "invalid credentials"
+	fi
+	if [[ "$1" == get ]]; then
+		jq -ce --arg name "$key" '.[$name] // empty' <<<"$doc" || fail 1 "missing credentials"
+		ctl_unlock
+		return
+	fi
+	next=$(printf '%s\n' "$doc" "$input" | jq -ces --arg op "$1" '.[1] as $r | .[0] |
+		if $op=="delete" then del(.[$r.name]) else .[$r.name]=($r.credentials | select(type=="object")) end' 2>/dev/null) || fail 5 "invalid credentials"
+	encoded=$(printf '%s' "$next" | base64 -w0) || fail 1 "cannot encode credentials"
+	local rest=""
+	if [[ -e "$file" ]]; then
+		rest=$(sed '/^SNMP_CREDENTIALS=/d' "$file") || fail 1 "cannot read credentials"
+	fi
+	{
+		[[ -z "$rest" ]] || printf '%s\n' "$rest"
+		[[ "$next" == '{}' ]] || printf 'SNMP_CREDENTIALS=%s\n' "$encoded"
+	} | atomic_write "$file" 0600 || fail 1 "cannot save credentials"
+	ctl_unlock
 }
 DPISTACK_BUNDLE_END
 put lib/exceptions.sh 644 <<'DPISTACK_BUNDLE_END'
@@ -10133,6 +10222,8 @@ declare -gA KEY_HINT=(
 	[FLOW_MEMCAP]='Memory for the flow table, for example 512mb or 1gb. Raise it when stats show flow memcap hits.'
 	[STREAM_MEMCAP]='Memory for TCP stream tracking, for example 256mb. Raise it when stats show stream memcap hits.'
 	[STREAM_REASSEMBLY_MEMCAP]='Memory for TCP stream reassembly, for example 512mb. Raise it when stats show reassembly memcap hits.'
+	[NET_SEGMENTS]='Enter named networks separated by commas, such as Office=10.0.0.0/24,Lab=10.1.0.0/16.'
+	[SNMP_CREDENTIALS]='Managed in Network under Devices. Credentials are write only.'
 	[HOME_NET]='Enter networks separated by commas, such as 10.1.0.0/16. The auto setting uses 10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16.'
 	[IPS_METHOD]='How IPS gets packets: the NFQUEUE queue or AF_PACKET.'
 	[IPS_NFQ_CHAINS]='iptables chains that send packets to the queue.'
@@ -10636,7 +10727,7 @@ menu_advanced_count() {
 	local group="$1" key n=0
 	for key in "${SCHEMA_KEYS[@]}"; do
 		[[ "${SCHEMA_GROUP[$key]}" == "$group" ]] || continue
-		[[ "$key" == "METRICS_TOKEN" ]] && continue
+		[[ "$key" == "METRICS_TOKEN" || "$key" == SNMP_CREDENTIALS ]] && continue
 		schema_is_basic "$key" || n=$((n + 1))
 	done
 	echo "$n"
@@ -10646,7 +10737,7 @@ menu_section_keys() {
 	local group="$1" key
 	for key in "${SCHEMA_KEYS[@]}"; do
 		[[ "${SCHEMA_GROUP[$key]}" == "$group" ]] || continue
-		[[ "$key" == "METRICS_TOKEN" ]] && continue # generated, not editable (5.0)
+		[[ "$key" == "METRICS_TOKEN" || "$key" == SNMP_CREDENTIALS ]] && continue # generated, not editable (5.0)
 		if [[ "$MENU_SHOW_ADVANCED" != "1" ]] && ! schema_is_basic "$key"; then
 			continue
 		fi
@@ -11035,7 +11126,7 @@ menu_key_skipped() {
 	local k="$1" y=yes n=no
 	local suri="${CONF[SURICATA_ENABLE]:-yes}"
 	case "$k" in
-	METRICS_TOKEN) return 0 ;;
+	METRICS_TOKEN | SNMP_CREDENTIALS) return 0 ;;
 	FLOW_STORE_*) [[ "${CONF[PANEL_ENABLE]:-yes}" == "$n" || "${CONF[EVE_FILE]:-yes}" == "$n" ]] && return 0 ;;
 	EVE_MAX_SIZE_MB) [[ "${CONF[EVE_ROTATE]:-daily}" != "size" || "$suri" == "$n" ]] && return 0 ;;
 	# the length of the Redis stream means something only when there is a Redis output
@@ -11065,7 +11156,7 @@ menu_key_skipped() {
 	PANEL_ENABLE) ;;
 	PANEL_TLS) [[ "${CONF[PANEL_ENABLE]:-yes}" != "yes" ]] || access_proxied && return 0 ;;
 	PANEL_CERT | PANEL_KEY) [[ "${CONF[PANEL_ENABLE]:-yes}" != "yes" || "${CONF[ACCESS_MODE]:-localhost}" =~ ^(nginx|caddy)$ || "${CONF[PANEL_TLS]:-none}" != "existing" ]] && return 0 ;;
-	PANEL_* | METRICS_EXPORT) [[ "${CONF[PANEL_ENABLE]:-yes}" == "$n" ]] && return 0 ;;
+	PANEL_* | METRICS_EXPORT | NET_SEGMENTS) [[ "${CONF[PANEL_ENABLE]:-yes}" == "$n" ]] && return 0 ;;
 	LAN_CIDR) [[ "${CONF[ACCESS_MODE]:-localhost}" != "lan" ]] && return 0 ;;
 	CADDY_DOMAIN) [[ "${CONF[ACCESS_MODE]:-localhost}" != "caddy" ]] && return 0 ;;
 	NGINX_MANAGE | NGINX_TLS) [[ "${CONF[ACCESS_MODE]:-localhost}" != "nginx" ]] && return 0 ;;
@@ -12824,6 +12915,8 @@ path_alerts_index() { echo "$(path_state_dir)/alerts-index.json"; }
 path_alerts_cursor() { echo "$(path_state_dir)/alerts-cursor.json"; }
 path_history_dir() { echo "$(path_state_dir)/history"; }
 path_history_cursor() { echo "$(path_state_dir)/history-cursor.json"; }
+path_assets_json() { echo "$(path_state_dir)/assets.json"; }
+path_monitor_alerts() { echo "$(path_state_dir)/monitor-alerts.json"; }
 path_devices_json() { echo "$(path_state_dir)/devices.json"; }
 path_detect_notify_json() { echo "$(path_state_dir)/detect-notify.json"; }
 path_profiles_json() { echo "$(path_state_dir)/profiles.json"; }
@@ -14563,6 +14656,8 @@ SCHEMA_PATTERN[STREAM_MEMCAP]='^[1-9][0-9]{0,5}(kb|mb|gb)$'
 SCHEMA_PATTERN[STREAM_REASSEMBLY_MEMCAP]='^[1-9][0-9]{0,5}(kb|mb|gb)$'
 SCHEMA_PATTERN[CAPTURE_CPUS]='^([0-9]{1,4}(-[0-9]{1,4})?(,[0-9]{1,4}(-[0-9]{1,4})?)*)?$'
 SCHEMA_PATTERN[BPF_FILTER]='^[]A-Za-z0-9 .,:/()!&|<>=+*%_[-]*$'
+SCHEMA_PATTERN[NET_SEGMENTS]='^([A-Za-z][A-Za-z0-9_-]{0,31}=[0-9a-fA-F:.]+/[0-9]{1,3})(,[A-Za-z][A-Za-z0-9_-]{0,31}=[0-9a-fA-F:.]+/[0-9]{1,3})*$'
+SCHEMA_PATTERN[SNMP_CREDENTIALS]='^[A-Za-z0-9+/]+=*$'
 SCHEMA_PATTERN[HOME_NET]="^(auto|[0-9A-Fa-f:.]+(/[0-9]{1,3})?(,[0-9A-Fa-f:.]+(/[0-9]{1,3})?)*)\$"
 SCHEMA_PATTERN[IPS_NFQ_CHAINS]='^[A-Z]+(,[A-Z]+)*$'
 SCHEMA_PATTERN[EVE_TYPES]='^[a-z0-9_]+(,[a-z0-9_]+)*$'
@@ -14582,7 +14677,7 @@ SCHEMA_PATTERN[PANEL_KEY]='^/[A-Za-z0-9._/@+-]+$'
 SCHEMA_PATTERN[NGINX_CERT]='^/[A-Za-z0-9._/@+-]+$'
 SCHEMA_PATTERN[NGINX_KEY]='^/[A-Za-z0-9._/@+-]+$'
 SCHEMA_PATTERN[METRICS_RETENTION]='^[0-9]+[dhwmy]?$'
-SCHEMA_PATTERN[ALERT_ROUTES]='^((sev[123]|crit|warn|device|check|backup):(log|tg|mail|webhook|syslog)(,(sev[123]|crit|warn|device|check|backup):(log|tg|mail|webhook|syslog))*)?$'
+SCHEMA_PATTERN[ALERT_ROUTES]='^((sev[123]|crit|warn|device|check|backup|monitor):(log|tg|mail|webhook|syslog)(,(sev[123]|crit|warn|device|check|backup|monitor):(log|tg|mail|webhook|syslog))*)?$'
 SCHEMA_PATTERN[ALERT_QUIET_HOURS]='^(([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9])?$'
 SCHEMA_PATTERN[ALERT_CHANNELS]='^[a-z]+(,[a-z]+)*$'
 SCHEMA_PATTERN[ALERT_TG_CHAT_ID]='^(-?[0-9]+|@[A-Za-z0-9_]+)$'
@@ -14658,6 +14753,8 @@ schema_init() {
 	_schema_add 'FLOW_MEMCAP|free|128mb||advanced|capture|suricata|light|no'
 	_schema_add 'STREAM_MEMCAP|free|64mb||advanced|capture|suricata|light|no'
 	_schema_add 'STREAM_REASSEMBLY_MEMCAP|free|256mb||advanced|capture|suricata|light|no'
+	_schema_add 'NET_SEGMENTS|free|||advanced|capture|panel|light|no'
+	_schema_add 'SNMP_CREDENTIALS|free|||advanced|access|panel|light|yes'
 	_schema_add 'HOME_NET|free|auto||advanced|capture|suricata|light|no'
 	_schema_add 'IPS_METHOD|enum|nfq|nfq,afpacket|advanced|capture|suricata|light|no'
 	_schema_add 'IPS_NFQ_CHAINS|free|INPUT,OUTPUT,FORWARD||advanced|capture|suricata|light|no'
@@ -14827,7 +14924,7 @@ schema_depends_init() {
 	_schema_depend 'NTOPNG_ENABLE=yes' 'NTOPNG_*'
 	_schema_depend 'PANEL_ENABLE=yes ACCESS_MODE!=nginx ACCESS_MODE!=caddy' PANEL_TLS
 	_schema_depend 'PANEL_ENABLE=yes ACCESS_MODE!=nginx ACCESS_MODE!=caddy PANEL_TLS=existing' PANEL_CERT PANEL_KEY
-	_schema_depend 'PANEL_ENABLE=yes' 'PANEL_*' METRICS_EXPORT
+	_schema_depend 'PANEL_ENABLE=yes' 'PANEL_*' METRICS_EXPORT NET_SEGMENTS SNMP_CREDENTIALS
 	_schema_depend 'ACCESS_MODE=lan' LAN_CIDR
 	_schema_depend 'ACCESS_MODE=nginx' NGINX_MANAGE NGINX_TLS
 	_schema_depend 'ACCESS_MODE=caddy' CADDY_DOMAIN
@@ -15086,9 +15183,10 @@ schema_address_problem() {
 	local key="$1" value="$2" el
 	[[ -n "$value" ]] || return 0
 	case "$key" in
-	HOME_NET | LAN_CIDR)
+	HOME_NET | LAN_CIDR | NET_SEGMENTS)
 		local IFS=,
 		for el in $value; do
+			[[ "$key" != NET_SEGMENTS ]] || el="${el#*=}"
 			[[ "$el" == auto ]] && continue
 			schema_cidr_ok "$el" || {
 				echo "$key=$value: $el is not an address or a network (octets 0..255, prefix up to 32, IPv6 up to 128)"
@@ -15248,6 +15346,7 @@ schema_effective() {
 # One line per release: "version: KEY KEY ...". Add the keys of a release when
 # it is cut.
 SCHEMA_SINCE_TABLE="
+0.137.0: NET_SEGMENTS SNMP_CREDENTIALS
 0.52.0: ALERT_WEBHOOK_FORMAT ALERT_SYSLOG_TARGET ALERT_SYSLOG_PROTO DETECT_NOTIFY DETECT_NOTIFY_SEVERITY DETECT_NOTIFY_CHANNELS DETECT_NOTIFY_MAX_PER_HOUR DETECT_NOTIFY_DEDUP_MIN
 0.54.0: CAPTURE_THREADS CAPTURE_TPACKET CAPTURE_RING_SIZE CAPTURE_BLOCK_SIZE CAPTURE_CPUS NIC_OFFLOADS_OFF FLOW_MEMCAP STREAM_MEMCAP STREAM_REASSEMBLY_MEMCAP
 0.55.0: PCAP_MAX_MB
@@ -15410,7 +15509,7 @@ security_check_twofactor() {
 	users=$(users_load | jq -c --argjson pre "$(users_presets)" '[.users[]? | select((.disabled // false) | not)
 		| {name, factor: (.totp != null),
 			privileged: ((if .role == "custom" then (.perms // []) else ($pre[.role] // []) end)
-				| map(select(. != "view" and . != "events.ack" and . != "tests.run" and . != "audit.view")) | length > 0)}]')
+				| map(select(. != "view" and . != "events.ack" and . != "tests.run" and . != "audit.view" and . != "assets.edit")) | length > 0)}]')
 	total=$(jq 'length' <<<"$users")
 	if ((total == 0)); then
 		security_row two-factor na "Second factor" "There are no accounts." ""

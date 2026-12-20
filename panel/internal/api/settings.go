@@ -168,7 +168,7 @@ func (s *server) settingsApply(w http.ResponseWriter, r *http.Request) {
 // answer never repeats it.
 func (s *server) settingsSecret(w http.ResponseWriter, r *http.Request) {
 	key := r.PathValue("key")
-	if !secretKey.MatchString(key) {
+	if key == "SNMP_CREDENTIALS" || !secretKey.MatchString(key) {
 		writeError(w, http.StatusBadRequest, "invalid key name")
 		return
 	}

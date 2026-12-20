@@ -258,7 +258,9 @@ const SCREENS = {
       showLogin,
     ),
   network: () =>
-    startNetwork(api, { peer: $("network-peer"), error: $("network-error"), topology: $("network-topology"), visibility: $("network-visibility"), others: $("network-others"), ifaces: $("network-ifaces") }, showLogin),
+    startNetwork(api, { report: $("network-report"), interfaces: $("network-interfaces"), me, runSearch,
+      block(ip) { showView("ips", () => { const field = $("ips-host-address"); field.value = ip; field.focus(); }); },
+      stage(values) { idsPreset = { values, search: "NET_SEGMENTS" }; showView("settings"); }, error: $("network-error"), topology: $("network-topology"), visibility: $("network-visibility"), others: $("network-others"), ifaces: $("network-ifaces") }, showLogin),
   history: () =>
     startHistory(
       api,

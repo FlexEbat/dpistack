@@ -255,6 +255,12 @@ for (const [w, h] of WIDTHS) {
         const card = document.querySelector("#network-visibility");
         return card?.offsetWidth > 0 && card.querySelector(".badge.ok") && card.innerText.includes("3 local hosts") && card.innerText.includes("Last checked:");
       }, { timeout: 5000 }).catch(() => problems.push(`network at ${w}px: missing capture verdict, count or timestamp`));
+      await page.waitForSelector('#network-report .net-stats strong', {timeout: 20000});
+      for (const tab of [1,3,4,5,2]) {
+        await page.evaluate(i => document.querySelector(`#network-report [data-network="${i}"]`).click(), tab);
+        await page.waitForSelector(`#network-report [data-network="${tab}"][aria-pressed=true]`);
+      }
+      await page.waitForSelector("#network-ifaces table",{visible:true});
       await page.waitForFunction(() => document.querySelectorAll("#view-network svg.spark path.spark-line").length > 0, { timeout: 20000 }, 0).catch(() => problems.push(`network at ${w}px: no sparkline was drawn for any interface`));
       const sp = await page.evaluate(() => [...document.querySelectorAll("#view-network svg.spark")].map((s) => ({ w: s.getBoundingClientRect().width, label: s.getAttribute("aria-label") })));
       if (sp.some((x) => x.w < 40 || !/^Received .* sent .* now$/.test(x.label))) problems.push(`network at ${w}px: a sparkline is too narrow or has no label: ${JSON.stringify(sp.slice(0, 2))}`);

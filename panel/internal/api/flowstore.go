@@ -97,38 +97,7 @@ func (s *server) trafficReport(w http.ResponseWriter, r *http.Request) {
 	q.From, q.To = from, to
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
-	home := "auto"
-	if s.cfg.Ctl != nil {
-		var cfg struct{ Keys []struct{ Key, Value string } }
-		raw, _ := s.cfg.Ctl.SettingsList(ctx)
-		if json.Unmarshal(raw, &cfg) == nil {
-			for _, k := range cfg.Keys {
-				if k.Key == "HOME_NET" && k.Value != "" {
-					home = k.Value
-				}
-			}
-		}
-	}
-	if home == "auto" {
-		home = "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
-	}
-	for _, cidr := range strings.Split(home, ",") {
-		if p, err := netip.ParsePrefix(strings.TrimSpace(cidr)); err == nil {
-			q.Home = append(q.Home, p)
-		} else if ip, err := netip.ParseAddr(strings.TrimSpace(cidr)); err == nil {
-			q.Home = append(q.Home, netip.PrefixFrom(ip, ip.BitLen()))
-		}
-	}
-	if s.geo != nil {
-		q.Lookup = func(ip netip.Addr) (string, string) {
-			info := s.geo.Lookup(ip)
-			owner := info.Org
-			if info.ASN != 0 {
-				owner = strings.TrimSpace(fmt.Sprintf("AS%d %s", info.ASN, owner))
-			}
-			return info.Country, owner
-		}
-	}
+	s.networkSettings(ctx, &q)
 	out, err := s.cfg.Store.Traffic(ctx, q)
 	if errors.Is(err, flowstore.ErrTrafficSize) {
 		writeError(w, 413, err.Error())
@@ -167,4 +136,44 @@ func validTrafficParams(v url.Values) bool {
 		}
 	}
 	return true
+}
+
+func (s *server) networkSettings(ctx context.Context, q *flowstore.TrafficQuery) string {
+	segments := ""
+	home := "auto"
+	if s.cfg.Ctl != nil {
+		var cfg struct{ Keys []struct{ Key, Value string } }
+		raw, _ := s.cfg.Ctl.SettingsList(ctx)
+		if json.Unmarshal(raw, &cfg) == nil {
+			for _, k := range cfg.Keys {
+				if k.Key == "NET_SEGMENTS" {
+					segments = k.Value
+				}
+				if k.Key == "HOME_NET" && k.Value != "" {
+					home = k.Value
+				}
+			}
+		}
+	}
+	if home == "auto" {
+		home = "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+	}
+	for _, cidr := range strings.Split(home, ",") {
+		if p, err := netip.ParsePrefix(strings.TrimSpace(cidr)); err == nil {
+			q.Home = append(q.Home, p)
+		} else if ip, err := netip.ParseAddr(strings.TrimSpace(cidr)); err == nil {
+			q.Home = append(q.Home, netip.PrefixFrom(ip, ip.BitLen()))
+		}
+	}
+	if s.geo != nil {
+		q.Lookup = func(ip netip.Addr) (string, string) {
+			info := s.geo.Lookup(ip)
+			owner := info.Org
+			if info.ASN != 0 {
+				owner = strings.TrimSpace(fmt.Sprintf("AS%d %s", info.ASN, owner))
+			}
+			return info.Country, owner
+		}
+	}
+	return segments
 }
