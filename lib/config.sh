@@ -18,7 +18,7 @@ config_set_kv() {
 	# config_set_kv <key> <value>
 	# Routes to CONF or SECRETS depending on the schema.
 	local key="$1" value="$2"
-	if [[ "$key" == FLOW_STORE_DAYS || "$key" == FLOW_STORE_MAX ]]; then
+	if [[ "$key" == FLOW_STORE_DAYS || "$key" == FLOW_STORE_MAX || "$key" == PCAP_RING_SIZE ]]; then
 		value=$(store_quantity "${SCHEMA_TYPE[$key]}" "$value" || printf '%s' "$value")
 	fi
 	if schema_known "$key" && schema_is_secret "$key"; then

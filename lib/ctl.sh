@@ -20,7 +20,7 @@ MODE_ROLLBACK_UNIT="dpistack-mode-rollback"
 RULES_SEARCH_MAX=50
 
 # Every verb that ctl_dispatch knows, for "did you mean" and for completion.
-CTL_ALL_VERBS=(assets snmp status start stop restart reload logs config-read config-write config-revert config-history
+CTL_ALL_VERBS=(pcap assets snmp status start stop restart reload logs config-read config-write config-revert config-history
 	settings self-update update migrate reconfigure rules-update rules-sources rules-group rules-sid rules-search rules-stats
 	rules-history rules-describe rules-find rules-facets rules-local exceptions alerts geoip tokens security capture iface mode
 	mode-confirm ips fw panel-passwd test health diagnose runtime users backup tls version help rules config info)
@@ -83,6 +83,7 @@ Usage: dpistack <command> [arguments]
                                      replays a shipped pcap offline and reports which rules would drop
   ips block|allow list [--json] | add <addr[/prefix]> [--days N|--never] [--note T] | remove <addr|sid> | prune
                                      blocked and allowed hosts (rules in local.rules)
+  pcap status --json | export        packet ring metadata or a single flow from stdin
   pcap analyze <file> [--json]       replay a capture of yours with the live rules: alerts and application protocols
   report daily|weekly [--date YYYY-MM-DD] [--json]   traffic, applications, devices and alerts of a day or of 7 days
   devices [--json]                   the private addresses seen, first and last day
@@ -889,7 +890,7 @@ settings_stage() {
 		if schema_is_secret "$key"; then
 			fail 3 "$key: a secret, changed with the settings secret command"
 		fi
-		if [[ "$key" == FLOW_STORE_DAYS || "$key" == FLOW_STORE_MAX ]]; then
+		if [[ "$key" == FLOW_STORE_DAYS || "$key" == FLOW_STORE_MAX || "$key" == PCAP_RING_SIZE ]]; then
 			value=$(store_quantity "${SCHEMA_TYPE[$key]}" "$value" || printf '%s' "$value")
 		fi
 		awk -v k="$key" -v v="$value" 'BEGIN{done=0} index($0, k "=")==1 {print k "=" v; done=1; next} {print} END{if(!done) print k "=" v}' \
@@ -2265,7 +2266,7 @@ cmd_runtime() {
 
 # --- users, roles and permissions (users and roles) ---
 
-USERS_PERMS=(view events.ack tests.run components.control rules.edit settings.edit configs.edit ips.manage backup.manage update.manage audit.view users.manage assets.edit)
+USERS_PERMS=(view events.ack tests.run components.control rules.edit settings.edit configs.edit ips.manage backup.manage update.manage audit.view users.manage assets.edit pcap.download)
 USERS_ROLES=(viewer analyst operator admin custom)
 
 # users_presets - the permissions of every role as one JSON object. The panel
@@ -2277,7 +2278,7 @@ users_presets() {
 	jq -nc --argjson all "$all" '{
 		viewer: ["view"],
 		analyst: ["view","events.ack","tests.run","audit.view","assets.edit"],
-		operator: ["view","events.ack","tests.run","audit.view","components.control","rules.edit","assets.edit"],
+		operator: ["view","events.ack","tests.run","audit.view","components.control","rules.edit","assets.edit","pcap.download"],
 		admin: $all}'
 }
 
@@ -3344,6 +3345,7 @@ audit_wanted() {
 	local sub="${2:-}"
 	case "$1" in
 	assets) [[ "$sub" == tag ]] ;;
+	pcap) [[ "$sub" == export ]] ;;
 	start | stop | restart | reload | config-write | config-revert | self-update | update | reconfigure | rules-update | rules-group | rules-sid | mode-confirm | mode-rollback | fw | panel-passwd) return 0 ;;
 	test) [[ "$sub" != list && "$sub" != history ]] ;;
 	settings) [[ "$sub" == set || "$sub" == secret || ("$sub" == profile && "${3:-}" =~ ^(save|delete|apply)$) ]] ;;

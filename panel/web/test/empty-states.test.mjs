@@ -154,6 +154,7 @@ test("Traffic report tabs, details, range, page bounds and cleanup", async () =>
     TLS:[tls], Flows:[{ID:"18446744073709551615",Src:"10.0.0.2",Dst:"1.1.1.1",App:"tls",Sent:10,Received:20,TLS:tls,Risks:["Test risk"]}],
   };
   const stop = startTraffic(async path => {
+    if (path === "/api/pcap") return {mode:"off"};
     if (path === "/api/flow-store") return {days:[]};
     calls.push(new URL(path,"http://host").searchParams);
     return data;
@@ -165,6 +166,8 @@ test("Traffic report tabs, details, range, page bounds and cleanup", async () =>
     const row = findRow(els.body);
     row.listeners.click({target:{closest:()=>false}});
     assert.deepEqual(scroll, { top: -62, behavior: "instant" });
+    await tick();
+    assert.match(textOf(els.detail), /Packet capture is off/);
     assert.match(textOf(els.detail),/Test risk/);
     assert.match(textOf(els.detail),/18446744073709551615/);
     els.older.listeners.click();

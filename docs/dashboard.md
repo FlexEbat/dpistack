@@ -93,7 +93,7 @@ The panel has more than one user. The first one is `admin`, with the password yo
 |---|---|
 | viewer | look at every screen except Configs |
 | analyst | viewer, run the self-tests, read the audit |
-| operator | analyst, control components, edit rules |
+| operator | analyst, control components, edit rules, download packets |
 | admin | everything, including settings, configs, IPS mode, updates and users |
 | custom | exactly the permissions you tick |
 
@@ -139,3 +139,9 @@ Analysts and higher roles can save comma-separated tags. Use up to 16 tags with 
 Administrators can add a named target under **Monitors**. Use a host for ping, a host and port for TCP, a name and resolver for DNS, or a full HTTP or HTTPS URL without secrets or a query. The sensor needs the ping utility for ping checks. Only add destinations you administer or have permission to monitor. Under **Devices (SNMP)** use a read-only community for v2c or a v3 user with SHA-256 and AES and passwords of at least eight characters. Enter credentials again on edits. Select the port count for details. Rates need two samples.
 
 No checks run until you add a target. The default is every minute with an alert after three consecutive failures. Choose channels for **Monitor failed** in Notifications. Success clears the condition. The panel retains up to 24 hours of results. Editing or removing a target clears its history.
+
+## Flow packets
+
+In advanced capture settings, select PCAP_MODE and apply the Suricata changes. Capture starts off. Choose alerts to retain packets starting at the alert, or all to include the opening handshake. Multiply PCAP_RING_SIZE by PCAP_RING_FILES to plan disk space. The defaults allow 16 files of 64 MiB each. Switching off blocks downloads and leaves existing files on disk.
+
+Open a TCP or UDP flow in **Traffic** and select **Download PCAP**. Operators and admins have pcap.download by default. Downloads are audited. Protect the file because it may contain private data. The sensor must have recorded precise flow times. Rotation can remove earlier packets. Each download is limited to 64 MiB.

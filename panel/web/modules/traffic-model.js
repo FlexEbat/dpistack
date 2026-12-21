@@ -51,6 +51,7 @@ export function connections(res) {
     if (!e || !e.src_ip || !e.dest_ip) continue;
     const f = e.flow || {};
     rows.push({
+      ...(e.flow_id ? {id: String(e.flow_id)} : {}),
       time: item.time || e.timestamp || "",
       src: e.src_ip,
       sport: e.src_port || 0,

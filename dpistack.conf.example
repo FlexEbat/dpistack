@@ -113,6 +113,10 @@ NTOPNG_PORT=3000
 NTOPNG_RUNTIME=native
 NTOPNG_VERSION=
 PCAP_MAX_MB=100
+# Optional packet ring. Alerts mode misses packets before the first alert.
+PCAP_MODE=off
+PCAP_RING_SIZE=64MiB
+PCAP_RING_FILES=16
 PANEL_ENABLE=yes
 PANEL_CERT=
 PANEL_KEY=

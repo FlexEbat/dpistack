@@ -218,10 +218,17 @@ suricata_render_geoip() {
 
 # suricata_render_yaml -> full suricata.yaml on stdout
 suricata_render_yaml() {
+	local enabled=no conditional=all
+	if [[ "${CONF[PCAP_MODE]:-off}" != off ]]; then
+		enabled=yes
+		conditional="${CONF[PCAP_MODE]}"
+	fi
 	render_template "$SCRIPT_DIR/templates/suricata.yaml.tpl" \
 		"SURICATA_CONF_VERSION=$(suricata_conf_version)" \
 		"HOME_NET=$(suricata_home_net_value)" \
 		"STATS_INTERVAL=${CONF[STATS_INTERVAL_SEC]:-30}" \
+		"RING_ENABLED=$enabled" "RING_CONDITIONAL=$conditional" \
+		"RING_SIZE=$(store_quantity size "${CONF[PCAP_RING_SIZE]:-64MiB}" bytes)" "RING_FILES=${CONF[PCAP_RING_FILES]:-16}" \
 		"EVE_LOG_BLOCK=$(suricata_render_eve_log_block)" \
 		"RULE_FILES_EXTRA=$(suricata_render_rule_files_extra)" \
 		"AF_PACKET_BLOCK=$(suricata_render_af_packet_block)" \
@@ -604,6 +611,10 @@ suricata_mode_files_apply() {
 }
 
 step_suricata_check() {
+	if [[ "${CONF[PCAP_MODE]:-off}" != off ]]; then
+		[[ -d "$(path_pcap_ring)" && ! -L "$(path_pcap_ring)" && "$(stat -c %a "$(path_pcap_ring)")" == 700 ]] || return 1
+		command -v tcpdump >/dev/null 2>&1 || return 1
+	fi
 	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == tunnel ]]; then
 		tunnel_owned || return 1
 	fi
@@ -758,13 +769,29 @@ step_suricata_apply() {
 	fi
 }
 
+suricata_prepare_ring() {
+	[[ "${CONF[PCAP_MODE]:-off}" != off ]] || return 0
+	local ring parent
+	ring=$(path_pcap_ring)
+	parent=$(dirname "$ring")
+	[[ ! -L "$ring" && ! -L "$parent" ]] || return 1
+	run mkdir -p "$parent" || return 1
+	run install -d -m 0700 "$ring" || return 1
+	run chown --reference="$parent" "$ring" || return 1
+	run chmod 00700 "$ring" || return 1
+}
+
 suricata_apply_config() {
+	if [[ "${CONF[PCAP_MODE]:-off}" != off ]] && ! command -v tcpdump >/dev/null 2>&1; then
+		pkg_install tcpdump || return 1
+	fi
 	if [[ "${CONF[SURICATA_MODE]:-ids}" == ids ]] && ! command -v ethtool >/dev/null 2>&1; then
 		pkg_install ethtool || echo "warning: ethtool is unavailable, the panel cannot show live packet offloads" >&2
 	fi
 	if docker_wanted suricata; then
 		runtime_release_native "$SURICATA_UNIT" || return 1
 		suricata_log_access || return 1
+		suricata_prepare_ring || return 1
 		suricata_ensure_threshold || return 1
 		write_rendered_file "$(path_suricata_yaml)" "$(suricata_render_yaml)" || return 1
 		write_rendered_file "$(path_suricata_logrotate)" "$(suricata_render_logrotate)" || return 1
@@ -789,6 +816,7 @@ suricata_apply_config() {
 		;;
 	esac
 
+	suricata_prepare_ring || return 1
 	local yaml_path logrotate_path
 	yaml_path=$(path_suricata_yaml)
 	logrotate_path=$(path_suricata_logrotate)
