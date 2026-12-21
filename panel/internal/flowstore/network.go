@@ -137,7 +137,7 @@ func (s *Store) Network(ctx context.Context, q TrafficQuery, segments string, li
 	week := q.To.AddDate(0, 0, -7).UnixNano()
 	alerts := map[string]map[string]int{}
 	var rows []*trafficRow
-	budget := 96 << 20
+	budget := reportBudget
 	consume := func(ts int64, raw []byte) error {
 		budget -= len(raw) + 1024
 		if budget < 0 {

@@ -26,6 +26,10 @@ setup() {
 	# alerts the way the real engine would for them; writes only to -l.
 	cat >"$FAKE_BIN/suricata" <<'FAKE'
 #!/usr/bin/env bash
+if [[ "$1" == "-T" && "$4" == "-S" && "$5" == */check.rules ]]; then
+	cat "$5" >>"$FAKE_LOG"
+	exit "${FAKE_KEYWORD_RC:-0}"
+fi
 [[ "$1" == "-r" ]] || exit 0
 yaml="" logdir=""
 while [[ $# -gt 0 ]]; do
@@ -419,4 +423,14 @@ NET
 	grep -Fxq -- '--failure check' "$FAKE_LOG"
 	"$CTL" test delivery-log --json | jq -e '.[0].status=="pass"'
 	grep -Fxq -- '--test-channel log' "$FAKE_LOG"
+}
+
+@test "nDPI tests the installed plugin by parsing a required keyword" {
+	: >"$PLUGIN"
+	run "$CTL" test ndpi --json
+	[ "$status" -eq 0 ]
+	jq -e '.[0].status=="pass"' <<<"$output"
+	grep -q 'ndpi-protocol:BitTorrent' "$FAKE_LOG"
+	FAKE_KEYWORD_RC=1 run "$CTL" test ndpi --json
+	[ "$status" -eq 1 ]
 }

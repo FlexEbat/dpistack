@@ -95,7 +95,11 @@ func (s *server) trafficReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q.From, q.To = from, to
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	ctx, cancel := s.beginReport(w, r)
+	if cancel == nil {
+		writeError(w, 503, "traffic unavailable")
+		return
+	}
 	defer cancel()
 	s.networkSettings(ctx, &q)
 	out, err := s.cfg.Store.Traffic(ctx, q)
@@ -108,6 +112,20 @@ func (s *server) trafficReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, out)
+}
+
+// Bound the combined memory use of Traffic and Network on a single sensor.
+// Waiting for another report consumes the same deadline as the query.
+func (s *server) beginReport(w http.ResponseWriter, r *http.Request) (context.Context, func()) {
+	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(time.Minute))
+	select {
+	case s.reportSlot <- struct{}{}:
+		return ctx, func() { <-s.reportSlot; cancel() }
+	case <-ctx.Done():
+		cancel()
+		return nil, nil
+	}
 }
 
 func validTrafficParams(v url.Values) bool {

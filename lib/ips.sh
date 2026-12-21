@@ -192,10 +192,12 @@ ips_last_blocked() {
 		echo '[]'
 		return 0
 	}
-	tail -c 8388608 "$eve" 2>/dev/null | grep -F '"blocked"' |
+	local blocked
+	blocked=$(tail -c 8388608 "$eve" 2>/dev/null | grep -F '"blocked"' |
 		jq -cR 'fromjson? | select(.event_type == "alert" and .alert.action == "blocked")
 			| {time: .timestamp, src: .src_ip, dest: .dest_ip, proto: .proto, sid: .alert.signature_id, msg: .alert.signature}' 2>/dev/null |
-		tail -n "$IPS_BLOCKED_SHOW" | jq -sc 'reverse' 2>/dev/null || echo '[]'
+		tail -n "$IPS_BLOCKED_SHOW" | jq -sc 'reverse' 2>/dev/null) || blocked='[]'
+	printf '%s\n' "$blocked"
 }
 
 # ips_checks <mode> <method> <pending> <remaining> - the readiness list as a

@@ -268,3 +268,10 @@ fixture_rules() {
 	run "$CTL" ips test --json --rule-stdin --sid 1 <<<"$draft"
 	[ "$status" -eq 5 ]
 }
+
+@test "direct IPS status with no blocked packets returns exactly one document" {
+	echo '{"event_type":"flow"}' >"$EVE"
+	run bash "$REPO_DIR/install.sh" ips status --json
+	[ "$status" -eq 0 ]
+	jq -se 'length == 1 and .[0].blocked == []' <<<"$output"
+}

@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"encoding/csv"
 	"encoding/json"
 	"errors"
@@ -41,7 +40,11 @@ func (s *server) networkReport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid network range")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	ctx, cancel := s.beginReport(w, r)
+	if cancel == nil {
+		writeError(w, 503, "network unavailable")
+		return
+	}
 	defer cancel()
 	q := flowstore.TrafficQuery{From: from, To: to}
 	segments := s.networkSettings(ctx, &q)

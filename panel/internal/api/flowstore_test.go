@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -138,5 +139,21 @@ func TestTrafficWithoutStore(t *testing.T) {
 	var body map[string]bool
 	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &body) != nil || len(body) != 1 || body["available"] || !strings.Contains(w.Body.String(), `"available"`) {
 		t.Fatalf("missing live fallback signal: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestReportWaitCancellation(t *testing.T) {
+	s := &server{reportSlot: make(chan struct{}, 1)}
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("GET", "/", nil)
+	_, release := s.beginReport(w, r)
+	ctx, cancel := context.WithCancel(r.Context())
+	cancel()
+	if _, done := s.beginReport(w, r.WithContext(ctx)); done != nil {
+		t.Fatal("canceled waiter acquired busy report slot")
+	}
+	release()
+	if len(s.reportSlot) != 0 {
+		t.Fatal("report slot leaked")
 	}
 }
