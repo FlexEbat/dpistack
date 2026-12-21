@@ -228,6 +228,7 @@ for (const [w, h] of WIDTHS) {
         if (share !== "91.9%") problems.push(`traffic: encrypted byte share at ${w}px is ${share}`);
         await page.click("#traffic-body tr.clickable td:first-child");
         await page.waitForSelector("#traffic-detail .pivot-chip", { visible: true });
+        await page.waitForFunction(() => document.querySelector("#traffic-detail").innerText.includes("Packet capture is off."));
         const covered = await page.evaluate(() => {
           const header = document.querySelector("#overview > header");
           const edge = getComputedStyle(header).position === "sticky" ? header.getBoundingClientRect().bottom : 0;

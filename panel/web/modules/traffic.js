@@ -138,7 +138,7 @@ function renderDetail(state, data, area, pick) {
   if (d.domains.length) area.append(table(["Domain", "Seen via", "Times"], d.domains.map((x) => ({ values: [x.domain, x.via.join(", "), x.count] }))));
 }
 
-function renderTab(tab, v, area, pick, geo) {
+function renderTab(tab, v, area, pick, geo, selectFlow) {
   const rows = (list) => list.slice(0, SHOWN);
   const more = (list) => (list.length > SHOWN ? el("p", "muted", `Showing ${SHOWN} of ${list.length}; use the filter to narrow the list.`) : null);
   let list;
@@ -177,8 +177,8 @@ function renderTab(tab, v, area, pick, geo) {
               const far = remoteEnd(c.src, c.dst);
               const line = el("span", "muted geo-line");
               if (far) geoLines.push([far, line]);
-              return { values: [when(c.time), endpoint(c.src, c.sport), endpoint(c.dst, c.dport), line, c.proto, c.app, humanBytes(c.sent), humanBytes(c.received), c.age + " s"] };
-            }),
+              return { key: c.id && c, values: [when(c.time), endpoint(c.src, c.sport), endpoint(c.dst, c.dport), line, c.proto, c.app, humanBytes(c.sent), humanBytes(c.received), c.age + " s"] };
+            }), selectFlow,
           )
         : el("p", "muted empty", "No connection matches.");
   }
@@ -202,6 +202,12 @@ function live(api, els, onError) {
   let ntopng = "";
   const state = { tab: "devices", text: "", device: "", external: false };
 
+  const selectedFlow = el("div", "");
+  function selectFlow(c) {
+    selectedFlow.replaceChildren(el("strong", "mono", `${c.id} · ${c.proto}`), action("Close", () => selectedFlow.replaceChildren()));
+    packetControls(api, selectedFlow, {ID:c.id, Time:c.time, Proto:c.proto}, els.canDownload, onError);
+  }
+
   function draw() {
     const v = view(data, state);
     renderNotes(v, els.notes, v.avail.ready ? ntopng : "");
@@ -214,7 +220,9 @@ function live(api, els, onError) {
     }
     for (const b of els.tabs.querySelectorAll("button[data-tab]")) b.setAttribute("aria-pressed", String(b.dataset.tab === state.tab));
     renderDetail(state, data, els.detail, pick);
-    renderTab(state.tab, v, els.body, pick, els.geo);
+    if (state.tab === "connections") { els.detail.hidden = false; els.detail.append(selectedFlow); }
+    else selectedFlow.replaceChildren();
+    renderTab(state.tab, v, els.body, pick, els.geo, selectFlow);
   }
 
   function pick(ip) {
@@ -306,10 +314,65 @@ export function tlsFlags(tls, now = Date.now()) {
   else if (expiry <= now+30*86400000) flags.push("Expires within 30 days");
   return flags;
 }
-function flowDetail(f,area) {
+export function packetReference(f) {
+  if (!/^[1-9]\d{0,19}$/.test(f.ID) || !Number.isFinite(Date.parse(f.Time)) || !/^(TCP|UDP)$/i.test(f.Proto)) return null;
+  return {flow_id:String(f.ID), time:f.Time};
+}
+
+async function packetControls(api, area, flow, allowed, onError) {
+  const box = el("div", "toolbar");
+  const status = el("span", "muted");
+  status.setAttribute("role", "status");
+  box.append(status);
+  area.append(box);
+  try {
+    const ring = await api("/api/pcap");
+    if (ring.mode === "off") {
+      status.textContent = "Packet capture is off.";
+      return;
+    }
+    box.prepend(el("strong", "", ring.mode === "alerts" ? "Packets from the alert onward" : "All packets"), humanBytes(ring.capacity));
+    if (!ring.files) {
+      status.textContent = "No packets retained yet.";
+      return;
+    }
+    box.append(el("span", "", "Oldest packet"), when(new Date(ring.oldest * 1000).toISOString()));
+    const ref = packetReference(flow);
+    if (!allowed || !ref) {
+      status.textContent = allowed ? "Select a recorded TCP or UDP flow." : "Packet download permission required.";
+      return;
+    }
+    const button = action("Download PCAP", async () => {
+      button.disabled = true;
+      status.textContent = "Extracting packets…";
+      try {
+        const blob = await api("/api/pcap", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(ref)});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `flow-${ref.flow_id}.pcap`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+        status.textContent = humanBytes(blob.size);
+      } catch (error) {
+        status.textContent = error.message;
+        if (error.status === 401) onError(error);
+      } finally {
+        button.disabled = false;
+      }
+    });
+    box.append(button, el("small", "muted", "Downloads are audited and may contain sensitive data."));
+  } catch (error) {
+    status.textContent = "Packet capture status unavailable.";
+    if (error.status === 401) onError(error);
+  }
+}
+
+function flowDetail(f,area,api,els,onError) {
   const title = el("div","toolbar");
   title.append(el("strong","mono",`${f.ID || "—"} · ${f.Proto}`),pivot("ip",f.Src),String(f.Sport),"→",pivot("ip",f.Dst),String(f.Dport),pivot("app",f.App),f.DPI ? "nDPI" : "",action("Close",()=>area.replaceChildren()));
   area.replaceChildren(title);
+  packetControls(api, area, f, els.canDownload, onError);
   const line = (label,value) => {
     const row = el("p","");
     row.append(el("strong","",label)," · ",value || "—");
@@ -561,7 +624,7 @@ function retained(api, els, onError, info) {
     else {
       const wrap=el("div","traffic-table");
       const render = count => {
-        wrap.replaceChildren(table(selected.heads, selected.rows.slice(0, count), f => flowDetail(f, els.detail)));
+        wrap.replaceChildren(table(selected.heads, selected.rows.slice(0, count), f => flowDetail(f, els.detail, api, els, onError)));
         if (count < selected.rows.length) wrap.append(action("Show more", () => render(count + SHOWN)));
       };
       render(SHOWN);

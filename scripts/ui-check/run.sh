@@ -26,6 +26,7 @@ printf '%s\n' '$argon2id$v=19$m=16384,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA$06P4n5MT+1p
 cat >"$work/ctl" <<'STUB'
 #!/bin/sh
 case "$*" in
+*pcap*status*) echo '{"mode":"off"}' ;;
 *exceptions*mark*) cat >/dev/null; echo "[]" ;;
 *settings*list*) cat "$(dirname "$0")/settings.json" ;;
 *alerts*deliveries*) echo '{"deliveries":[]}' ;;

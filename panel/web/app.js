@@ -55,6 +55,10 @@ async function api(path, options = {}) {
     headers["X-CSRF-Token"] = cookie("dpistack_csrf");
   }
   const res = await fetch(path, { ...options, headers });
+  if (res.ok && path === "/api/pcap" && options.method === "POST") {
+    if (res.headers.get("Content-Type") !== "application/vnd.tcpdump.pcap") throw new Error("packet export unavailable");
+    return res.blob();
+  }
   const body = await (path.startsWith("/api/eve?") ? res.text().then(parseLive) : res.json()).catch(() => ({}));
   if (!res.ok) {
     const err = new Error(body.error || `Error ${res.status}`);
@@ -292,6 +296,7 @@ const SCREENS = {
     startTraffic(
       api,
       {
+        canDownload: me.perms.includes("pcap.download"),
         period: $("traffic-period"),
         from: $("traffic-from"),
         to: $("traffic-to"),

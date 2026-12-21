@@ -145,6 +145,9 @@ schema_init() {
 	_schema_add 'CAPTURE_BLOCK_SIZE|int|0|0..67108864|advanced|capture|suricata|light|no'
 	_schema_add 'CAPTURE_CPUS|free|||advanced|capture|suricata|light|no'
 	_schema_add 'NIC_OFFLOADS_OFF|enum|no|yes,no|advanced|capture|suricata|light|no'
+	_schema_add 'PCAP_MODE|enum|off|off,alerts,all|advanced|capture|suricata|light|no'
+	_schema_add 'PCAP_RING_SIZE|size|64MiB||advanced|capture|suricata|light|no'
+	_schema_add 'PCAP_RING_FILES|int|16|2..256|advanced|capture|suricata|light|no'
 	_schema_add 'PCAP_MAX_MB|int|100|1..2048|advanced|capture|suricata|light|no'
 	_schema_add 'FLOW_MEMCAP|free|128mb||advanced|capture|suricata|light|no'
 	_schema_add 'STREAM_MEMCAP|free|64mb||advanced|capture|suricata|light|no'
@@ -313,7 +316,7 @@ schema_depends_init() {
 	_schema_depend 'SURICATA_ENABLE=yes NDPI_ENABLE=yes' 'NDPI_*'
 	_schema_depend 'SURICATA_ENABLE=yes RULES_ENABLE=yes' 'RULES_*'
 	_schema_depend 'SURICATA_ENABLE=yes' SURICATA_RUNTIME SURICATA_SOURCE SURICATA_VERSION SURICATA_MODE IFACES \
-		BPF_FILTER 'CAPTURE_*' NIC_OFFLOADS_OFF PCAP_MAX_MB FLOW_MEMCAP STREAM_MEMCAP STREAM_REASSEMBLY_MEMCAP HOME_NET EVE_SYSLOG EVE_REDIS EVE_ROTATE EVE_KEEP EVE_MAX_SIZE_MB STATS_INTERVAL_SEC 'TEST_*'
+		BPF_FILTER 'CAPTURE_*' NIC_OFFLOADS_OFF 'PCAP_*' FLOW_MEMCAP STREAM_MEMCAP STREAM_REASSEMBLY_MEMCAP HOME_NET EVE_SYSLOG EVE_REDIS EVE_ROTATE EVE_KEEP EVE_MAX_SIZE_MB STATS_INTERVAL_SEC 'TEST_*'
 	_schema_depend '' EVEBOX_ENABLE NTOPNG_ENABLE PANEL_ENABLE NODE_EXPORTER_ENABLE GRAFANA_ENABLE WATCH_ENABLE METRICS_BACKEND
 	_schema_depend 'EVEBOX_ENABLE=yes EVEBOX_DB=elasticsearch' EVEBOX_ES_URL
 	_schema_depend 'EVEBOX_ENABLE=yes' 'EVEBOX_*'
@@ -450,7 +453,11 @@ store_quantity() {
 	*) return 1 ;;
 	esac
 	((n <= 9223372036854775807 / factor)) || return 1
-	printf '%s%s\n' "$n" "$suffix"
+	if [[ "${3:-}" == bytes ]]; then
+		echo "$((n * factor))"
+	else
+		printf '%s%s\n' "$n" "$suffix"
+	fi
 }
 
 schema_validate_one() {
@@ -474,6 +481,14 @@ schema_validate_one() {
 		return 0
 	fi
 
+	if [[ "$key" == PCAP_RING_SIZE ]]; then
+		local bytes
+		bytes=$(store_quantity size "$value" bytes) || bytes=0
+		if ((bytes < 4194304 || bytes > 1073741824)); then
+			echo "PCAP_RING_SIZE: use 4 MiB to 1 GiB per file"
+			return 1
+		fi
+	fi
 	case "$type" in
 	duration | size)
 		if ! store_quantity "$type" "$value" >/dev/null; then
@@ -742,6 +757,7 @@ schema_effective() {
 # One line per release: "version: KEY KEY ...". Add the keys of a release when
 # it is cut.
 SCHEMA_SINCE_TABLE="
+0.138.0: PCAP_MODE PCAP_RING_SIZE PCAP_RING_FILES
 0.137.0: NET_SEGMENTS SNMP_CREDENTIALS
 0.52.0: ALERT_WEBHOOK_FORMAT ALERT_SYSLOG_TARGET ALERT_SYSLOG_PROTO DETECT_NOTIFY DETECT_NOTIFY_SEVERITY DETECT_NOTIFY_CHANNELS DETECT_NOTIFY_MAX_PER_HOUR DETECT_NOTIFY_DEDUP_MIN
 0.54.0: CAPTURE_THREADS CAPTURE_TPACKET CAPTURE_RING_SIZE CAPTURE_BLOCK_SIZE CAPTURE_CPUS NIC_OFFLOADS_OFF FLOW_MEMCAP STREAM_MEMCAP STREAM_REASSEMBLY_MEMCAP

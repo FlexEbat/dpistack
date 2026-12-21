@@ -117,7 +117,154 @@ cmd_pcap() {
 	local sub="${1:-}"
 	[[ $# -eq 0 ]] || shift
 	case "$sub" in
+	status)
+		[[ $# == 1 && "$1" == --json ]] || fail 2 "pcap status --json"
+		pcap_ring status
+		;;
+	export)
+		[[ $# == 0 ]] || fail 2 "pcap export takes JSON on stdin"
+		pcap_ring export
+		;;
 	analyze) pcap_analyze "$@" ;;
-	*) fail 2 "pcap: analyze <file> [--json]" ;;
+	*) fail 2 "pcap: status --json | export | analyze <file> [--json]" ;;
 	esac
+}
+
+# No caller-controlled paths or filter syntax. tcpdump reads an already open
+# file. Its classic pcap output is clipped to the inclusive EVE timestamps.
+pcap_ring() {
+	local mode size count
+	mode=$(conf_get PCAP_MODE off)
+	size=$(conf_get PCAP_RING_SIZE 64MiB)
+	count=$(conf_get PCAP_RING_FILES 16)
+	pcap_ring_valid "$mode" "$size" "$count" || fail 3 "invalid packet ring settings"
+	[[ "$(conf_get SURICATA_ENABLE yes)" == yes ]] || mode=off
+	timeout -k 2 20 python3 -I - "$1" "$(path_pcap_ring)" "$mode" "$(store_quantity size "$size" bytes)" "$((10#$count))" 3<&0 <<'PY'
+import ipaddress, json, os, re, stat, struct, subprocess, sys
+
+action, directory, mode, size, count = sys.argv[1:]
+capacity = int(size) * int(count)
+limit = 64 * 1024 * 1024
+magic = {b'\xd4\xc3\xb2\xa1': ('<', 1000), b'\xa1\xb2\xc3\xd4': ('>', 1000),
+         b'\x4d\x3c\xb2\xa1': ('<', 1), b'\xa1\xb2\x3c\x4d': ('>', 1)}
+
+def request():
+    with os.fdopen(3, 'rb') as src:
+        body = src.read(2049)
+    if len(body) > 2048:
+        raise ValueError()
+    v = json.loads(body)
+    if not isinstance(v, dict) or set(v) != {'src','dst','sport','dport','proto','start','end'}:
+        raise ValueError()
+    proto = v['proto']
+    if proto not in ('TCP','UDP') or any(type(v[k]) is not int or not 1 <= v[k] <= 65535 for k in ('sport','dport')):
+        raise ValueError()
+    if any(type(v[k]) is not int for k in ('start','end')) or not 0 < v['start'] <= v['end'] < 2**63:
+        raise ValueError()
+    if any(not isinstance(v[k],str) or '%' in v[k] for k in ('src','dst')):
+        raise ValueError()
+    a, b = ipaddress.ip_address(v['src']), ipaddress.ip_address(v['dst'])
+    if a.version != b.version:
+        raise ValueError()
+    def direction(src, sport, dst, dport):
+        return f'(src host {src} and src port {sport} and dst host {dst} and dst port {dport})'
+    forward = direction(a, v['sport'], b, v['dport'])
+    reverse = direction(b, v['dport'], a, v['sport'])
+    return v['start'], v['end'], f'{proto.lower()} and ({forward} or {reverse})'
+
+def ring():
+    if mode == 'off':
+        return
+    try:
+        fd = os.open(directory, os.O_DIRECTORY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        return
+    try:
+        files = []
+        for name in os.listdir(fd):
+            m = re.fullmatch(r'flow\.pcap\.([0-9]{1,10})\.([0-9]{1,6})',name)
+            if m:
+                files.append((int(m[1]),int(m[2]),name))
+        for _, _, name in sorted(files)[-int(count):]:
+            try:
+                f = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+            except FileNotFoundError:
+                continue
+            with os.fdopen(f, 'rb', buffering=0) as src:
+                st = os.fstat(f)
+                if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_size < 40:
+                    continue
+                hdr = src.read(40)
+                if hdr[:4] not in magic:
+                    continue
+                endian, scale = magic[hdr[:4]]
+                sec, frac = struct.unpack_from(endian+'II',hdr,24)
+                src.seek(0)
+                yield src, sec*10**9 + frac*scale, st.st_size
+    finally:
+        os.close(fd)
+
+def export(start, end, expr):
+    data = bytearray()
+    for src, _, _ in ring():
+        with subprocess.Popen(['tcpdump','-nn','-r','-','-w','-',expr], stdin=src,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as p:
+            try:
+                head = p.stdout.read(24)
+                if len(head) != 24 or head[:4] not in magic:
+                    raise OSError()
+                endian, scale = magic[head[:4]]
+                while True:
+                    rec = p.stdout.read(16)
+                    if not rec:
+                        break
+                    sec, frac, length, original = struct.unpack(endian+'IIII',rec)
+                    if length > 262144 or length > original:
+                        raise OSError()
+                    packet = p.stdout.read(length)
+                    if len(packet) != length:
+                        raise OSError()
+                    if not start <= sec*10**9 + frac*scale <= end:
+                        continue
+                    if not data:
+                        data.extend(head)
+                    elif data[:24] != head:
+                        raise OSError()
+                    if len(data)+16+length > limit:
+                        sys.exit(6)
+                    data.extend(rec)
+                    data.extend(packet)
+                if p.wait():
+                    raise OSError()
+            finally:
+                if p.poll() is None:
+                    p.kill()
+    if not data:
+        sys.exit(4)
+    sys.stdout.buffer.write(data)
+
+try:
+    if action == 'status':
+        oldest, used, files = None, 0, 0
+        for _, ts, length in ring():
+            oldest = ts if oldest is None else min(ts,oldest)
+            used += length
+            files += 1
+        print(json.dumps(dict(mode=mode,capacity=capacity,files=files,used=used,
+                              oldest=oldest//10**9 if oldest else None)))
+    else:
+        if mode == 'off':
+            sys.exit(4)
+        export(*request())
+except (ValueError,TypeError,KeyError,RecursionError):
+    sys.exit(5)
+except (OSError,struct.error):
+    sys.exit(1)
+PY
+}
+
+pcap_ring_valid() {
+	schema_validate_one PCAP_MODE "$1" >/dev/null &&
+		schema_validate_one PCAP_RING_SIZE "$2" >/dev/null &&
+		schema_validate_one PCAP_RING_FILES "$3" >/dev/null
 }

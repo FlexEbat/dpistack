@@ -1001,7 +1001,7 @@ require_root() {
 
 # The verbs that act on an installed system (section 4.5). `status` and
 # `reconfigure` also exist as installer commands: see dispatch_ctl.
-CTL_VERBS=(assets status start stop restart reload logs config-read config-write config-revert settings
+CTL_VERBS=(pcap assets status start stop restart reload logs config-read config-write config-revert settings
 	reconfigure rules-update rules-sources rules-group rules-sid rules-search capture iface mode
 	mode-confirm mode-rollback fw panel-passwd test health runtime users backup tls diagnose version self-update update update-keys migrate help rules config info)
 
@@ -3146,7 +3146,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.137.0"
+DPISTACK_VERSION="0.138.0"
 
 : "${DRY_RUN:=0}"
 
@@ -3574,7 +3574,7 @@ config_set_kv() {
 	# config_set_kv <key> <value>
 	# Routes to CONF or SECRETS depending on the schema.
 	local key="$1" value="$2"
-	if [[ "$key" == FLOW_STORE_DAYS || "$key" == FLOW_STORE_MAX ]]; then
+	if [[ "$key" == FLOW_STORE_DAYS || "$key" == FLOW_STORE_MAX || "$key" == PCAP_RING_SIZE ]]; then
 		value=$(store_quantity "${SCHEMA_TYPE[$key]}" "$value" || printf '%s' "$value")
 	fi
 	if schema_known "$key" && schema_is_secret "$key"; then
@@ -4163,7 +4163,7 @@ MODE_ROLLBACK_UNIT="dpistack-mode-rollback"
 RULES_SEARCH_MAX=50
 
 # Every verb that ctl_dispatch knows, for "did you mean" and for completion.
-CTL_ALL_VERBS=(assets snmp status start stop restart reload logs config-read config-write config-revert config-history
+CTL_ALL_VERBS=(pcap assets snmp status start stop restart reload logs config-read config-write config-revert config-history
 	settings self-update update migrate reconfigure rules-update rules-sources rules-group rules-sid rules-search rules-stats
 	rules-history rules-describe rules-find rules-facets rules-local exceptions alerts geoip tokens security capture iface mode
 	mode-confirm ips fw panel-passwd test health diagnose runtime users backup tls version help rules config info)
@@ -4226,6 +4226,7 @@ Usage: dpistack <command> [arguments]
                                      replays a shipped pcap offline and reports which rules would drop
   ips block|allow list [--json] | add <addr[/prefix]> [--days N|--never] [--note T] | remove <addr|sid> | prune
                                      blocked and allowed hosts (rules in local.rules)
+  pcap status --json | export        packet ring metadata or a single flow from stdin
   pcap analyze <file> [--json]       replay a capture of yours with the live rules: alerts and application protocols
   report daily|weekly [--date YYYY-MM-DD] [--json]   traffic, applications, devices and alerts of a day or of 7 days
   devices [--json]                   the private addresses seen, first and last day
@@ -5032,7 +5033,7 @@ settings_stage() {
 		if schema_is_secret "$key"; then
 			fail 3 "$key: a secret, changed with the settings secret command"
 		fi
-		if [[ "$key" == FLOW_STORE_DAYS || "$key" == FLOW_STORE_MAX ]]; then
+		if [[ "$key" == FLOW_STORE_DAYS || "$key" == FLOW_STORE_MAX || "$key" == PCAP_RING_SIZE ]]; then
 			value=$(store_quantity "${SCHEMA_TYPE[$key]}" "$value" || printf '%s' "$value")
 		fi
 		awk -v k="$key" -v v="$value" 'BEGIN{done=0} index($0, k "=")==1 {print k "=" v; done=1; next} {print} END{if(!done) print k "=" v}' \
@@ -6408,7 +6409,7 @@ cmd_runtime() {
 
 # --- users, roles and permissions (users and roles) ---
 
-USERS_PERMS=(view events.ack tests.run components.control rules.edit settings.edit configs.edit ips.manage backup.manage update.manage audit.view users.manage assets.edit)
+USERS_PERMS=(view events.ack tests.run components.control rules.edit settings.edit configs.edit ips.manage backup.manage update.manage audit.view users.manage assets.edit pcap.download)
 USERS_ROLES=(viewer analyst operator admin custom)
 
 # users_presets - the permissions of every role as one JSON object. The panel
@@ -6420,7 +6421,7 @@ users_presets() {
 	jq -nc --argjson all "$all" '{
 		viewer: ["view"],
 		analyst: ["view","events.ack","tests.run","audit.view","assets.edit"],
-		operator: ["view","events.ack","tests.run","audit.view","components.control","rules.edit","assets.edit"],
+		operator: ["view","events.ack","tests.run","audit.view","components.control","rules.edit","assets.edit","pcap.download"],
 		admin: $all}'
 }
 
@@ -7487,6 +7488,7 @@ audit_wanted() {
 	local sub="${2:-}"
 	case "$1" in
 	assets) [[ "$sub" == tag ]] ;;
+	pcap) [[ "$sub" == export ]] ;;
 	start | stop | restart | reload | config-write | config-revert | self-update | update | reconfigure | rules-update | rules-group | rules-sid | mode-confirm | mode-rollback | fw | panel-passwd) return 0 ;;
 	test) [[ "$sub" != list && "$sub" != history ]] ;;
 	settings) [[ "$sub" == set || "$sub" == secret || ("$sub" == profile && "${3:-}" =~ ^(save|delete|apply)$) ]] ;;
@@ -10218,6 +10220,9 @@ declare -gA KEY_HINT=(
 	[CAPTURE_BLOCK_SIZE]='Block size of the v3 ring in bytes. 0: Suricata default; otherwise a multiple of 4096 from 32768.'
 	[CAPTURE_CPUS]='CPUs for the detection worker threads, for example 2-5,8. Empty: the system decides.'
 	[NIC_OFFLOADS_OFF]='Switch off GRO, LRO, GSO and TSO on the capture interfaces before each start of Suricata. They merge packets and hurt reassembly and detection. Needs the native runtime.'
+	[PCAP_MODE]='Capture packets in a private ring. Off by default. Alerts keeps packets from the alert onward. All includes earlier packets and may store sensitive data.'
+	[PCAP_RING_SIZE]='Limit per packet file, from 4 MiB to 1 GiB. Multiply by the file count to plan disk space.'
+	[PCAP_RING_FILES]='Keep 2 to 256 packet files. Older files rotate out as the ring fills.'
 	[PCAP_MAX_MB]='Largest capture file, in megabytes, that dpistack pcap analyze accepts.'
 	[FLOW_MEMCAP]='Memory for the flow table, for example 512mb or 1gb. Raise it when stats show flow memcap hits.'
 	[STREAM_MEMCAP]='Memory for TCP stream tracking, for example 256mb. Raise it when stats show stream memcap hits.'
@@ -11137,7 +11142,7 @@ menu_key_skipped() {
 	CAPTURE_TUNNEL_*)
 		[[ "$suri" == "$n" || "${CONF[CAPTURE_TOPOLOGY]:-local}" != tunnel ]] && return 0
 		;;
-	SURICATA_RUNTIME | SURICATA_SOURCE | SURICATA_VERSION | SURICATA_MODE | IFACES | BPF_FILTER | CAPTURE_* | NIC_OFFLOADS_OFF | PCAP_MAX_MB | FLOW_MEMCAP | STREAM_MEMCAP | STREAM_REASSEMBLY_MEMCAP | HOME_NET | \
+	SURICATA_RUNTIME | SURICATA_SOURCE | SURICATA_VERSION | SURICATA_MODE | IFACES | BPF_FILTER | CAPTURE_* | NIC_OFFLOADS_OFF | PCAP_* | FLOW_MEMCAP | STREAM_MEMCAP | STREAM_REASSEMBLY_MEMCAP | HOME_NET | \
 		EVE_SYSLOG | EVE_REDIS | EVE_ROTATE | EVE_KEEP | STATS_INTERVAL_SEC | TEST_*)
 		[[ "$suri" == "$n" ]] && return 0
 		;;
@@ -12995,6 +13000,7 @@ path_suricata_threshold() { echo "${DPISTACK_ROOT}/etc/suricata/threshold.config
 path_suricata_local_rules() { echo "${DPISTACK_ROOT}/etc/suricata/rules/local.rules"; }
 path_suricata_ruleset() { echo "${DPISTACK_ROOT}/var/lib/suricata/rules/suricata.rules"; }
 path_suricata_test_rules() { echo "${DPISTACK_ROOT}/var/lib/suricata/rules/dpistack-test.rules"; }
+path_pcap_ring() { echo "${DPISTACK_ROOT}/var/log/suricata/pcap"; }
 path_suricata_eve_json() { echo "${DPISTACK_ROOT}/var/log/suricata/eve.json"; }
 path_suricata_logrotate() { echo "${DPISTACK_ROOT}/etc/logrotate.d/suricata"; }
 path_ndpi_src_dir() { echo "${DPISTACK_ROOT}/usr/local/src/dpistack-ndpi"; }
@@ -13148,9 +13154,156 @@ cmd_pcap() {
 	local sub="${1:-}"
 	[[ $# -eq 0 ]] || shift
 	case "$sub" in
+	status)
+		[[ $# == 1 && "$1" == --json ]] || fail 2 "pcap status --json"
+		pcap_ring status
+		;;
+	export)
+		[[ $# == 0 ]] || fail 2 "pcap export takes JSON on stdin"
+		pcap_ring export
+		;;
 	analyze) pcap_analyze "$@" ;;
-	*) fail 2 "pcap: analyze <file> [--json]" ;;
+	*) fail 2 "pcap: status --json | export | analyze <file> [--json]" ;;
 	esac
+}
+
+# No caller-controlled paths or filter syntax. tcpdump reads an already open
+# file. Its classic pcap output is clipped to the inclusive EVE timestamps.
+pcap_ring() {
+	local mode size count
+	mode=$(conf_get PCAP_MODE off)
+	size=$(conf_get PCAP_RING_SIZE 64MiB)
+	count=$(conf_get PCAP_RING_FILES 16)
+	pcap_ring_valid "$mode" "$size" "$count" || fail 3 "invalid packet ring settings"
+	[[ "$(conf_get SURICATA_ENABLE yes)" == yes ]] || mode=off
+	timeout -k 2 20 python3 -I - "$1" "$(path_pcap_ring)" "$mode" "$(store_quantity size "$size" bytes)" "$((10#$count))" 3<&0 <<'PY'
+import ipaddress, json, os, re, stat, struct, subprocess, sys
+
+action, directory, mode, size, count = sys.argv[1:]
+capacity = int(size) * int(count)
+limit = 64 * 1024 * 1024
+magic = {b'\xd4\xc3\xb2\xa1': ('<', 1000), b'\xa1\xb2\xc3\xd4': ('>', 1000),
+         b'\x4d\x3c\xb2\xa1': ('<', 1), b'\xa1\xb2\x3c\x4d': ('>', 1)}
+
+def request():
+    with os.fdopen(3, 'rb') as src:
+        body = src.read(2049)
+    if len(body) > 2048:
+        raise ValueError()
+    v = json.loads(body)
+    if not isinstance(v, dict) or set(v) != {'src','dst','sport','dport','proto','start','end'}:
+        raise ValueError()
+    proto = v['proto']
+    if proto not in ('TCP','UDP') or any(type(v[k]) is not int or not 1 <= v[k] <= 65535 for k in ('sport','dport')):
+        raise ValueError()
+    if any(type(v[k]) is not int for k in ('start','end')) or not 0 < v['start'] <= v['end'] < 2**63:
+        raise ValueError()
+    if any(not isinstance(v[k],str) or '%' in v[k] for k in ('src','dst')):
+        raise ValueError()
+    a, b = ipaddress.ip_address(v['src']), ipaddress.ip_address(v['dst'])
+    if a.version != b.version:
+        raise ValueError()
+    def direction(src, sport, dst, dport):
+        return f'(src host {src} and src port {sport} and dst host {dst} and dst port {dport})'
+    forward = direction(a, v['sport'], b, v['dport'])
+    reverse = direction(b, v['dport'], a, v['sport'])
+    return v['start'], v['end'], f'{proto.lower()} and ({forward} or {reverse})'
+
+def ring():
+    if mode == 'off':
+        return
+    try:
+        fd = os.open(directory, os.O_DIRECTORY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        return
+    try:
+        files = []
+        for name in os.listdir(fd):
+            m = re.fullmatch(r'flow\.pcap\.([0-9]{1,10})\.([0-9]{1,6})',name)
+            if m:
+                files.append((int(m[1]),int(m[2]),name))
+        for _, _, name in sorted(files)[-int(count):]:
+            try:
+                f = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+            except FileNotFoundError:
+                continue
+            with os.fdopen(f, 'rb', buffering=0) as src:
+                st = os.fstat(f)
+                if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_size < 40:
+                    continue
+                hdr = src.read(40)
+                if hdr[:4] not in magic:
+                    continue
+                endian, scale = magic[hdr[:4]]
+                sec, frac = struct.unpack_from(endian+'II',hdr,24)
+                src.seek(0)
+                yield src, sec*10**9 + frac*scale, st.st_size
+    finally:
+        os.close(fd)
+
+def export(start, end, expr):
+    data = bytearray()
+    for src, _, _ in ring():
+        with subprocess.Popen(['tcpdump','-nn','-r','-','-w','-',expr], stdin=src,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as p:
+            try:
+                head = p.stdout.read(24)
+                if len(head) != 24 or head[:4] not in magic:
+                    raise OSError()
+                endian, scale = magic[head[:4]]
+                while True:
+                    rec = p.stdout.read(16)
+                    if not rec:
+                        break
+                    sec, frac, length, original = struct.unpack(endian+'IIII',rec)
+                    if length > 262144 or length > original:
+                        raise OSError()
+                    packet = p.stdout.read(length)
+                    if len(packet) != length:
+                        raise OSError()
+                    if not start <= sec*10**9 + frac*scale <= end:
+                        continue
+                    if not data:
+                        data.extend(head)
+                    elif data[:24] != head:
+                        raise OSError()
+                    if len(data)+16+length > limit:
+                        sys.exit(6)
+                    data.extend(rec)
+                    data.extend(packet)
+                if p.wait():
+                    raise OSError()
+            finally:
+                if p.poll() is None:
+                    p.kill()
+    if not data:
+        sys.exit(4)
+    sys.stdout.buffer.write(data)
+
+try:
+    if action == 'status':
+        oldest, used, files = None, 0, 0
+        for _, ts, length in ring():
+            oldest = ts if oldest is None else min(ts,oldest)
+            used += length
+            files += 1
+        print(json.dumps(dict(mode=mode,capacity=capacity,files=files,used=used,
+                              oldest=oldest//10**9 if oldest else None)))
+    else:
+        if mode == 'off':
+            sys.exit(4)
+        export(*request())
+except (ValueError,TypeError,KeyError,RecursionError):
+    sys.exit(5)
+except (OSError,struct.error):
+    sys.exit(1)
+PY
+}
+
+pcap_ring_valid() {
+	schema_validate_one PCAP_MODE "$1" >/dev/null &&
+		schema_validate_one PCAP_RING_SIZE "$2" >/dev/null &&
+		schema_validate_one PCAP_RING_FILES "$3" >/dev/null
 }
 DPISTACK_BUNDLE_END
 put lib/pending.sh 644 <<'DPISTACK_BUNDLE_END'
@@ -14749,6 +14902,9 @@ schema_init() {
 	_schema_add 'CAPTURE_BLOCK_SIZE|int|0|0..67108864|advanced|capture|suricata|light|no'
 	_schema_add 'CAPTURE_CPUS|free|||advanced|capture|suricata|light|no'
 	_schema_add 'NIC_OFFLOADS_OFF|enum|no|yes,no|advanced|capture|suricata|light|no'
+	_schema_add 'PCAP_MODE|enum|off|off,alerts,all|advanced|capture|suricata|light|no'
+	_schema_add 'PCAP_RING_SIZE|size|64MiB||advanced|capture|suricata|light|no'
+	_schema_add 'PCAP_RING_FILES|int|16|2..256|advanced|capture|suricata|light|no'
 	_schema_add 'PCAP_MAX_MB|int|100|1..2048|advanced|capture|suricata|light|no'
 	_schema_add 'FLOW_MEMCAP|free|128mb||advanced|capture|suricata|light|no'
 	_schema_add 'STREAM_MEMCAP|free|64mb||advanced|capture|suricata|light|no'
@@ -14917,7 +15073,7 @@ schema_depends_init() {
 	_schema_depend 'SURICATA_ENABLE=yes NDPI_ENABLE=yes' 'NDPI_*'
 	_schema_depend 'SURICATA_ENABLE=yes RULES_ENABLE=yes' 'RULES_*'
 	_schema_depend 'SURICATA_ENABLE=yes' SURICATA_RUNTIME SURICATA_SOURCE SURICATA_VERSION SURICATA_MODE IFACES \
-		BPF_FILTER 'CAPTURE_*' NIC_OFFLOADS_OFF PCAP_MAX_MB FLOW_MEMCAP STREAM_MEMCAP STREAM_REASSEMBLY_MEMCAP HOME_NET EVE_SYSLOG EVE_REDIS EVE_ROTATE EVE_KEEP EVE_MAX_SIZE_MB STATS_INTERVAL_SEC 'TEST_*'
+		BPF_FILTER 'CAPTURE_*' NIC_OFFLOADS_OFF 'PCAP_*' FLOW_MEMCAP STREAM_MEMCAP STREAM_REASSEMBLY_MEMCAP HOME_NET EVE_SYSLOG EVE_REDIS EVE_ROTATE EVE_KEEP EVE_MAX_SIZE_MB STATS_INTERVAL_SEC 'TEST_*'
 	_schema_depend '' EVEBOX_ENABLE NTOPNG_ENABLE PANEL_ENABLE NODE_EXPORTER_ENABLE GRAFANA_ENABLE WATCH_ENABLE METRICS_BACKEND
 	_schema_depend 'EVEBOX_ENABLE=yes EVEBOX_DB=elasticsearch' EVEBOX_ES_URL
 	_schema_depend 'EVEBOX_ENABLE=yes' 'EVEBOX_*'
@@ -15054,7 +15210,11 @@ store_quantity() {
 	*) return 1 ;;
 	esac
 	((n <= 9223372036854775807 / factor)) || return 1
-	printf '%s%s\n' "$n" "$suffix"
+	if [[ "${3:-}" == bytes ]]; then
+		echo "$((n * factor))"
+	else
+		printf '%s%s\n' "$n" "$suffix"
+	fi
 }
 
 schema_validate_one() {
@@ -15078,6 +15238,14 @@ schema_validate_one() {
 		return 0
 	fi
 
+	if [[ "$key" == PCAP_RING_SIZE ]]; then
+		local bytes
+		bytes=$(store_quantity size "$value" bytes) || bytes=0
+		if ((bytes < 4194304 || bytes > 1073741824)); then
+			echo "PCAP_RING_SIZE: use 4 MiB to 1 GiB per file"
+			return 1
+		fi
+	fi
 	case "$type" in
 	duration | size)
 		if ! store_quantity "$type" "$value" >/dev/null; then
@@ -15346,6 +15514,7 @@ schema_effective() {
 # One line per release: "version: KEY KEY ...". Add the keys of a release when
 # it is cut.
 SCHEMA_SINCE_TABLE="
+0.138.0: PCAP_MODE PCAP_RING_SIZE PCAP_RING_FILES
 0.137.0: NET_SEGMENTS SNMP_CREDENTIALS
 0.52.0: ALERT_WEBHOOK_FORMAT ALERT_SYSLOG_TARGET ALERT_SYSLOG_PROTO DETECT_NOTIFY DETECT_NOTIFY_SEVERITY DETECT_NOTIFY_CHANNELS DETECT_NOTIFY_MAX_PER_HOUR DETECT_NOTIFY_DEDUP_MIN
 0.54.0: CAPTURE_THREADS CAPTURE_TPACKET CAPTURE_RING_SIZE CAPTURE_BLOCK_SIZE CAPTURE_CPUS NIC_OFFLOADS_OFF FLOW_MEMCAP STREAM_MEMCAP STREAM_REASSEMBLY_MEMCAP
@@ -19148,10 +19317,17 @@ suricata_render_geoip() {
 
 # suricata_render_yaml -> full suricata.yaml on stdout
 suricata_render_yaml() {
+	local enabled=no conditional=all
+	if [[ "${CONF[PCAP_MODE]:-off}" != off ]]; then
+		enabled=yes
+		conditional="${CONF[PCAP_MODE]}"
+	fi
 	render_template "$SCRIPT_DIR/templates/suricata.yaml.tpl" \
 		"SURICATA_CONF_VERSION=$(suricata_conf_version)" \
 		"HOME_NET=$(suricata_home_net_value)" \
 		"STATS_INTERVAL=${CONF[STATS_INTERVAL_SEC]:-30}" \
+		"RING_ENABLED=$enabled" "RING_CONDITIONAL=$conditional" \
+		"RING_SIZE=$(store_quantity size "${CONF[PCAP_RING_SIZE]:-64MiB}" bytes)" "RING_FILES=${CONF[PCAP_RING_FILES]:-16}" \
 		"EVE_LOG_BLOCK=$(suricata_render_eve_log_block)" \
 		"RULE_FILES_EXTRA=$(suricata_render_rule_files_extra)" \
 		"AF_PACKET_BLOCK=$(suricata_render_af_packet_block)" \
@@ -19534,6 +19710,10 @@ suricata_mode_files_apply() {
 }
 
 step_suricata_check() {
+	if [[ "${CONF[PCAP_MODE]:-off}" != off ]]; then
+		[[ -d "$(path_pcap_ring)" && ! -L "$(path_pcap_ring)" && "$(stat -c %a "$(path_pcap_ring)")" == 700 ]] || return 1
+		command -v tcpdump >/dev/null 2>&1 || return 1
+	fi
 	if [[ "${CONF[CAPTURE_TOPOLOGY]:-local}" == tunnel ]]; then
 		tunnel_owned || return 1
 	fi
@@ -19688,13 +19868,29 @@ step_suricata_apply() {
 	fi
 }
 
+suricata_prepare_ring() {
+	[[ "${CONF[PCAP_MODE]:-off}" != off ]] || return 0
+	local ring parent
+	ring=$(path_pcap_ring)
+	parent=$(dirname "$ring")
+	[[ ! -L "$ring" && ! -L "$parent" ]] || return 1
+	run mkdir -p "$parent" || return 1
+	run install -d -m 0700 "$ring" || return 1
+	run chown --reference="$parent" "$ring" || return 1
+	run chmod 00700 "$ring" || return 1
+}
+
 suricata_apply_config() {
+	if [[ "${CONF[PCAP_MODE]:-off}" != off ]] && ! command -v tcpdump >/dev/null 2>&1; then
+		pkg_install tcpdump || return 1
+	fi
 	if [[ "${CONF[SURICATA_MODE]:-ids}" == ids ]] && ! command -v ethtool >/dev/null 2>&1; then
 		pkg_install ethtool || echo "warning: ethtool is unavailable, the panel cannot show live packet offloads" >&2
 	fi
 	if docker_wanted suricata; then
 		runtime_release_native "$SURICATA_UNIT" || return 1
 		suricata_log_access || return 1
+		suricata_prepare_ring || return 1
 		suricata_ensure_threshold || return 1
 		write_rendered_file "$(path_suricata_yaml)" "$(suricata_render_yaml)" || return 1
 		write_rendered_file "$(path_suricata_logrotate)" "$(suricata_render_logrotate)" || return 1
@@ -19719,6 +19915,7 @@ suricata_apply_config() {
 		;;
 	esac
 
+	suricata_prepare_ring || return 1
 	local yaml_path logrotate_path
 	yaml_path=$(path_suricata_yaml)
 	logrotate_path=$(path_suricata_logrotate)
@@ -21030,7 +21227,7 @@ _dpistack() {
 	cur="${COMP_WORDS[COMP_CWORD]}"
 	prev="${COMP_WORDS[COMP_CWORD - 1]}"
 	verb="${COMP_WORDS[1]:-}"
-	local verbs="install reconfigure upgrade uninstall diag status start stop restart reload logs config config-read config-write config-revert config-history settings self-update update migrate rules rules-update rules-sources rules-group rules-sid rules-search rules-stats rules-history rules-describe rules-find rules-facets rules-local exceptions assets snmp alerts geoip tokens security capture iface mode mode-confirm ips fw panel-passwd test health diagnose runtime users backup tls version help info"
+	local verbs="install reconfigure upgrade uninstall diag status start stop restart reload logs config config-read config-write config-revert config-history settings self-update update migrate rules rules-update rules-sources rules-group rules-sid rules-search rules-stats rules-history rules-describe rules-find rules-facets rules-local exceptions pcap assets snmp alerts geoip tokens security capture iface mode mode-confirm ips fw panel-passwd test health diagnose runtime users backup tls version help info"
 	local components="suricata evebox ntopng redis victoriametrics prometheus node_exporter grafana panel watch rules"
 	local configs="suricata.yaml evebox.yaml ntopng.conf dpistack.conf local.rules enable.conf disable.conf modify.conf drop.conf threshold.config"
 	local words=""
@@ -21043,6 +21240,7 @@ _dpistack() {
 		config-read | config-write | config-revert | config-history) words="$configs" ;;
 		rules) ((COMP_CWORD == 2)) && words="update sources group sid search stats history describe find facets local" ;;
 		mode) words="ids ips status confirm" ;;
+		pcap) ((COMP_CWORD == 2)) && words="analyze status export" ;;
 		assets) ((COMP_CWORD == 2)) && words="tag" ;;
 		settings) ((COMP_CWORD == 2)) && words="list check set secret profile job" ;;
 		backup) ((COMP_CWORD == 2)) && words="create list verify restore" ;;
@@ -21561,16 +21759,16 @@ outputs:
   # - encrypted streams after the key exchange
   #
   - pcap-log:
-      enabled: no
-      filename: log.pcap
+      enabled: @@RING_ENABLED@@
+      filename: flow.pcap
 
       # File size limit.  Can be specified in kb, mb, gb.  Just a number
       # is parsed as bytes.
-      limit: 1000mb
+      limit: @@RING_SIZE@@
 
       # If set to a value, ring buffer mode is enabled. Will keep maximum of
       # "max-files" of size "limit"
-      max-files: 2000
+      max-files: @@RING_FILES@@
 
       # Compression algorithm for pcap files. Possible values: none, lz4.
       # Enabling compression is incompatible with the sguil mode. Note also
@@ -21587,14 +21785,14 @@ outputs:
 
       # Directory to place pcap files. If not provided the default log
       # directory will be used. Required for "sguil" mode.
-      #dir: /nsm_data/
+      dir: /var/log/suricata/pcap
 
-      #ts-format: usec # sec or usec second format (default) is filename.sec usec is filename.sec.usec
+      ts-format: usec # sec or usec second format (default) is filename.sec usec is filename.sec.usec
       use-stream-depth: no #If set to "yes" packets seen after reaching stream inspection depth are ignored. "no" logs all packets
       honor-pass-rules: no # If set to "yes", flows in which a pass rule matched will stop being logged.
       # Use "all" to log all packets or use "alerts" to log only alerted packets and flows or "tag"
       # to log only flow tagged via the "tag" keyword
-      #conditional: all
+      conditional: @@RING_CONDITIONAL@@
 
   # a full alert log containing much information for signature writers
   # or for investigating suspected false positives.

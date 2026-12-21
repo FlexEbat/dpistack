@@ -26,6 +26,9 @@ The file is made by `scripts/gen-config-doc.sh` from the key schema; do not edit
 | `CAPTURE_BLOCK_SIZE` | integer 0..67108864 | `0` | light | Block size of the v3 ring in bytes. 0: Suricata default; otherwise a multiple of 4096 from 32768. (advanced) |
 | `CAPTURE_CPUS` | string | empty | light | CPUs for the detection worker threads, for example 2-5,8. Empty: the system decides. (advanced) |
 | `NIC_OFFLOADS_OFF` | yes \| no | `no` | light | Switch off GRO, LRO, GSO and TSO on the capture interfaces before each start of Suricata. They merge packets and hurt reassembly and detection. Needs the native runtime. (advanced) |
+| `PCAP_MODE` | off \| alerts \| all | `off` | light | Capture packets in a private ring. Off by default. Alerts keeps packets from the alert onward. All includes earlier packets and may store sensitive data. (advanced) |
+| `PCAP_RING_SIZE` | MB, GB, TB, MiB, GiB, TiB | `64MiB` | light | Limit per packet file, from 4 MiB to 1 GiB. Multiply by the file count to plan disk space. (advanced) |
+| `PCAP_RING_FILES` | integer 2..256 | `16` | light | Keep 2 to 256 packet files. Older files rotate out as the ring fills. (advanced) |
 | `PCAP_MAX_MB` | integer 1..2048 | `100` | light | Largest capture file, in megabytes, that dpistack pcap analyze accepts. (advanced) |
 | `FLOW_MEMCAP` | string | `128mb` | light | Memory for the flow table, for example 512mb or 1gb. Raise it when stats show flow memcap hits. (advanced) |
 | `STREAM_MEMCAP` | string | `64mb` | light | Memory for TCP stream tracking, for example 256mb. Raise it when stats show stream memcap hits. (advanced) |

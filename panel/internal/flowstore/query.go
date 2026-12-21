@@ -227,3 +227,12 @@ func (s *Store) Search(ctx context.Context, q Query) (Page, error) {
 	sort.Strings(out.Types)
 	return out, nil
 }
+
+// PacketEvents only matches connection records at the exact displayed
+// timestamp. Fetch one extra row so callers can reject ambiguous results.
+func (s *Store) PacketEvents(ctx context.Context, id string, at time.Time) ([]Event, error) {
+	q := Query{from: at.UTC(), to: at.UTC(), limit: 4}
+	q.add("ts=? AND kind IN ('flow','netflow') AND "+flowIDExpr+"=?", at.UnixNano(), id)
+	page, err := s.Search(ctx, q)
+	return page.Events, err
+}

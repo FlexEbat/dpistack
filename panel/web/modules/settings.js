@@ -237,7 +237,7 @@ export function start(api, els, onError) {
       body.append(input);
     }
     if (k.type === "size" || k.type === "duration") {
-      label.append(el("span", "", k.type === "size" ? "Event history disk limit" : "Event retention"));
+      label.append(el("span", "", k.key === "PCAP_RING_SIZE" ? "Packet file limit" : k.type === "size" ? "Event history disk limit" : "Event retention"));
       const details = el("div", "hint");
       body.append(details);
       let usage;
@@ -262,7 +262,7 @@ export function start(api, els, onError) {
       };
       input.addEventListener("input", update);
       update();
-      (storage ??= api("/api/flow-store")).then((info) => { usage = info; update(); }).catch(() => {});
+      if (k.key !== "PCAP_RING_SIZE") (storage ??= api("/api/flow-store")).then((info) => { usage = info; update(); }).catch(() => {});
     }
     if (HINTS[k.key]) body.append(el("p", "hint", HINTS[k.key]));
     const dep = el("p", "field-note dep");

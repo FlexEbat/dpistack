@@ -50,6 +50,9 @@ export const HINTS = {
   CAPTURE_BLOCK_SIZE: "Block size of the v3 ring in bytes. 0: Suricata default; otherwise a multiple of 4096 from 32768.",
   CAPTURE_CPUS: "CPUs for the detection worker threads, for example 2-5,8. Empty: the system decides.",
   NIC_OFFLOADS_OFF: "Switch off GRO, LRO, GSO and TSO on the capture interfaces before each start of Suricata. They merge packets and hurt reassembly and detection. Needs the native runtime.",
+  PCAP_MODE: "Capture packets in a private ring. Off by default. Alerts keeps packets from the alert onward. All includes earlier packets and may store sensitive data.",
+  PCAP_RING_SIZE: "Limit per packet file, from 4 MiB to 1 GiB. Multiply by the file count to plan disk space.",
+  PCAP_RING_FILES: "Keep 2 to 256 packet files. Older files rotate out as the ring fills.",
   PCAP_MAX_MB: "Largest capture file, in megabytes, that dpistack pcap analyze accepts.",
   FLOW_MEMCAP: "Memory for the flow table, for example 512mb or 1gb. Raise it when stats show flow memcap hits.",
   STREAM_MEMCAP: "Memory for TCP stream tracking, for example 256mb. Raise it when stats show stream memcap hits.",
@@ -194,6 +197,10 @@ export function changedValues(keys, edits) {
 // server decides in the end; this only saves a round trip for the obvious.
 export function localProblem(k, value) {
   if (k.type === "duration" && !quantity(k.type, value)) return "Use whole hours, days or weeks, for example 12h or 30 days.";
+  if (k.key === "PCAP_RING_SIZE") {
+    const bytes = quantity("size", value);
+    if (!bytes || bytes < 4194304n || bytes > 1073741824n) return "Use 4 MiB to 1 GiB per file.";
+  }
   if (k.type === "size" && !quantity(k.type, value)) return "Use a whole size, for example 500 MB, 10 GB, 2 TB or 4 GiB.";
   if (k.type === "int") {
     if (value === "") return k.default === "" ? "" : "a number is required";

@@ -13,8 +13,9 @@ import (
 // actor is filled while a request runs: authed puts the user in, a handler
 // may add a detail (names and flags only, never a value that is a secret).
 type actor struct {
-	user   string
-	detail string
+	recorded bool
+	user     string
+	detail   string
 }
 
 type actorKey struct{}
@@ -88,6 +89,9 @@ func (s *server) audited(next http.Handler) http.Handler {
 		r2 := r.WithContext(context.WithValue(r.Context(), actorKey{}, a))
 		sw := &statusWriter{ResponseWriter: w}
 		next.ServeHTTP(sw, r2)
+		if a.recorded {
+			return
+		}
 		user := a.user
 		if user == "" {
 			user = "-"

@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v205** (2026-12-20)
-**Program version: v0.137.0**
+**Document version: v206** (2026-12-20)
+**Program version: v0.138.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Keep the five most recent entries. Older versions are in the Git history.
+- v0.138.0: Task 104 (18.121). Download packets for one flow from an optional Suricata ring.
 - v0.137.0: Task 103 (18.120). Map captured assets, label hosts, compare segments and monitor configured targets.
 - v0.136.0: Task 102 (18.119). Explore retained Traffic by flow, host, application, domain, country, owner and TLS.
 - v0.135.0: Task 101 (18.118). Search retained events, inspect original JSON and follow an exact flow or rule across pages.
 - v0.134.0: Task 100 (18.117). Events and Traffic can search retained history across UTC days.
-- v0.133.1: Configs keeps the selected file and its version when reads finish out of order (18.116).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v206: v0.138.0. Packet capture settings, permission and export contract (18.121, D500–D501).
 - v205: v0.137.0. Network v2, optional monitoring and SNMP (18.120, D497–D499).
 - v204: v0.136.0. Traffic v2 and verified nDPI metadata (18.119, D495–D496).
 - v203: v0.135.0. Events search, raw inspection and EveBox parity tests (18.118, D492–D494).
 - v202: v0.134.0. Daily flow and alert storage, limits and queries (18.117, D489–D491).
-- v201: v0.133.1. Config editor lifetime and browser regression coverage (18.116, D488).
 
 ---
 
@@ -214,6 +214,7 @@ Placement rules:
 | node_exporter | `/usr/local/bin/node_exporter` |
 | Grafana | `/opt/dpistack/grafana/` (the program), `/etc/dpistack/grafana.ini`, `/etc/dpistack/grafana-provisioning/`, data in `/var/lib/dpistack-grafana/` |
 | Suricata | `/etc/suricata/suricata.yaml`, `/etc/suricata/{enable,disable,modify,drop}.conf`, `/etc/suricata/rules/local.rules`, `/var/lib/suricata/rules/suricata.rules`, `/var/log/suricata/eve.json` |
+| Packet ring | /var/log/suricata/pcap, mode 0700, owned like the Suricata log directory |
 | the Suricata socket | native: `/run/suricata-command.socket` (the stock `suricata.yaml` creates it too, and `suricatasc` goes to it by default); docker: `/var/run/suricata/suricata-command.socket` inside the container, `run/suricata/` on the host |
 | EveBox | `/etc/evebox/evebox.yaml`, port 5636 |
 | ntopng | `/etc/ntopng/ntopng.conf`, port 3000 |
@@ -259,6 +260,9 @@ The format is `KEY=value`, one per line, no quotes and no substitutions. The che
 | `CAPTURE_BLOCK_SIZE` | `0` | 0 or a multiple of 4096 from 32768 up to 67108864, `block-size` (only written when the ring is not `v2`) |
 | `CAPTURE_CPUS` | empty | CPUs as `2-5,8`: `set-cpu-affinity: yes` and the worker threads on those CPUs; empty: no pinning |
 | `NIC_OFFLOADS_OFF` | `no` | `yes` writes the drop-in `suricata.service.d/dpistack-nic.conf`: `ExecStartPre=-ethtool -K IFACE gro off lro off gso off tso off` for every interface of `IFACES` (installs `ethtool` when missing; refused with `SURICATA_RUNTIME=docker`); `no` removes it; `uninstall` removes it (D191) |
+| `PCAP_MODE` | `off` | off, alerts or all (D500) |
+| `PCAP_RING_SIZE` | `64MiB` | 4 MiB to 1 GiB per file |
+| `PCAP_RING_FILES` | `16` | 2 to 256 files |
 | `PCAP_MAX_MB` | `100` | 1 to 2048: the largest file `pcap analyze` accepts (task 60) |
 | `FLOW_MEMCAP` `STREAM_MEMCAP` `STREAM_REASSEMBLY_MEMCAP` | `128mb` `64mb` `256mb` | a number with `kb`, `mb` or `gb`: `flow.memcap`, `stream.memcap`, `stream.reassembly.memcap` (the defaults are the values the template always had) |
 | `NET_SEGMENTS` | empty | comma-separated name=CIDR entries for Network. Longest matching prefix wins. |
@@ -455,6 +459,8 @@ The only place of the privileged actions of the panel and the watchdog. It works
 | `ips status [--json]` | `{mode,method,chains,backend,pending,remaining_sec,drop_rules:{enabled,disabled,local_enabled,local_disabled},counters:{time,accepted,blocked,rejected,replaced}\|null,blocked:[{time,src,dest,proto,sid,msg}],checks:[{id,state,text}],ready}`; read only; `checks` are `mode`, `suricata`, `firewall`, `queue`, `confirm` with the state `ok`, `warn`, `fail` or `na`; `ready` is true in IPS mode when no check fails (18.42) |
 | `ips test [--sid N,... or --rule-stdin] [--pcap NAME] [--json]` | With --rule-stdin, validate and replay one draft (D473). The command replays a shipped pcap (`tests/data/NAME.pcap`, now `bittorrent`) through Suricata offline with `--simulate-ips` and the active drop rules (or up to 20 sids); `{ran,pcap,simulate_ips,loaded,matched:[{sid,msg,would_drop}],would_drop,requested:[{sid,state}],reason}`; a sid state is `would_drop`, `alert_only`, `no_match`, `disabled`, `not_found` or `needs_ndpi`; a Suricata in a container or none gives `ran:false` and a `reason`, exit 0; a bad argument gives 5; never touches the capture or the main `eve.json` |
 | `ips block\|allow list [--json]` `add <addr[/prefix]> [--days N\|--never] [--note T] [--by NAME]` `remove <addr\|sid>` `prune` | the block and allow lists of hosts (task 58, v0.53.0): each entry is two lines in `local.rules` (a comment `# dpistack-block\|allow: added= expires= by= note=` and `drop ip ADDR any <> any any (msg:"dpistack block ADDR"; sid:N; rev:1;)`, `pass ip` for `allow`), sids from 9100000 to 9199999. `add` checks the address (`exc_valid_ip`; loopback, the unspecified address, an IPv4 prefix shorter than /8 and an IPv6 one shorter than /16 are exit 5), the note and `--days` (1 to 3650; no expiry by default, D187), runs `suricata -T` on the candidate (exit 3, file unchanged), commits through `config_commit` and applies like any change of `local.rules` (`rules-update`). The same address again replaces its entry; a sid of the range already in the file is never reused. In IDS mode `add` says that a drop rule only alerts. `remove` takes an address or a sid of that list (exit 5 when there is none). `prune` drops the expired entries of that list. Every change is audited (`cli ips`), a list is read only. Lines that are not entries are kept as they are |
+| `pcap status --json` | mode, capacity and used bytes, files and oldest packet (Unix seconds or null) |
+| `pcap export` | JSON on stdin (D501), classic pcap on stdout. Exit 4 for off or empty, 5 for invalid reference, 6 over limit |
 | `pcap analyze <file> [--json]` | replays a capture of yours (task 60, v0.55.0): classic pcap or pcapng by its first bytes (not by the name), up to `PCAP_MAX_MB` (exit 5 for a missing, empty, too big or not-a-capture file), through `suricata -r` with the live `suricata.rules`, the live `threshold.config` (exceptions apply, so a replay checks them) and the real `HOME_NET`, in a private temp directory that is deleted at the end: the live logs and state are never touched. `{ran, file, bytes, flows, packets, alerts: [{sid, msg, severity, count, src, dest, would_drop}], protocols: [{app_proto, flows, bytes}]}`, alerts and protocols sorted by count; in a container, without Suricata or without a rule set `ran` is `false` with a `reason`, exit 0. The application protocol is the `app_proto` of the flow events (Suricata's own detection); nDPI adds no EVE field (see 6), its rules show up as alerts |
 | `report daily\|weekly [--date YYYY-MM-DD] [--json]` | adds up the day files of one day or of the 7 days ending at the date (default today, UTC): `{label, from, to, days, flows, bytes, apps, devices, alerts, new_devices}`, the lists are the ten biggest (apps and devices by bytes, alerts by count); `new_devices` are the addresses of `devices.json` whose first day is in the range; no file in the range gives `days: []` and a sentence that names `HISTORY_ENABLE`; a bad date is exit 5, a bad option 2 (task 61, v0.56.0) |
 | `devices [--json]` | the private addresses of `devices.json`, `{ip, first, last}`, the one seen last first |
@@ -549,6 +555,7 @@ The threshold rule for `health.json` and `ctl health`: a value exactly at a thre
 | field | where | what for |
 | --- | --- | --- |
 | `timestamp`, `event_type`, `in_iface`, `src_ip`, `dest_ip`, `proto` | all events | the event feed, filters |
+| `flow.start`, `flow.end`, `netflow.start`, `netflow.end` | flow or netflow | optional exact packet time bounds with offset and fractional seconds |
 | `alert.signature`, `alert.signature_id`, `alert.severity`, `alert.category` | `alert` | the feed, the BitTorrent test |
 | `tls.sni` | `tls` | the HTTPS test |
 | `alert.metadata` | `alert` | an nDPI detection, if the rule with `ndpi-protocol` or `ndpi-risk` sets `metadata` |
@@ -608,6 +615,8 @@ All answers are JSON, an error is `{"error":"text"}` with the code 4xx/5xx. All 
 | `GET /api/ips/{block\|allow}` | `ctl ips block\|allow list --json`; permission `view`; `{kind, entries: [{address, sid, added, expires, by, note}]}` (task 58) |
 | `POST /api/ips/{block\|allow}` | `ctl ips block\|allow add`; permission `rules.edit`; body `{address, days?, note?}`, `by` is the signed-in user; 400 for a value the verb refuses (exit 2 or 5), 422 for a file that does not pass `suricata -T` |
 | `POST /api/ips/{block\|allow}/remove` | `ctl ips block\|allow remove`; permission `rules.edit`; body `{what}`: an address or a sid of that list |
+| `GET /api/pcap` | view, packet ring status as in 4.5 |
+| `POST /api/pcap` | pcap.download (operator and admin presets), audited. JSON flow_id as a decimal string and time as RFC3339. Returns application/vnd.tcpdump.pcap (D501) |
 | `POST /api/pcap/analyze` | `ctl pcap analyze FILE --json`; permission `tests.run`; the body is the capture itself (`application/octet-stream`), written to a 0600 temp file and deleted after the run; 415 for another type, 400 for an empty or interrupted upload and for the verb's refusals (exit 5), 413 over 512 MiB, 409 while another analysis runs; the read and write deadlines are widened for it (15 min, and the run's 11 min); behind nginx a `location =` for the path allows 512 MiB, no buffering and 900 s |
 | `GET /api/history/report?kind=daily\|weekly&date=YYYY-MM-DD` | `ctl report KIND [--date D] --json`; permission `view`; kind defaults to `daily`, date to today; 400 for another kind, a date that is not `YYYY-MM-DD` or a query that does not parse |
 | `GET /api/history/devices` | `ctl devices --json`; permission `view`; a JSON array of `{ip, first, last}` |
@@ -4513,7 +4522,7 @@ The order puts the structure and the foundations first. The flow store (100) is 
 | 101 | Events as the EveBox replacement **done** (18.118). the query syntax, the global search, the raw event, the checklist and its tests | L | 100, 96 |
 | 102 | Traffic v2 as the ntopng replacement: flows, hosts, applications, domains, countries, TLS, risks, date ranges | XL | 100 |
 | 103 | **done** (18.120, v0.137.0) Network v2: assets, tags, segments, the map, interfaces, monitors, SNMP devices | XL | 100 |
-| 104 | Packets on demand: the `pcap-log` ring, the download of one flow, the permission and the Audit | L | 102 |
+| 104 | **done** (18.121, v0.138.0) Packets on demand: the `pcap-log` ring, the download of one flow, the permission and the Audit | L | 102 |
 | 105 | Behaviour checks over the flow store | L | 100, 96 |
 | 106 | AI, the server side: `/mcp` on the 2026-07-28 revision with the shim, `/api/ai/v1`, `ai` tokens, the tools, proposals, approvals and the optional auto approve, the Audit entries, `AI_ENABLE` on by default | L | 96, 97, 100 |
 | 107 | AI, the Assistant: the provider profiles (D406), the tool loop in the panel, Explain, Triage, Summarise, Investigate, "write a rule", natural language to a search | L | 106 |
@@ -4915,3 +4924,11 @@ The owner approved these three contract changes under section 15 on 2026-12-20.
 **D499. Monitor alerts.** The panel signals a transition after Threshold consecutive failures and on recovery or removal. The CLI serializes updates to /var/lib/dpistack/monitor-alerts.json. Source monitor and key monitor:kind:name work with the existing alert actions. A transition into failure invokes the monitor row of ALERT_ROUTES once. No external delivery is enabled by default.
 
 **Review.** An isolated loopback HTTPS build opened all six tabs in Chromium with twelve fixture assets, two segments and a saved tag. A scheduled ping succeeded. An unavailable loopback SNMP device raised one warning. A temporary Net-SNMP agent then reported four interfaces and cleared the warning. No changes were made to the installed panel. Regression coverage includes network_v2.bats, TestNetworkInventory, API role and request tests, scheduler tests, network-report.test.mjs and the browser navigation in scripts/ui-check.
+
+### 18.121 Packets on demand (Task 104, v0.138.0)
+
+**D500. Capture.** The owner approved D407's size and file count in place of the earlier PCAP_RING_MB proposal. Suricata pcap-log uses normal mode and microsecond filenames under the private directory in 4.2. The defaults allocate up to 1 GiB when enabled. Mode alerts starts at the alerting packet. Mode all includes earlier packets if retained. Switching off disables export and leaves existing files on disk. Capture changes require applying Suricata settings.
+
+**D501. Export.** The owner approved the 4.5 and 4.8 interfaces. Traffic resolves an exact sensor timestamp and unsigned flow ID in the store or the latest 500 live flows. The browser cannot provide filters or file names. The panel sends src and dst IP addresses, sport and dport, proto (TCP or UDP), start and end (inclusive Unix nanoseconds) from the matching event to the CLI. tcpdump matches both directions. The CLI clips by time, returning at most 64 MiB in 20 seconds. Downloads require a successful audit write before any bytes leave the panel. Failures include 400 for malformed references, 404 for missing bounds or packets, 413 over limit, 429 during another download and 503 for unavailable export or audit. Ring rotation and capture mode can yield partial flows.
+
+Suricata 8.0.8 replay retained 53 packets in all mode and 44 in alerts mode. In a private HTTPS panel, Chromium downloaded all 53 packets byte for byte with the maximum uint64 ID. A changed port and an extra packet outside the time range were excluded. Audit recorded the flow reference.
