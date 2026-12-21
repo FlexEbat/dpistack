@@ -434,3 +434,24 @@ NET
 	FAKE_KEYWORD_RC=1 run "$CTL" test ndpi --json
 	[ "$status" -eq 1 ]
 }
+
+@test "capture: panel reads addresses through a capability-free helper when netlink is restricted" {
+	export DPISTACK_CALLER=panel
+	printf '#!/bin/sh\nexit 1\n' >"$FAKE_BIN/ip"
+	cat >"$FAKE_BIN/systemd-run" <<'FAKE'
+#!/bin/sh
+echo "$*" >>"$FAKE_LOG"
+echo '2: eth0 inet 192.168.10.5/24 brd 192.168.10.255 scope global eth0'
+exit "${MOCK_LIST_RC:-0}"
+FAKE
+	chmod +x "$FAKE_BIN/ip" "$FAKE_BIN/systemd-run"
+	ev 192.168.10.5 93.184.216.34
+	ev 192.168.10.7 192.168.10.8
+	run "$CTL" test capture --json
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"1 of 2 events"* ]]
+	grep -q 'DynamicUser=yes .*CapabilityBoundingSet= .*RestrictAddressFamilies=AF_NETLINK .* -- /usr/sbin/ip -o addr show$' "$FAKE_LOG"
+	MOCK_LIST_RC=1 run "$CTL" test capture --json
+	[ "$status" -eq 1 ]
+	[[ "$output" == *"addresses of this machine could not be read"* ]]
+}
