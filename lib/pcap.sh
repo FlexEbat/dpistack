@@ -140,7 +140,7 @@ pcap_ring() {
 	pcap_ring_valid "$mode" "$size" "$count" || fail 3 "invalid packet ring settings"
 	[[ "$(conf_get SURICATA_ENABLE yes)" == yes ]] || mode=off
 	timeout -k 2 20 python3 -I - "$1" "$(path_pcap_ring)" "$mode" "$(store_quantity size "$size" bytes)" "$((10#$count))" 3<&0 <<'PY'
-import ipaddress, json, os, re, stat, struct, subprocess, sys
+import errno, ipaddress, json, os, re, stat, struct, subprocess, sys
 
 action, directory, mode, size, count = sys.argv[1:]
 capacity = int(size) * int(count)
@@ -183,13 +183,21 @@ def ring():
         files = []
         for name in os.listdir(fd):
             m = re.fullmatch(r'flow\.pcap\.([0-9]{1,10})\.([0-9]{1,6})',name)
-            if m:
+            if not m:
+                continue
+            try:
+                entry = os.stat(name, dir_fd=fd, follow_symlinks=False)
+            except FileNotFoundError:
+                continue
+            if stat.S_ISREG(entry.st_mode) and entry.st_nlink == 1:
                 files.append((int(m[1]),int(m[2]),name))
         for _, _, name in sorted(files)[-int(count):]:
             try:
                 f = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
-            except FileNotFoundError:
-                continue
+            except OSError as err:
+                if err.errno in (errno.ENOENT, errno.ELOOP):
+                    continue  # rotated away or a symbolic link
+                raise
             with os.fdopen(f, 'rb', buffering=0) as src:
                 st = os.fstat(f)
                 if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_size < 40:

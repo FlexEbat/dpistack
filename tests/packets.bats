@@ -20,7 +20,7 @@ setup() {
 @test "packet ring clips inclusive timestamps and skips links" {
 	ring="$DPISTACK_ROOT/var/log/suricata/pcap"
 	mkdir -p "$ring" "$DPISTACK_ROOT/bin"
-	printf 'PCAP_MODE=all\nPCAP_RING_FILES=3\nPCAP_RING_SIZE=4MiB\n' >"$DPISTACK_ROOT/etc/dpistack/dpistack.conf"
+	printf 'PCAP_MODE=all\nPCAP_RING_FILES=2\nPCAP_RING_SIZE=4MiB\n' >"$DPISTACK_ROOT/etc/dpistack/dpistack.conf"
 	python3 - "$ring" <<'PY'
 import sys,struct,pathlib
 p=pathlib.Path(sys.argv[1])
@@ -29,7 +29,7 @@ for i in [1,3]:
     (p/f'flow.pcap.{i}.0').write_bytes(head+b''.join(struct.pack('<IIII',s,0,1,1)+bytes([s]) for s in [i,i+1]))
 PY
 	ln -s flow.pcap.1.0 "$ring/flow.pcap.2.0"
-	"$CTL" pcap status --json | jq -e '.files==2 and .oldest==1 and .capacity==12582912'
+	"$CTL" pcap status --json | jq -e '.files==2 and .oldest==1 and .capacity==8388608'
 	printf '#!/bin/sh\ncat\n' >"$DPISTACK_ROOT/bin/tcpdump"
 	chmod +x "$DPISTACK_ROOT/bin/tcpdump"
 	export PATH="$DPISTACK_ROOT/bin:$PATH"
