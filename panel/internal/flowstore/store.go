@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -25,6 +26,7 @@ import (
 const dayFormat = "2006-01-02"
 
 type Config struct {
+	Sink        BehaviourSink
 	Dir, Source string
 	MaxAge      time.Duration
 	MaxBytes    int64
@@ -33,6 +35,7 @@ type Config struct {
 	Now         func() time.Time
 }
 type Store struct {
+	behaviour atomic.Pointer[BehaviourState]
 	Config
 	writer  sync.Mutex
 	files   sync.RWMutex
@@ -87,11 +90,24 @@ func New(c Config) (*Store, error) {
 }
 
 func (s *Store) Run(ctx context.Context) {
+	var ticks chan struct{}
+	if s.Sink != nil && s.Source != "" {
+		ticks = make(chan struct{}, 1)
+		done := make(chan struct{})
+		go func() { defer close(done); s.runBehaviour(ctx, ticks) }()
+		defer func() { <-done }()
+	}
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 	for {
 		if err := s.Poll(ctx); err != nil && ctx.Err() == nil {
+			s.behaviour.Store(nil)
 			log.Printf("flow store: %v", err)
+		} else if err == nil {
+			select {
+			case ticks <- struct{}{}:
+			default:
+			}
 		}
 		select {
 		case <-ctx.Done():

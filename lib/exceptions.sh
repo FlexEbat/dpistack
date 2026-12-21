@@ -279,16 +279,17 @@ exc_stage() {
 
 # exc_add <suppress|limit> <sid> [options] - see the usage text.
 exc_add() {
-	local scope="" dest="" old="" pause=""
+	local behaviour="" scope="" dest="" old="" pause=""
 	local kind="${1:-}" sid="${2:-}" track="" ip="" count="" seconds="" days="" never=0 note="" by=""
 	[[ "$kind" == suppress || "$kind" == limit ]] || fail 2 "exceptions add: suppress|limit <sid> [options]"
 	[[ "$sid" =~ $EXC_SID_RE ]] || fail 5 "exceptions add: the sid must be a number"
 	shift 2
 	while (($#)); do
 		case "$1" in
-		--scope | --dest | --replace | --pause | --track | --ip | --count | --seconds | --days | --note | --by)
+		--behaviour | --scope | --dest | --replace | --pause | --track | --ip | --count | --seconds | --days | --note | --by)
 			(($# >= 2)) || fail 2 "exceptions add: $1 needs a value"
 			case "$1" in
+			--behaviour) behaviour="$2" ;;
 			--scope) scope="$2" ;;
 			--dest) dest="$2" ;;
 			--replace) old="$2" ;;
@@ -322,7 +323,7 @@ exc_add() {
 
 	[[ -n "$scope" ]] || { if [[ "$kind" == suppress ]]; then scope=panel; else scope=engine; fi; }
 	[[ "$scope" == panel || "$scope" == engine ]] || fail 5 "invalid scope"
-	[[ "$scope" == panel || -z "$dest$old$pause" ]] || fail 5 "panel options require panel scope"
+	[[ "$scope" == panel || -z "$dest$old$pause$behaviour" ]] || fail 5 "panel options require panel scope"
 	[[ "$scope" == engine || "$kind" == suppress ]] || fail 5 "rate limits require engine scope"
 	local line
 	case "$kind" in
@@ -360,7 +361,7 @@ exc_add() {
 	fi
 
 	if [[ "$scope" == panel ]]; then
-		exc_panel "${EXC_OP:-add}" "$sid" "$track" "$ip" "$dest" "$expires" "$by" "$note" "$old" "$pause"
+		exc_panel "${EXC_OP:-add}" "$sid" "$track" "$ip" "$dest" "$expires" "$by" "$note" "$old" "$pause" "$behaviour"
 		return
 	fi
 	[[ -z "${EXC_OP:-}" ]] || fail 2 "preview requires panel scope"
@@ -461,7 +462,9 @@ cmd_exceptions() {
 # intervals so editing a rule cannot reintroduce a previously hidden alert.
 exc_panel() {
 	local routes=legacy
-	if [[ "$1" == record ]]; then
+	if [[ "$1" == behaviour ]]; then
+		routes=$(conf_get ALERT_ROUTES "")
+	elif [[ "$1" == record ]]; then
 		if [[ -n "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" ]]; then
 			routes="${CONF[ALERT_ROUTES]}"
 		elif [[ -z "$(detect_channels)" ]]; then
@@ -531,12 +534,59 @@ def events(stream):
         if op == 'filter':
             sys.stdout.buffer.write(line)
 
-if op in ('add','remove','record'):
+checks = dict(device='New device',country='New country',scan='Scan',dns='DNS tunnelling hint',
+              upload='Large upload',beacon='Beaconing',tls='Old TLS version')
+archive = root / 'behaviour.json'
+if op in ('add','remove','record','behaviour'):
     root.mkdir(parents=True,exist_ok=True)
     lock = (root / 'exceptions.lock').open('a')
     fcntl.flock(lock, fcntl.LOCK_EX)
 entries = json.loads(rules.read_text()) if rules.exists() else []
 current = [r for r in entries if 'end' not in r]
+if op in ('inbox','behaviour'):
+    history=[e for e in json.loads(archive.read_text()) if e['time']>=now-7*day] if archive.exists() else []
+    def key(e):
+        return 'behaviour:'+e['check']+':'+e['src_ip']
+    if op=='inbox':
+        grouped={}
+        for e in sorted(history,key=lambda x:x['time']):
+            if e.get('hidden'):
+                continue
+            k=key(e)
+            iso=dt.datetime.fromtimestamp(e['time'],dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+            a=grouped.setdefault(k,dict(key=k,source='behaviour',title=checks[e['check']],severity='warn',
+                    first_seen=iso,count=0,range_count=0,count_24h=0))
+            a.update(detail=e['detail'],activity=iso,last_seen=iso,context=dict(src_ip=e['src_ip'],dest_ip=e['dest_ip']))
+            a['count']+=1
+            a['range_count']+=int(e['time']>=now-int(args[0])*3600)
+            a['count_24h']+=int(e['time']>=now-day)
+        print(json.dumps(list(grouped.values())))
+        sys.exit()
+    try:
+        batch=json.loads(os.fdopen(3,'rb').read(65537))
+        check(isinstance(batch,list) and 0<len(batch)<=128,'invalid behaviour batch')
+        known={e['id'] for e in history}
+        new=[]
+        for item in batch:
+            kind=item['check']
+            host=str(ipaddress.ip_address(item['host']))
+            peer=str(ipaddress.ip_address(item['peer'])) if item.get('peer') else ''
+            check('%' not in host+peer and kind in checks,'invalid behaviour host or check')
+            ns=item['time']
+            check(type(ns)==int and now-7*day<=ns/1e9<=now+300,'invalid behaviour time')
+            value=item['value']
+            check(isinstance(value,str) and len(value)<=24 and all(c in '0123456789.ABCDEFGHIJKLMNOPQRSTUVWXYZ' for c in value),'invalid behaviour value')
+            uid=(kind,host,peer,str(ns),value)
+            eid='/'.join(uid)
+            if eid in known:
+                continue
+            known.add(eid)
+            detail=dict(device='first seen',country='first flow to '+value,scan=value+' distinct hosts',
+                    dns=value+' long queries',upload=value+' MB sent',beacon='every '+value+' s',tls='TLS '+value)[kind]
+            e=dict(id=eid,time=ns/1e9,check=kind,src_ip=host,dest_ip=peer,detail=host+' → '+peer+' · '+detail)
+            new.append(e)
+    except (ValueError,TypeError,KeyError,AttributeError,RecursionError):
+        check(False,'invalid behaviour input')
 if op == 'list':
     for r in current:
         left = None if r['expires']=='never' else (dt.datetime.strptime(r['expires'],'%Y-%m-%d').date()-today).days
@@ -546,8 +596,8 @@ elif op in ('add','preview','remove'):
     if op == 'remove':
         old, = args
     else:
-        sid, track, ip, dest, expires, by, note, old, pause = args
-        check(0<int(sid)<=2147483647,'invalid sid')
+        sid, track, ip, dest, expires, by, note, old, pause, behaviour = args
+        check((behaviour in checks and sid=='0') or (not behaviour and 0<int(sid)<=2147483647),'invalid sid')
         check(bool(track)==bool(ip) and (not dest or track=='src'),'--ip needs --track src|dst and a pair starts with src')
         nets = {}
         if ip:
@@ -561,6 +611,12 @@ elif op in ('add','preview','remove'):
                 check(False,'invalid address or network')
         rule = dict(scope='panel',kind='suppress',sid=int(sid),track=track or 'any',ip=ip or 'any',
                     dest=dest,networks=nets,added=str(today),expires=expires,by=by,note=note,start=now,paused_until=0)
+        if behaviour:
+            rule['behaviour']=behaviour
+        if op=='preview' and behaviour:
+            candidates = [e for e in json.loads(archive.read_text()) if e['check']==behaviour and e['time']>=now-day] if archive.exists() else []
+            print(json.dumps(dict(total=len(candidates),hidden=sum(matches(rule,e) for e in candidates))))
+            sys.exit()
         if op=='preview':
             total = hidden = 0
             if os.path.isfile(eve):
@@ -572,7 +628,7 @@ elif op in ('add','preview','remove'):
                             hidden += matches(rule,event)
             print(json.dumps(dict(total=total,hidden=hidden)))
             sys.exit()
-        check(not any(r['sid']==int(sid) and r['networks']==nets and r['id']!=old for r in current),'exception already exists')
+        check(not any(r['sid']==int(sid) and r.get('behaviour','')==behaviour and r['networks']==nets and r['id']!=old for r in current),'exception already exists')
         rule['id'] = old or 'panel:'+os.urandom(8).hex()
         if pause:
             check(old and pause=='24','pause requires an existing entry and 24 hours')
@@ -588,9 +644,9 @@ elif op in ('add','preview','remove'):
     if op=='add':
         print(rule['id'])
 else:
-    counts = json.loads(stats.read_text()) if stats.exists() and op in ("record","suppressed") else {}
+    counts = json.loads(stats.read_text()) if stats.exists() and op in ("record","suppressed","behaviour") else {}
     rows = []
-    if op in ('record','suppressed') and log.exists():
+    if op in ('record','suppressed','behaviour') and log.exists():
         with log.open() as f:
             for line in f:
                 row=json.loads(line)
@@ -608,14 +664,23 @@ else:
         sys.exit()
     by_sid={}
     for r in entries:
-        by_sid.setdefault(r['sid'],[]).append(r)
+        by_sid.setdefault(r.get('behaviour') or r['sid'],[]).append(r)
     marks = []
-    for line,event in events(os.fdopen(3,'rb')):
+    stream=((None,e) for e in new) if op=='behaviour' else events(os.fdopen(3,'rb'))
+    for line,event in stream:
         if op=='mark':
             marks.append('')
-        sid=event['alert'].get('signature_id')
-        t=timestamp(event)
-        for r in by_sid.get(sid,[]) if isinstance(sid,int) else []:
+        if op=='behaviour':
+            sid=event['check']
+            t=event['time']
+        else:
+            sid=event['alert'].get('signature_id')
+            if not isinstance(sid,int) or sid<=0:
+                if op=='filter':
+                    sys.stdout.buffer.write(line)
+                continue
+            t=timestamp(event)
+        for r in by_sid.get(sid,[]):
             if not (max(r['start'],r['paused_until'])<=t<r.get('end',float('inf'))):
                 continue
             if r['expires']!='never' and str(dt.datetime.fromtimestamp(t, dt.timezone.utc).date())>r['expires']:
@@ -624,16 +689,22 @@ else:
                 continue
             if op=='mark':
                 marks[-1]=r['id']
-            if op=='record':
+            if op in ('record','behaviour'):
                 key=r['id']
                 c=counts.setdefault(key,dict(total=0,would_notify=0,last=0))
                 c['total']+=1
                 c['last']=max(t,c['last'])
-                rank=event['alert'].get('severity',3)
+                rank=event.get('alert',{}).get('severity',3)
                 eligible = isinstance(rank,int) and rank<={'high':1,'medium':2,'low':3}.get(severity,1)
                 if routes!='legacy':
                     eligible = ',sev%s:' % rank in ','+routes
-                c['would_notify']+=int(notify=='yes' and eligible)
+                if op=='behaviour':
+                    event['hidden']=True
+                    event['timestamp']=dt.datetime.fromtimestamp(t,dt.timezone.utc).isoformat()
+                    event['alert']=dict(signature=checks[sid])
+                    c['would_notify']+=int(',behaviour:' in ','+routes)
+                else:
+                    c['would_notify']+=int(notify=='yes' and eligible)
                 if t>=now-7*day:
                     rows.append(dict(time=t,suppressed_by=key,note=r['note'],event=event))
             break
@@ -642,7 +713,12 @@ else:
                 sys.stdout.buffer.write(line)
     if op=='mark':
         print(json.dumps(marks))
-    if op=='record':
+    if op=='behaviour':
+        save(archive,(history+new)[-50000:])
+        if ',behaviour:' in ','+routes:
+            for identity in sorted({key(e)[10:] for e in new if not e.get('hidden')}):
+                print(identity)
+    if op=='record' or (op=='behaviour' and any(e.get('hidden') for e in new)):
         save(log,rows)
         save(stats,counts)
 PY

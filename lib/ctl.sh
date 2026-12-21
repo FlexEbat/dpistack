@@ -64,6 +64,7 @@ Usage: dpistack <command> [arguments]
   alerts list [--range 1h|6h|24h|7d] [--state S] [--source S] [--severity S] [--assignee NAME|none] [--json]
                                      the alerts of the watchdog and of Suricata with their states
   alerts history [--limit N] [--json]  what people did and the status changes of the watchdog, newest first
+  alerts behaviour                     ingest flow findings from JSON on stdin
   alerts ack|resolve|reopen <key> [--note T] [--by NAME] | snooze <key> --for 1h|4h|24h|7d
                                      set the state of an alert (key: watch:<check> or sid:<number>)
   geoip status [--json] | update      the country, city and network databases of the addresses:

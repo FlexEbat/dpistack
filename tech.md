@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v206** (2026-12-20)
-**Program version: v0.138.0**
+**Document version: v207** (2026-12-21)
+**Program version: v0.139.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Keep the five most recent entries. Older versions are in the Git history.
+- v0.139.0: Task 105 (18.122). Seven behaviour checks in Alerts, thresholds and panel exceptions.
 - v0.138.0: Task 104 (18.121). Download packets for one flow from an optional Suricata ring.
 - v0.137.0: Task 103 (18.120). Map captured assets, label hosts, compare segments and monitor configured targets.
 - v0.136.0: Task 102 (18.119). Explore retained Traffic by flow, host, application, domain, country, owner and TLS.
 - v0.135.0: Task 101 (18.118). Search retained events, inspect original JSON and follow an exact flow or rule across pages.
-- v0.134.0: Task 100 (18.117). Events and Traffic can search retained history across UTC days.
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v207: v0.139.0. Behaviour detection, actions, routing and suppression (18.122, D502–D504).
 - v206: v0.138.0. Packet capture settings, permission and export contract (18.121, D500–D501).
 - v205: v0.137.0. Network v2, optional monitoring and SNMP (18.120, D497–D499).
 - v204: v0.136.0. Traffic v2 and verified nDPI metadata (18.119, D495–D496).
 - v203: v0.135.0. Events search, raw inspection and EveBox parity tests (18.118, D492–D494).
-- v202: v0.134.0. Daily flow and alert storage, limits and queries (18.117, D489–D491).
 
 ---
 
@@ -214,6 +214,7 @@ Placement rules:
 | node_exporter | `/usr/local/bin/node_exporter` |
 | Grafana | `/opt/dpistack/grafana/` (the program), `/etc/dpistack/grafana.ini`, `/etc/dpistack/grafana-provisioning/`, data in `/var/lib/dpistack-grafana/` |
 | Suricata | `/etc/suricata/suricata.yaml`, `/etc/suricata/{enable,disable,modify,drop}.conf`, `/etc/suricata/rules/local.rules`, `/var/lib/suricata/rules/suricata.rules`, `/var/log/suricata/eve.json` |
+| Behaviour | private /var/lib/dpistack/behaviour.json and behaviour.cursor in the flow store |
 | Packet ring | /var/log/suricata/pcap, mode 0700, owned like the Suricata log directory |
 | the Suricata socket | native: `/run/suricata-command.socket` (the stock `suricata.yaml` creates it too, and `suricatasc` goes to it by default); docker: `/var/run/suricata/suricata-command.socket` inside the container, `run/suricata/` on the host |
 | EveBox | `/etc/evebox/evebox.yaml`, port 5636 |
@@ -276,6 +277,19 @@ The format is `KEY=value`, one per line, no quotes and no substitutions. The che
 | `EVE_ROTATE` | `daily` | `daily` `weekly` `size` |
 | `EVE_KEEP` | `14` | number of rotations |
 | `FLOW_STORE_DAYS` | `30d` | event history duration in whole hours, days or weeks |
+| `BEHAVIOUR_DEVICE_DAYS` | `7` | 0..90. Days of local device history to compare. Set to 0 to disable new device alerts. |
+| `BEHAVIOUR_COUNTRY_DAYS` | `7` | 0..90. Days of destination country history per local host. Requires GeoIP. Set to 0 to disable. |
+| `BEHAVIOUR_SCAN_HOSTS` | `100` | 0..100000. Distinct destinations contacted by one host in the scan window. Set to 0 to disable. |
+| `BEHAVIOUR_SCAN_MIN` | `1` | 1..60. Minutes to count distinct scan destinations. |
+| `BEHAVIOUR_DNS_LENGTH` | `60` | 1..253. Minimum DNS query name length in bytes for the tunnelling hint. |
+| `BEHAVIOUR_DNS_COUNT` | `200` | 0..100000. Long DNS queries from one host in the DNS window. Set to 0 to disable. |
+| `BEHAVIOUR_DNS_MIN` | `10` | 1..60. Minutes to count long DNS queries. |
+| `BEHAVIOUR_UPLOAD_MB` | `1000` | 0..100000000. Megabytes sent by a local host to one external address. Set to 0 to disable. |
+| `BEHAVIOUR_UPLOAD_MIN` | `60` | 1..60. Minutes to total outbound bytes for a large upload. |
+| `BEHAVIOUR_BEACON_COUNT` | `10` | 0..10000. Regular connections to the same external service. At least three are needed. Set to 0 to disable. |
+| `BEHAVIOUR_BEACON_JITTER_PCT` | `10` | 0..100. Maximum deviation of each connection interval from the mean in percent. |
+| `BEHAVIOUR_BEACON_MIN` | `60` | 1..60. Minutes to look for regular connections. |
+| `BEHAVIOUR_TLS_MIN` | `1.2` | off,1.1,1.2,1.3. Report older negotiated TLS versions. Select off to disable. |
 | `FLOW_STORE_MAX` | `10GB` | event database budget in MB, GB, TB, MiB, GiB or TiB |
 | `EVE_REDIS_MAXLEN` | 100000 | a number from 1000 to 100000000; the Redis stream is trimmed to about this many events (18.59) |
 | `EVE_MAX_SIZE_MB` | 100 | a number; used only with `EVE_ROTATE=size` (an empty saved value is 100, 18.57) |
@@ -327,7 +341,7 @@ The format is `KEY=value`, one per line, no quotes and no substitutions. The che
 | `WATCH_RULES_WARN_DAYS` `WATCH_RULES_CRIT_DAYS` | `10` `30` | the age of the rules |
 | `WATCH_REPEAT_MIN` | `60` | repeat an alert until the status is `ok` |
 | `WATCH_AUTORESTART` | `no` | `yes` `no`; `yes` = at most 3 restarts an hour per component |
-| `ALERT_ROUTES` | `crit:log,warn:log,device:log,sev1:log` | comma-separated event:channel pairs including optional monitor, D474 and D499 |
+| `ALERT_ROUTES` | `crit:log,warn:log,device:log,sev1:log` | comma-separated event:channel pairs including optional monitor and behaviour, D474, D499 and D503 |
 | `ALERT_QUIET_HOURS` | empty | HH:MM-HH:MM local time |
 | `ALERT_MESSAGE` | `short` | short, detailed |
 | `EVE_ALERT_PAYLOAD` | `no` | yes, no |
@@ -439,8 +453,10 @@ The only place of the privileged actions of the panel and the watchdog. It works
 | `rules-sid enable\|disable\|drop\|alert <sid>` | `enable` and `disable` edit `disable.conf`; `drop` adds the sid to `drop.conf`, `alert` removes it; `sid` is a number only (task 58) |
 | `assets tag` | stdin JSON with address and tags. Atomically replace one entry in assets.json. |
 | `snmp set`, `snmp get`, `snmp delete` | internal panel caller only. Read name and, on set, credentials from stdin. Only get returns the named secret to the polling process. |
+| `alerts behaviour` | stdin JSON array of 1–128 findings, D503 |
 | `alerts monitor` | stdin JSON with name, kind and failing. See D499. |
 | `exceptions list [--json]` | Engine entries and current panel entries with scope, dest and paused_until. Panel IDs are panel: followed by 16 lowercase hex digits. See D478. |
+| `exceptions add suppress 0 --behaviour CHECK --scope panel` | Also accepts preview and existing panel options, D504 |
 | `exceptions add suppress\|limit <sid> [--scope panel\|engine] [--track src\|dst] [--ip ADDR] [--dest ADDR] [--replace ID] [--pause 24] [--count N --seconds S] [--days N\|--never] [--note TEXT] [--by NAME]` | D478. Preview uses the same arguments with preview in place of add. Engine writes still require the Suricata check and reload. |
 | `exceptions remove <id>` | removes a panel ID or engine entry (`kind:sid:track:ip`, `any` for none) |
 | `exceptions prune` | removes expired engine entries (the watchdog runs it). Panel entries remain available for review. |
@@ -468,7 +484,7 @@ The only place of the privileged actions of the panel and the watchdog. It works
 | `alerts note <key> --note TEXT [--by NAME]` | Add to the alert history without changing its state. |
 | `alerts deliveries --json` | The last 50 delivery results, newest first. |
 | `alerts test CHANNEL` | Send one marked test using the saved configuration (D476). |
-| `alerts list [--range PERIOD] [--state S] [--source S] [--severity S] [--json]` | `{ts, alerts:[{key,source,severity,title,detail,first_seen,last_seen,count,state,by,note,decided_at,until,cleared}], counts:{new,acknowledged,snoozed,resolved,new_crit}}`; `key` is `watch:<check id>` or `sid:<number>`, `source` is `watchdog` or `suricata`, `severity` is `crit`, `warn` or `info`, `state` is `new`, `acknowledged`, `snoozed` or `resolved`; `counts` are of all alerts, not of the filter; a bad filter value gives 5; read only (18.43) |
+| `alerts list [--range PERIOD] [--state S] [--source S] [--severity S] [--json]` | `{ts, alerts:[{key,source,severity,title,detail,first_seen,last_seen,count,state,by,note,decided_at,until,cleared}], counts:{new,acknowledged,snoozed,resolved,new_crit}}`; `key` is `watch:<check id>`, `monitor:<kind>:<name>`, `behaviour:<check>:<host>` or `sid:<number>`, `source` is `watchdog`, `monitor`, `behaviour` or `suricata`, `severity` is `crit`, `warn` or `info`, `state` is `new`, `acknowledged`, `snoozed` or `resolved`; `counts` are of all alerts, not of the filter; a bad filter value gives 5; read only (18.43) |
 | `alerts history [--limit N] [--json]` | `{history:[{ts,kind,key,action,by,note,detail}]}`, newest first, `kind` is `action` (a decision of a person) or `event` (a status change of the watchdog, from `events.jsonl`); `--limit` 1 to 500, 100 by default, otherwise 5; read only |
 | `alerts ack\|resolve\|reopen <key> [--note T] [--by NAME]`, `alerts snooze <key> --for 1h\|4h\|24h\|7d [--note T] [--by NAME]` | sets the state of an alert and writes one line to the history of `alerts-state.json`; `reopen` drops the decision; the key must be an alert now or one with a decision, otherwise 5; a bad key, note (80 characters of letters, digits and `. _ : / @ + , = -`), name or `--for` gives 5; changes the file under a lock, so two at once both land; audited (`cli alerts`) |
 | `tokens create --user U --name N [--scope S] [--days D] [--json]` | makes an API token for an account and prints `{id, token, expires}` once (without `--json`, the id, the token, the expiry and a reminder): the token is `dpt_` and 43 characters of randomness, only its SHA-256 goes into `api-tokens.json`, and it is nowhere else (not in the log, not in the audit); the scope is `read`, `viewer`, `analyst`, `operator` or `admin` (not `custom`) and may not hold more than the account may do (5); the name is 1 to 32 of `a-z 0-9 space . _ -`; `--days` is 1 to 365 (90 by default, otherwise 5), `08` is eight; the account must exist and not be disabled; at most 10 tokens an account and 100 in all (5); audited as `cli tokens` |
@@ -609,6 +625,7 @@ All answers are JSON, an error is `{"error":"text"}` with the code 4xx/5xx. All 
 | `GET /api/rules/search?q=` | `{results:[{sid,msg}], truncated}`, up to 50 rules: `ctl rules-search` |
 | `POST /api/rules/groups/{group}/{enable\|disable\|drop\|alert}` | `ctl rules-group` |
 | `POST /api/rules/sid/{sid}/{enable\|disable\|drop\|alert}` | `ctl rules-sid` |
+| `POST /api/exceptions` and `POST /api/exceptions/preview` for behaviour | optional string behaviour with sid 0 for panel suppressions only. Same permissions and expiry as other panel rules, D504 |
 | `GET /api/exceptions` | `ctl exceptions list --json`; permission `view`; the answer is `{default_days,today,entries:[...]}` of 4.5 |
 | `POST /api/exceptions` | `rules.edit`. Fields kind, sid, track, ip, count, seconds, days, never, note and optional scope, dest, replace, pause. The signed in user supplies the author. See D478. |
 | `POST /api/exceptions/remove` | `ctl exceptions remove <id>`; permission `rules.edit`; body `{id}` (the id holds `:` and `/`, so it travels in the body) |
@@ -645,6 +662,7 @@ All answers are JSON, an error is `{"error":"text"}` with the code 4xx/5xx. All 
 | `GET /api/ips` (view), `POST /api/ips/test` (optional `sids` and `pcap`, or a draft `rule` string with optional `pcap` and additional permission `rules.edit`; the permission `tests.run`; one test at a time, 409 otherwise) | the IPS page: the JSON of `ips status` and of `ips test`, unchanged (18.42) |
 | `GET /api/alert-center/deliveries` (view) | `deliveries` array with `ts,channel,event,result,summary,reason`. |
 | `POST /api/alert-center/test` (settings.edit and tests.run) | `{channel}`. One of log, tg, mail, syslog or webhook. |
+| `GET /api/behaviour` | view. Returns available and geo booleans and checks with name, enabled, count (24 hours), latest (UTC), detail and key. Empty strings for no finding. See D503. |
 | `GET /api/alert-center` (optional `range` and fields under D475, POST also accepts action `note`, optional numeric `count_7d` and `hours_covered` on indexed alerts, D472; view; filters `state`, `source`, `severity`), `GET /api/alert-center/history` (view; `limit` 1 to 500), `POST /api/alert-center` (the permission `events.ack`; the body `{action, key, for?, note?}`, `action` is `ack`, `snooze`, `resolve` or `reopen`, `for` only with `snooze`) | the Alert Center: the JSON of `alerts list`, of `alerts history` and the answer `{ok:true}` of a decision, which runs the verb with `--by` the panel user; a query that does not parse or a bad value is 400 before the verb; `GET /api/alerts` (the feed of status changes) is unchanged (18.43) |
 | `GET /api/security/sessions[?all=1]`, `DELETE /api/security/sessions/{handle}`, `POST /api/security/sessions/revoke-others` (all `view`, a session only), `POST /api/security/sessions/revoke-all` (`users.manage`, a session only) | the sessions of the signed in user, `{sessions:[{handle,user,created,expires,ip,user_agent,current}]}` (`all=1` lists everyone's and needs `users.manage`); a handle is 16 hex digits, the first 8 bytes of the SHA-256 of the session id, so the page can name a session without having its id; `DELETE` ends one of one's own (404 for another user's), `revoke-others` ends the others of the same user and answers `{ended:N}`, `revoke-all` ends every session of everyone including this one and clears the cookies (18.45) |
 | `GET /api/security/tokens[?all=1]`, `POST /api/security/tokens`, `DELETE /api/security/tokens/{id}` (all `view`, a session only) | one's own tokens, `{tokens:[{id,name,user,scope,created,expires,expired,last_used?}]}`, never the hash (`all=1` needs `users.manage`; `last_used` is since the panel started, because the panel writes no file); `POST` takes `{name,scope,days}`, checks them (400) and runs `tokens create` for the signed in user, and answers `{id,token,expires}` with `Cache-Control: no-store`, the only time the secret exists outside the script that gets it; `DELETE` ends one's own token, or any for `users.manage`, and an unknown one and another user's both answer 404 |
@@ -4523,7 +4541,7 @@ The order puts the structure and the foundations first. The flow store (100) is 
 | 102 | Traffic v2 as the ntopng replacement: flows, hosts, applications, domains, countries, TLS, risks, date ranges | XL | 100 |
 | 103 | **done** (18.120, v0.137.0) Network v2: assets, tags, segments, the map, interfaces, monitors, SNMP devices | XL | 100 |
 | 104 | **done** (18.121, v0.138.0) Packets on demand: the `pcap-log` ring, the download of one flow, the permission and the Audit | L | 102 |
-| 105 | Behaviour checks over the flow store | L | 100, 96 |
+| 105 | **done** (18.122, v0.139.0) Behaviour checks over the flow store | L | 100, 96 |
 | 106 | AI, the server side: `/mcp` on the 2026-07-28 revision with the shim, `/api/ai/v1`, `ai` tokens, the tools, proposals, approvals and the optional auto approve, the Audit entries, `AI_ENABLE` on by default | L | 96, 97, 100 |
 | 107 | AI, the Assistant: the provider profiles (D406), the tool loop in the panel, Explain, Triage, Summarise, Investigate, "write a rule", natural language to a search | L | 106 |
 | 108 | The optional switch: when the checklists of 101 to 105 pass, new installs default `NTOPNG_ENABLE` and `EVEBOX_ENABLE` to `no`; docs and tests. Nothing is removed and no install is changed | S | 101 to 105 |
@@ -4932,3 +4950,15 @@ The owner approved these three contract changes under section 15 on 2026-12-20.
 **D501. Export.** The owner approved the 4.5 and 4.8 interfaces. Traffic resolves an exact sensor timestamp and unsigned flow ID in the store or the latest 500 live flows. The browser cannot provide filters or file names. The panel sends src and dst IP addresses, sport and dport, proto (TCP or UDP), start and end (inclusive Unix nanoseconds) from the matching event to the CLI. tcpdump matches both directions. The CLI clips by time, returning at most 64 MiB in 20 seconds. Downloads require a successful audit write before any bytes leave the panel. Failures include 400 for malformed references, 404 for missing bounds or packets, 413 over limit, 429 during another download and 503 for unavailable export or audit. Ring rotation and capture mode can yield partial flows.
 
 Suricata 8.0.8 replay retained 53 packets in all mode and 44 in alerts mode. In a private HTTPS panel, Chromium downloaded all 53 packets byte for byte with the maximum uint64 ID. A changed port and an extra packet outside the time range were excluded. Audit recorded the flow reference.
+
+### 18.122 Behaviour checks (Task 105, v0.139.0)
+
+**D502. Detection.** The owner approved the settings in 4.3. The flow ingester signals a background reader after successful polls. Every 30 seconds it reads appended rows in the most recent hour. After restart it rebuilds windows from that hour, reads prior device and destination country history up to the configured lookback and skips findings before its saved cursor. Initial import establishes device and country baselines without first-seen alarms. The other five checks can flag events from the first hour of history. Settings refresh every five minutes. HOME_NET identifies local addresses, with private IPv4 ranges for auto. Short retention shortens the baseline. A country check needs a local GeoIP result.
+
+Device tracks local endpoints and country tracks external destinations per local source. Scan counts distinct destinations. DNS counts long query names and ignores responses. Upload sums bytes to each external IP in decimal MB. Beaconing compares intervals for the same host, remote address, protocol and destination port against their mean. It needs at least three connections. Windows reset on a finding. Flow records take precedence over netflow records with the same ID and timestamp. TLS checks known versions below the configured minimum. Findings are indicators for investigation.
+
+**D503. Inbox.** The owner approved source behaviour and keys behaviour:CHECK:HOST. CHECK is device, country, scan, dns, upload, beacon or tls. HOST is the local IP address. Each stdin item contains check, host, optional peer IP, time in Unix nanoseconds and value as a short string. The CLI keeps up to 50,000 recent findings for seven days, rejects invalid batches and ignores duplicate findings. Alerts list groups by key, with count_24h and range_count. The panel shows all seven checks, availability and the latest visible finding. The existing inbox handles states, assignees and notes. ALERT_ROUTES can include behaviour with the existing channels, quiet hours, deduplication and rate limits. No external route is added by default.
+
+**D504. Exceptions.** The owner approved a behaviour selector on panel suppressions. The selector and SID zero together identify a check independently of numeric Suricata signatures. Existing host and pair scopes, 24-hour preview, suppressed log, counts, edit, pause and expiry apply. No engine rule is installed.
+
+A loopback HTTPS build with fixture EVE data and local GeoIP produced all seven checks. Chromium opened the list, thresholds and the scan decision, previewed a host exception and saved it. One further matching scan was suppressed. The isolated watchdog recorded a log delivery.

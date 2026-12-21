@@ -657,7 +657,8 @@
     <p id="exc-summary" class="muted"></p>
     <div class="card form-grid">
       <label>Kind <select id="exc-kind"><option value="suppress">Hide in panel</option><option value="limit">Limit the rate</option></select></label>
-      <label>Rule number (sid) <input id="exc-sid" type="text" inputmode="numeric" placeholder="2001219" autocomplete="off"></label>
+      <label id="exc-check-box">Alert type <select id="exc-check"><option value="">Suricata</option><option value="device">New device</option><option value="country">New country</option><option value="scan">Scan</option><option value="dns">DNS tunnelling hint</option><option value="upload">Large upload</option><option value="beacon">Beaconing</option><option value="tls">Old TLS version</option></select></label>
+      <label id="exc-rule">Rule number (sid) <input id="exc-sid" type="text" inputmode="numeric" placeholder="2001219" autocomplete="off"></label>
       <label id="exc-scope-box">Applies to <select id="exc-scope"><option value="one">one address</option><option value="everyone">every address</option></select></label>
       <label id="exc-side-box">Side <select id="exc-side"><option value="src">source</option><option value="dst">destination</option></select></label>
       <label id="exc-ip-box">Address or network <input id="exc-ip" type="text" placeholder="10.0.0.5 or 10.0.0.0/24" autocomplete="off"></label>
@@ -743,17 +744,18 @@
     <h2 data-help="alerts.center">Alert Center</h2>
     <p id="ac-error" class="error" role="alert"></p>
     <div class="toolbar" id="ac-nav">
-      <button id="ac-inbox">Inbox</button><button id="ac-matrix">ATT&amp;CK matrix</button><button id="ac-notifications">Notifications</button>
+      <button id="ac-inbox">Inbox</button><button id="ac-matrix">ATT&amp;CK matrix</button><button id="ac-behaviour">Behaviour</button><button id="ac-notifications">Notifications</button>
       <select id="ac-period" aria-label="Alert period"><option value="1h">Last hour</option><option value="6h">Last 6 hours</option><option value="24h" selected>Last 24 hours</option><option value="7d">Last 7 days</option></select>
     </div>
     <section id="ac-grid" hidden></section>
+    <section id="ac-findings" hidden></section>
     <section id="ac-routing" hidden></section>
     <section id="ac-incoming">
     <p id="ac-summary" class="muted" aria-live="polite"></p>
     <p class="muted">Acknowledging or snoozing changes only what this page shows. To stop Suricata from alerting on a rule, use Exceptions.</p>
     <div class="toolbar">
       <select id="ac-state" aria-label="State"><option value="">any state</option><option value="new">new</option><option value="acknowledged">acknowledged</option><option value="snoozed">snoozed</option><option value="resolved">resolved</option></select>
-      <select id="ac-source" aria-label="Source"><option value="">any source</option><option value="monitor">Monitor</option><option value="watchdog">watchdog</option><option value="suricata">Suricata</option></select>
+      <select id="ac-source" aria-label="Source"><option value="">any source</option><option value="behaviour">Behaviour</option><option value="monitor">Monitor</option><option value="watchdog">watchdog</option><option value="suricata">Suricata</option></select>
       <select id="ac-severity" aria-label="Severity"><option value="">any level</option><option value="crit">critical</option><option value="warn">warning</option><option value="info">info</option></select>
       <select id="ac-assignee" aria-label="Assigned to"><option value="">anyone</option><option value="mine">mine</option><option value="none">unassigned</option></select>
       <label>Note for the next change (optional) <input id="ac-note" type="text" maxlength="80" autocomplete="off"></label>

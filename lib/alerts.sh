@@ -17,7 +17,7 @@
 # verb), under a lock and replaced atomically. Sourced by install.sh; it
 # defines functions only.
 
-ALERTS_KEY_RE='^(watch:[a-z0-9_.-]{1,64}|monitor:(ping|tcp|dns|https?|snmp):[A-Za-z0-9_-]{1,32}|sid:[0-9]{1,10})$'
+ALERTS_KEY_RE='^(behaviour:(device|country|scan|dns|upload|beacon|tls):[a-f0-9:.]{2,45}|watch:[a-z0-9_.-]{1,64}|monitor:(ping|tcp|dns|https?|snmp):[A-Za-z0-9_-]{1,32}|sid:[0-9]{1,10})$'
 ALERTS_NOTE_RE='^[A-Za-z0-9 ._:/@+,=-]{0,80}$'
 ALERTS_BY_RE='^[A-Za-z0-9][A-Za-z0-9._@-]{0,31}$'
 ALERTS_EVE_TAIL=8388608
@@ -75,7 +75,11 @@ alerts_conditions() {
 	if [[ -s "$active" ]]; then
 		watch=$(jq -c --argjson a "$watch" '$a + [.[]]' "$active")
 	fi
-	jq -nc --argjson a "$watch" --slurpfile b <(printf '%s' "$suri") '$a + $b[0]'
+	local findings='[]'
+	if [[ -s "$(path_state_dir)/behaviour.json" ]]; then
+		findings=$(exc_panel inbox "${1:-168}") || return 1
+	fi
+	jq -nc --argjson a "$watch" --slurpfile b <(printf '%s' "$suri") --slurpfile c <(printf '%s' "$findings") '$a + $b[0] + $c[0]'
 }
 
 alerts_state_read() {
@@ -144,7 +148,7 @@ alerts_list() {
 				fs="$2"
 				;;
 			--source)
-				[[ "$2" =~ ^(watchdog|suricata|monitor)$ ]] || fail 5 "alerts list: source is watchdog, monitor or suricata"
+				[[ "$2" =~ ^(watchdog|suricata|monitor|behaviour)$ ]] || fail 5 "alerts list: source is watchdog, monitor, behaviour or suricata"
 				fsrc="$2"
 				;;
 			--severity)
@@ -164,10 +168,10 @@ alerts_list() {
 	command -v jq >/dev/null 2>&1 || fail 1 "alerts: jq is needed"
 	local now all counts shown
 	now=$(alerts_now)
-	all=$(alerts_merge "$(alerts_conditions)" "$(alerts_state_read)" "$now")
+	local hours="${period%h}"
+	[[ "$period" == 7d ]] && hours=168
+	all=$(alerts_merge "$(alerts_conditions "${hours:-168}")" "$(alerts_state_read)" "$now")
 	if [[ -n "$period" ]]; then
-		local hours="${period%h}"
-		[[ "$period" == 7d ]] && hours=168
 		all=$(alerts_enrich "$hours" "$now" <<<"$all") || fail 1 "could not read alert context"
 	fi
 	counts=$(alerts_counts "$all")
@@ -245,7 +249,7 @@ alerts_act() {
 		*) fail 2 "alerts $action: unknown argument: $1" ;;
 		esac
 	done
-	[[ "$key" =~ $ALERTS_KEY_RE ]] || fail 5 "alerts $action: the key is watch:<check>, monitor:<kind>:<name> or sid:<number>"
+	[[ "$key" =~ $ALERTS_KEY_RE ]] || fail 5 "alerts $action: the key is watch:<check>, monitor:<kind>:<name>, behaviour:<check>:<host> or sid:<number>"
 	[[ "$note" =~ $ALERTS_NOTE_RE ]] || fail 5 "alerts $action: the note is 80 characters of letters, digits and . _ : / @ + , = -"
 	[[ "$by" =~ $ALERTS_BY_RE ]] || fail 5 "alerts $action: --by is a user name"
 	if [[ "$action" == assign ]]; then
@@ -281,7 +285,8 @@ alerts_act() {
 	conds=$(alerts_conditions)
 	st=$(alerts_state_read)
 	# What the alert looks like now, or as the decision remembers it.
-	snap=$(jq -nc --arg k "$key" --argjson c "$conds" --argjson st "$st" '
+	snap=$(jq -nc --arg k "$key" --slurpfile conditions <(printf '%s' "$conds") --slurpfile state <(printf '%s' "$st") '
+		$conditions[0] as $c | $state[0] as $st |
 		(($c | map(select(.key == $k)) | first) // null) as $live
 		| if $live != null then $live | {source, severity, title, detail, first_seen, last_seen, count}
 		  elif ($st.alerts[$k] // null) != null then $st.alerts[$k] | {source, severity, title, detail, first_seen, last_seen, count}
@@ -293,11 +298,10 @@ alerts_act() {
 	local cutoff new tmp
 	cutoff=$(alerts_iso $((now - ALERTS_KEEP_DAYS * 86400)))
 	new=$(jq -nc --arg k "$key" --arg action "$action" --arg at "$at" --arg by "$by" --arg note "$note" --arg to "$to" \
-		--argjson secs "$secs" --argjson now "$now" --argjson snap "$snap" --argjson st "$st" --argjson conds "$conds" \
+		--argjson secs "$secs" --argjson now "$now" --argjson snap "$snap" --slurpfile state <(printf '%s' "$st") --slurpfile conditions <(printf '%s' "$conds") \
 		--arg cutoff "$cutoff" --argjson max "$ALERTS_HISTORY_MAX" '
 		def decision: {ack: "acknowledged", snooze: "snoozed", resolve: "resolved"}[$action];
-		def live: (.key as $x | $conds | map(.key) | index($x)) != null;
-		$st
+		$conditions[0] as $conds | $state[0]
 		| .assign = (.assign // {})
 		| if $action == "note" then .
 		  elif $action == "reopen" then del(.alerts[$k])
@@ -332,6 +336,15 @@ cmd_alerts() {
 	local sub="${1:-}"
 	[[ $# -ge 1 ]] && shift
 	case "$sub" in
+	behaviour)
+		[[ $# == 0 ]] || fail 2 "alerts behaviour takes JSON on stdin"
+		local deliveries watch
+		deliveries=$(exc_panel behaviour) || return "$?"
+		watch=$(path_watch_bin)
+		if [[ -n "$deliveries" && -x "$watch" ]]; then
+			"$watch" --behaviour <<<"$deliveries" >/dev/null 2>&1 || true
+		fi
+		;;
 	monitor) monitor_transition "$@" ;;
 	list) alerts_list "$@" ;;
 	history) alerts_history "$@" ;;

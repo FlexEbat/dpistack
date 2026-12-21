@@ -296,6 +296,7 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("DELETE /api/security/tokens/{id}", s.need(auth.PermView, s.securityTokenRevoke))
 	mux.HandleFunc("GET /api/security/logins", s.need(auth.PermView, s.securityLogins))
 	mux.HandleFunc("GET /api/security/check", s.need(auth.PermAuditView, s.securityCheck))
+	mux.HandleFunc("GET /api/behaviour", s.need(auth.PermView, s.behaviourReport))
 	mux.HandleFunc("GET /api/alert-center", s.need(auth.PermView, s.alertCenterList))
 	mux.HandleFunc("GET /api/alert-center/deliveries", s.need(auth.PermView, s.alertDeliveries))
 	mux.HandleFunc("POST /api/alert-center/test", s.need(auth.PermSettingsEdit, s.alertTest))

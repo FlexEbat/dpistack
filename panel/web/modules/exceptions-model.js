@@ -88,14 +88,15 @@ const whole = (v) => (/^[0-9]{1,9}$/.test(String(v).trim()) ? Number(String(v).t
 // A warning is not a refusal: the screen asks for a confirmation first.
 export function formToBody(f) {
   const kind = f.kind === "limit" ? "limit" : "suppress";
-  const sid = whole(f.sid);
-  if (!Number.isInteger(sid) || sid < 1 || sid > 2147483647) return { problem: "Enter the rule number (sid) of the alert, for example 2001219." };
-  const body = { kind, sid };
+  const behaviour = kind === "suppress" && f.behaviour;
+  const sid = behaviour ? 0 : whole(f.sid);
+  if (!Number.isInteger(sid) || (!behaviour && sid < 1) || sid > 2147483647) return { problem: "Enter the rule number (sid) of the alert, for example 2001219." };
+  const body = behaviour ? {kind, sid, behaviour, scope:"panel"} : { kind, sid };
   const warnings = [];
 
   if (kind === "suppress") {
     if (f.scope === "everyone") {
-      warnings.push(`Rule ${sid} will stay silent for every address, also for attacks you have not seen yet.`);
+      warnings.push(`Rule ${behaviour || sid} will stay silent for every address, also for attacks you have not seen yet.`);
     } else {
       const ip = String(f.ip || "").trim();
       if (!ip) return { problem: "Enter the address this applies to, or choose every address." };
@@ -152,7 +153,7 @@ export function fromEvent(ev) {
 // in the metadata and never install exported suppressions in Suricata.
 export function thresholdText(entries) {
   return entries.filter(e => e.kind !== "other").map(e => {
-    const meta = `# dpistack: added=${e.added} expires=${e.expires} by=${e.by}${e.dest ? ` dest=${e.dest}` : ""}${e.note ? ` note=${e.note}` : ""}`;
+    const meta = `# dpistack: added=${e.added} expires=${e.expires} by=${e.by}${e.behaviour ? ` behaviour=${e.behaviour}` : ""}${e.dest ? ` dest=${e.dest}` : ""}${e.note ? ` note=${e.note}` : ""}`;
     const rule = e.kind === "limit"
       ? `threshold gen_id 1, sig_id ${e.sid}, type limit, track by_${e.track}, count ${e.count}, seconds ${e.seconds}`
       : `suppress gen_id 1, sig_id ${e.sid}${e.track === "any" ? "" : `, track by_${e.track}, ip ${e.ip}`}`;
@@ -177,6 +178,8 @@ export function parseThreshold(text, today) {
       }
       const dest = line.split(" note=")[0].match(/ dest=(\S+)/)?.[1];
       if (dest) meta.dest = dest;
+      const check = line.split(" note=")[0].match(/ behaviour=(\S+)/)?.[1];
+      if (check) meta.behaviour = check;
       continue;
     }
     const hide = line.match(/^suppress gen_id 1, sig_id (\d+)(?:, track by_(src|dst), ip ([0-9a-fA-F.:/]+))?$/);

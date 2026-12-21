@@ -27,7 +27,7 @@ _dpistack() {
 		tls) ((COMP_CWORD == 2)) && words="show renew import" ;;
 		users) ((COMP_CWORD == 2)) && words="list add passwd role disable enable remove" ;;
 		tokens) ((COMP_CWORD == 2)) && words="create list revoke" ;;
-		alerts) ((COMP_CWORD == 2)) && words="list history ack resolve reopen snooze assign unassign" ;;
+		alerts) ((COMP_CWORD == 2)) && words="list history behaviour ack resolve reopen snooze assign unassign" ;;
 		geoip) ((COMP_CWORD == 2)) && words="status update" ;;
 		exceptions) ((COMP_CWORD == 2)) && words="list add remove prune" ;;
 		capture) ((COMP_CWORD == 2)) && words="remote-script" ;;

@@ -92,6 +92,8 @@ Open **Alerts** to inspect a detection, add notes, check ATT&CK coverage or [man
 
 Open **Rules → Custom rules** to insert a template, check a draft and test it offline before saving. See the [rules guide](docs/operations.md#rules).
 
+Use **Alerts → Behaviour** to investigate new hosts, countries and unusual activity. [Configure the checks](docs/dashboard.md#behaviour-checks).
+
 In **Traffic**, download packets for a single TCP or UDP flow. Capture defaults to off. See [setup and limits](docs/dashboard.md#flow-packets).
 
 Open **Network** to map captured hosts, search by name or tag and compare segment traffic. Administrators can add availability checks and SNMP devices. Polling is off by default.

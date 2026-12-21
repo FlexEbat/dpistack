@@ -296,9 +296,13 @@ for (const [w, h] of WIDTHS) {
   if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) problems.push("ATT&CK matrix overflows");
   await page.evaluate(() => document.querySelector('.ac-columns [data-heat="4"]').click());
   await page.waitForFunction(() => document.querySelectorAll(".ac-item").length === 1 && document.querySelector("#ac-detail").innerText.includes("T1071"));
+  await page.evaluate(() => document.querySelector("#ac-behaviour").click());
+  await page.waitForSelector("#ac-findings td", {visible:true});
+  if (await page.evaluate(() => document.querySelectorAll("#ac-findings tr").length !== 8 ||
+    document.documentElement.scrollWidth > innerWidth)) problems.push("behaviour checks missing or overflow");
   await page.evaluate(() => document.querySelector("#ac-notifications").click());
   await page.waitForSelector("#ac-routing table", { visible: true });
-  if (await page.evaluate(() => document.querySelectorAll("#ac-routing table input").length !== 54 ||
+  if (await page.evaluate(() => document.querySelectorAll("#ac-routing table input").length !== 60 ||
     document.documentElement.scrollWidth > innerWidth)) problems.push("alert routing grid missing or overflows");
 }
 // Exercise the embedded template catalogue, editor and live check together.

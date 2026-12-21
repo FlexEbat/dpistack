@@ -90,6 +90,19 @@ The file is made by `scripts/gen-config-doc.sh` from the key schema; do not edit
 | `EVEBOX_RETENTION_DAYS` | integer 0..36500 | `30` | light | How many days EveBox keeps events (0: no limit). (advanced) |
 | `EVE_ALERT_PAYLOAD` | yes \| no | `no` | light | Write printable payloads to alert records. They can contain private data. (advanced) |
 | `FLOW_STORE_DAYS` | h, d, w | `30d` | light | How long to keep flows and events. Recommended 30 days. Use 12h, 7d or 6 weeks to adjust disk use. Older records disappear from search and tables. |
+| `BEHAVIOUR_DEVICE_DAYS` | integer 0..90 | `7` | light | Days of local device history to compare. Set to 0 to disable new device alerts. (advanced) |
+| `BEHAVIOUR_COUNTRY_DAYS` | integer 0..90 | `7` | light | Days of destination country history per local host. Requires GeoIP. Set to 0 to disable. (advanced) |
+| `BEHAVIOUR_SCAN_HOSTS` | integer 0..100000 | `100` | light | Distinct destinations contacted by one host in the scan window. Set to 0 to disable. (advanced) |
+| `BEHAVIOUR_SCAN_MIN` | integer 1..60 | `1` | light | Minutes to count distinct scan destinations. (advanced) |
+| `BEHAVIOUR_DNS_LENGTH` | integer 1..253 | `60` | light | Minimum DNS query name length in bytes for the tunnelling hint. (advanced) |
+| `BEHAVIOUR_DNS_COUNT` | integer 0..100000 | `200` | light | Long DNS queries from one host in the DNS window. Set to 0 to disable. (advanced) |
+| `BEHAVIOUR_DNS_MIN` | integer 1..60 | `10` | light | Minutes to count long DNS queries. (advanced) |
+| `BEHAVIOUR_UPLOAD_MB` | integer 0..100000000 | `1000` | light | Megabytes sent by a local host to one external address. Set to 0 to disable. (advanced) |
+| `BEHAVIOUR_UPLOAD_MIN` | integer 1..60 | `60` | light | Minutes to total outbound bytes for a large upload. (advanced) |
+| `BEHAVIOUR_BEACON_COUNT` | integer 0..10000 | `10` | light | Regular connections to the same external service. At least three are needed. Set to 0 to disable. (advanced) |
+| `BEHAVIOUR_BEACON_JITTER_PCT` | integer 0..100 | `10` | light | Maximum deviation of each connection interval from the mean in percent. (advanced) |
+| `BEHAVIOUR_BEACON_MIN` | integer 1..60 | `60` | light | Minutes to look for regular connections. (advanced) |
+| `BEHAVIOUR_TLS_MIN` | off \| 1.1 \| 1.2 \| 1.3 | `1.2` | light | Report older negotiated TLS versions. Select off to disable. (advanced) |
 | `FLOW_STORE_MAX` | MB, GB, TB, MiB, GiB, TiB | `10GB` | light | Disk budget for event history. Recommended 10 GB. The oldest days are removed first. Examples include 500 MB, 10 GB, 2 TB and 4 GiB. |
 
 ## Rules

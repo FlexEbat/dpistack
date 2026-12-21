@@ -13,10 +13,11 @@ import (
 
 // The CLI owns validation and persistence for both scopes.
 var (
-	excID   = regexp.MustCompile(`^(panel:[0-9a-f]{16}|(suppress|limit):[0-9]{1,10}:(any|src|dst):(any|[0-9A-Fa-f.:/]{1,60}))$`)
-	excNote = regexp.MustCompile(`^[A-Za-z0-9 ._:/@+,=-]{0,80}$`)
-	excIP   = regexp.MustCompile(`^[0-9A-Fa-f.:/]{1,60}$`)
-	excNum  = regexp.MustCompile(`^[0-9]{1,9}$`)
+	behaviourName = regexp.MustCompile("^(device|country|scan|dns|upload|beacon|tls)$")
+	excID         = regexp.MustCompile(`^(panel:[0-9a-f]{16}|(suppress|limit):[0-9]{1,10}:(any|src|dst):(any|[0-9A-Fa-f.:/]{1,60}))$`)
+	excNote       = regexp.MustCompile(`^[A-Za-z0-9 ._:/@+,=-]{0,80}$`)
+	excIP         = regexp.MustCompile(`^[0-9A-Fa-f.:/]{1,60}$`)
+	excNum        = regexp.MustCompile(`^[0-9]{1,9}$`)
 )
 
 // exceptionsList handles GET /api/exceptions.
@@ -38,19 +39,20 @@ func (s *server) exceptionsAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Scope   string `json:"scope"`
-		Dest    string `json:"dest"`
-		Replace string `json:"replace"`
-		Pause   int    `json:"pause"`
-		Kind    string `json:"kind"`
-		SID     int    `json:"sid"`
-		Track   string `json:"track"`
-		IP      string `json:"ip"`
-		Count   int    `json:"count"`
-		Seconds int    `json:"seconds"`
-		Days    int    `json:"days"`
-		Never   bool   `json:"never"`
-		Note    string `json:"note"`
+		Behaviour string `json:"behaviour"`
+		Scope     string `json:"scope"`
+		Dest      string `json:"dest"`
+		Replace   string `json:"replace"`
+		Pause     int    `json:"pause"`
+		Kind      string `json:"kind"`
+		SID       int    `json:"sid"`
+		Track     string `json:"track"`
+		IP        string `json:"ip"`
+		Count     int    `json:"count"`
+		Seconds   int    `json:"seconds"`
+		Days      int    `json:"days"`
+		Never     bool   `json:"never"`
+		Note      string `json:"note"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "bad request")
@@ -60,7 +62,12 @@ func (s *server) exceptionsAdd(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "the kind is suppress or limit")
 		return
 	}
-	if body.SID < 1 || body.SID > 2147483647 {
+	if body.Behaviour != "" {
+		if !behaviourName.MatchString(body.Behaviour) || body.SID != 0 || body.Kind != "suppress" || body.Scope != "panel" {
+			writeError(w, http.StatusBadRequest, "invalid behaviour exception")
+			return
+		}
+	} else if body.SID < 1 || body.SID > 2147483647 {
 		writeError(w, http.StatusBadRequest, "the rule number (sid) is a positive number")
 		return
 	}
@@ -92,7 +99,7 @@ func (s *server) exceptionsAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	add := ctl.ExceptionAdd{
-		Scope: body.Scope, Dest: body.Dest, Replace: body.Replace, Pause: ctl.FormatDays(body.Pause),
+		Behaviour: body.Behaviour, Scope: body.Scope, Dest: body.Dest, Replace: body.Replace, Pause: ctl.FormatDays(body.Pause),
 		Kind: body.Kind, SID: strconv.Itoa(body.SID), Track: body.Track, IP: body.IP,
 		Days: ctl.FormatDays(body.Days), Never: body.Never, Note: body.Note, By: who(r).Name,
 	}

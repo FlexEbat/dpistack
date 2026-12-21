@@ -191,7 +191,7 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		store, err = flowstore.New(flowstore.Config{Dir: *storeDir, Source: *eveFile, MaxAge: age, MaxBytes: size, Mark: runner.ExceptionMarks})
+		store, err = flowstore.New(flowstore.Config{Dir: *storeDir, Source: *eveFile, MaxAge: age, MaxBytes: size, Mark: runner.ExceptionMarks, Sink: runner})
 		if err != nil {
 			return fmt.Errorf("flow store: %w", err)
 		}

@@ -2344,6 +2344,14 @@ main() {
 		deliver "$2" notice "dpistack TEST" "dpistack TEST - channel delivery check" test
 		exit $?
 		;;
+	--behaviour)
+		local identity
+		while IFS= read -r identity; do
+			[[ "$identity" =~ ^(device|country|scan|dns|upload|beacon|tls):[a-f0-9:.]{2,45}$ ]] || exit 2
+			route_event behaviour warning "dpistack: $identity" "Behaviour finding $identity. See Alerts." "$identity"
+		done
+		exit 0
+		;;
 	--monitor)
 		[[ "${2:-}" =~ ^(ping|tcp|dns|https?|snmp):[A-Za-z0-9_-]{1,32}$ ]] || exit 2
 		route_event monitor warning "dpistack: $2 failed" "Monitor $2 failed. See Network." "$2"
@@ -2415,7 +2423,7 @@ put lib/alerts.sh 644 <<'DPISTACK_BUNDLE_END'
 # verb), under a lock and replaced atomically. Sourced by install.sh; it
 # defines functions only.
 
-ALERTS_KEY_RE='^(watch:[a-z0-9_.-]{1,64}|monitor:(ping|tcp|dns|https?|snmp):[A-Za-z0-9_-]{1,32}|sid:[0-9]{1,10})$'
+ALERTS_KEY_RE='^(behaviour:(device|country|scan|dns|upload|beacon|tls):[a-f0-9:.]{2,45}|watch:[a-z0-9_.-]{1,64}|monitor:(ping|tcp|dns|https?|snmp):[A-Za-z0-9_-]{1,32}|sid:[0-9]{1,10})$'
 ALERTS_NOTE_RE='^[A-Za-z0-9 ._:/@+,=-]{0,80}$'
 ALERTS_BY_RE='^[A-Za-z0-9][A-Za-z0-9._@-]{0,31}$'
 ALERTS_EVE_TAIL=8388608
@@ -2473,7 +2481,11 @@ alerts_conditions() {
 	if [[ -s "$active" ]]; then
 		watch=$(jq -c --argjson a "$watch" '$a + [.[]]' "$active")
 	fi
-	jq -nc --argjson a "$watch" --slurpfile b <(printf '%s' "$suri") '$a + $b[0]'
+	local findings='[]'
+	if [[ -s "$(path_state_dir)/behaviour.json" ]]; then
+		findings=$(exc_panel inbox "${1:-168}") || return 1
+	fi
+	jq -nc --argjson a "$watch" --slurpfile b <(printf '%s' "$suri") --slurpfile c <(printf '%s' "$findings") '$a + $b[0] + $c[0]'
 }
 
 alerts_state_read() {
@@ -2542,7 +2554,7 @@ alerts_list() {
 				fs="$2"
 				;;
 			--source)
-				[[ "$2" =~ ^(watchdog|suricata|monitor)$ ]] || fail 5 "alerts list: source is watchdog, monitor or suricata"
+				[[ "$2" =~ ^(watchdog|suricata|monitor|behaviour)$ ]] || fail 5 "alerts list: source is watchdog, monitor, behaviour or suricata"
 				fsrc="$2"
 				;;
 			--severity)
@@ -2562,10 +2574,10 @@ alerts_list() {
 	command -v jq >/dev/null 2>&1 || fail 1 "alerts: jq is needed"
 	local now all counts shown
 	now=$(alerts_now)
-	all=$(alerts_merge "$(alerts_conditions)" "$(alerts_state_read)" "$now")
+	local hours="${period%h}"
+	[[ "$period" == 7d ]] && hours=168
+	all=$(alerts_merge "$(alerts_conditions "${hours:-168}")" "$(alerts_state_read)" "$now")
 	if [[ -n "$period" ]]; then
-		local hours="${period%h}"
-		[[ "$period" == 7d ]] && hours=168
 		all=$(alerts_enrich "$hours" "$now" <<<"$all") || fail 1 "could not read alert context"
 	fi
 	counts=$(alerts_counts "$all")
@@ -2643,7 +2655,7 @@ alerts_act() {
 		*) fail 2 "alerts $action: unknown argument: $1" ;;
 		esac
 	done
-	[[ "$key" =~ $ALERTS_KEY_RE ]] || fail 5 "alerts $action: the key is watch:<check>, monitor:<kind>:<name> or sid:<number>"
+	[[ "$key" =~ $ALERTS_KEY_RE ]] || fail 5 "alerts $action: the key is watch:<check>, monitor:<kind>:<name>, behaviour:<check>:<host> or sid:<number>"
 	[[ "$note" =~ $ALERTS_NOTE_RE ]] || fail 5 "alerts $action: the note is 80 characters of letters, digits and . _ : / @ + , = -"
 	[[ "$by" =~ $ALERTS_BY_RE ]] || fail 5 "alerts $action: --by is a user name"
 	if [[ "$action" == assign ]]; then
@@ -2679,7 +2691,8 @@ alerts_act() {
 	conds=$(alerts_conditions)
 	st=$(alerts_state_read)
 	# What the alert looks like now, or as the decision remembers it.
-	snap=$(jq -nc --arg k "$key" --argjson c "$conds" --argjson st "$st" '
+	snap=$(jq -nc --arg k "$key" --slurpfile conditions <(printf '%s' "$conds") --slurpfile state <(printf '%s' "$st") '
+		$conditions[0] as $c | $state[0] as $st |
 		(($c | map(select(.key == $k)) | first) // null) as $live
 		| if $live != null then $live | {source, severity, title, detail, first_seen, last_seen, count}
 		  elif ($st.alerts[$k] // null) != null then $st.alerts[$k] | {source, severity, title, detail, first_seen, last_seen, count}
@@ -2691,11 +2704,10 @@ alerts_act() {
 	local cutoff new tmp
 	cutoff=$(alerts_iso $((now - ALERTS_KEEP_DAYS * 86400)))
 	new=$(jq -nc --arg k "$key" --arg action "$action" --arg at "$at" --arg by "$by" --arg note "$note" --arg to "$to" \
-		--argjson secs "$secs" --argjson now "$now" --argjson snap "$snap" --argjson st "$st" --argjson conds "$conds" \
+		--argjson secs "$secs" --argjson now "$now" --argjson snap "$snap" --slurpfile state <(printf '%s' "$st") --slurpfile conditions <(printf '%s' "$conds") \
 		--arg cutoff "$cutoff" --argjson max "$ALERTS_HISTORY_MAX" '
 		def decision: {ack: "acknowledged", snooze: "snoozed", resolve: "resolved"}[$action];
-		def live: (.key as $x | $conds | map(.key) | index($x)) != null;
-		$st
+		$conditions[0] as $conds | $state[0]
 		| .assign = (.assign // {})
 		| if $action == "note" then .
 		  elif $action == "reopen" then del(.alerts[$k])
@@ -2730,6 +2742,15 @@ cmd_alerts() {
 	local sub="${1:-}"
 	[[ $# -ge 1 ]] && shift
 	case "$sub" in
+	behaviour)
+		[[ $# == 0 ]] || fail 2 "alerts behaviour takes JSON on stdin"
+		local deliveries watch
+		deliveries=$(exc_panel behaviour) || return "$?"
+		watch=$(path_watch_bin)
+		if [[ -n "$deliveries" && -x "$watch" ]]; then
+			"$watch" --behaviour <<<"$deliveries" >/dev/null 2>&1 || true
+		fi
+		;;
 	monitor) monitor_transition "$@" ;;
 	list) alerts_list "$@" ;;
 	history) alerts_history "$@" ;;
@@ -3146,7 +3167,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.138.0"
+DPISTACK_VERSION="0.139.0"
 
 : "${DRY_RUN:=0}"
 
@@ -4207,6 +4228,7 @@ Usage: dpistack <command> [arguments]
   alerts list [--range 1h|6h|24h|7d] [--state S] [--source S] [--severity S] [--assignee NAME|none] [--json]
                                      the alerts of the watchdog and of Suricata with their states
   alerts history [--limit N] [--json]  what people did and the status changes of the watchdog, newest first
+  alerts behaviour                     ingest flow findings from JSON on stdin
   alerts ack|resolve|reopen <key> [--note T] [--by NAME] | snooze <key> --for 1h|4h|24h|7d
                                      set the state of an alert (key: watch:<check> or sid:<number>)
   geoip status [--json] | update      the country, city and network databases of the addresses:
@@ -8255,16 +8277,17 @@ exc_stage() {
 
 # exc_add <suppress|limit> <sid> [options] - see the usage text.
 exc_add() {
-	local scope="" dest="" old="" pause=""
+	local behaviour="" scope="" dest="" old="" pause=""
 	local kind="${1:-}" sid="${2:-}" track="" ip="" count="" seconds="" days="" never=0 note="" by=""
 	[[ "$kind" == suppress || "$kind" == limit ]] || fail 2 "exceptions add: suppress|limit <sid> [options]"
 	[[ "$sid" =~ $EXC_SID_RE ]] || fail 5 "exceptions add: the sid must be a number"
 	shift 2
 	while (($#)); do
 		case "$1" in
-		--scope | --dest | --replace | --pause | --track | --ip | --count | --seconds | --days | --note | --by)
+		--behaviour | --scope | --dest | --replace | --pause | --track | --ip | --count | --seconds | --days | --note | --by)
 			(($# >= 2)) || fail 2 "exceptions add: $1 needs a value"
 			case "$1" in
+			--behaviour) behaviour="$2" ;;
 			--scope) scope="$2" ;;
 			--dest) dest="$2" ;;
 			--replace) old="$2" ;;
@@ -8298,7 +8321,7 @@ exc_add() {
 
 	[[ -n "$scope" ]] || { if [[ "$kind" == suppress ]]; then scope=panel; else scope=engine; fi; }
 	[[ "$scope" == panel || "$scope" == engine ]] || fail 5 "invalid scope"
-	[[ "$scope" == panel || -z "$dest$old$pause" ]] || fail 5 "panel options require panel scope"
+	[[ "$scope" == panel || -z "$dest$old$pause$behaviour" ]] || fail 5 "panel options require panel scope"
 	[[ "$scope" == engine || "$kind" == suppress ]] || fail 5 "rate limits require engine scope"
 	local line
 	case "$kind" in
@@ -8336,7 +8359,7 @@ exc_add() {
 	fi
 
 	if [[ "$scope" == panel ]]; then
-		exc_panel "${EXC_OP:-add}" "$sid" "$track" "$ip" "$dest" "$expires" "$by" "$note" "$old" "$pause"
+		exc_panel "${EXC_OP:-add}" "$sid" "$track" "$ip" "$dest" "$expires" "$by" "$note" "$old" "$pause" "$behaviour"
 		return
 	fi
 	[[ -z "${EXC_OP:-}" ]] || fail 2 "preview requires panel scope"
@@ -8437,7 +8460,9 @@ cmd_exceptions() {
 # intervals so editing a rule cannot reintroduce a previously hidden alert.
 exc_panel() {
 	local routes=legacy
-	if [[ "$1" == record ]]; then
+	if [[ "$1" == behaviour ]]; then
+		routes=$(conf_get ALERT_ROUTES "")
+	elif [[ "$1" == record ]]; then
 		if [[ -n "${CONFIG_EXPLICIT[ALERT_ROUTES]:-}" ]]; then
 			routes="${CONF[ALERT_ROUTES]}"
 		elif [[ -z "$(detect_channels)" ]]; then
@@ -8507,12 +8532,59 @@ def events(stream):
         if op == 'filter':
             sys.stdout.buffer.write(line)
 
-if op in ('add','remove','record'):
+checks = dict(device='New device',country='New country',scan='Scan',dns='DNS tunnelling hint',
+              upload='Large upload',beacon='Beaconing',tls='Old TLS version')
+archive = root / 'behaviour.json'
+if op in ('add','remove','record','behaviour'):
     root.mkdir(parents=True,exist_ok=True)
     lock = (root / 'exceptions.lock').open('a')
     fcntl.flock(lock, fcntl.LOCK_EX)
 entries = json.loads(rules.read_text()) if rules.exists() else []
 current = [r for r in entries if 'end' not in r]
+if op in ('inbox','behaviour'):
+    history=[e for e in json.loads(archive.read_text()) if e['time']>=now-7*day] if archive.exists() else []
+    def key(e):
+        return 'behaviour:'+e['check']+':'+e['src_ip']
+    if op=='inbox':
+        grouped={}
+        for e in sorted(history,key=lambda x:x['time']):
+            if e.get('hidden'):
+                continue
+            k=key(e)
+            iso=dt.datetime.fromtimestamp(e['time'],dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+            a=grouped.setdefault(k,dict(key=k,source='behaviour',title=checks[e['check']],severity='warn',
+                    first_seen=iso,count=0,range_count=0,count_24h=0))
+            a.update(detail=e['detail'],activity=iso,last_seen=iso,context=dict(src_ip=e['src_ip'],dest_ip=e['dest_ip']))
+            a['count']+=1
+            a['range_count']+=int(e['time']>=now-int(args[0])*3600)
+            a['count_24h']+=int(e['time']>=now-day)
+        print(json.dumps(list(grouped.values())))
+        sys.exit()
+    try:
+        batch=json.loads(os.fdopen(3,'rb').read(65537))
+        check(isinstance(batch,list) and 0<len(batch)<=128,'invalid behaviour batch')
+        known={e['id'] for e in history}
+        new=[]
+        for item in batch:
+            kind=item['check']
+            host=str(ipaddress.ip_address(item['host']))
+            peer=str(ipaddress.ip_address(item['peer'])) if item.get('peer') else ''
+            check('%' not in host+peer and kind in checks,'invalid behaviour host or check')
+            ns=item['time']
+            check(type(ns)==int and now-7*day<=ns/1e9<=now+300,'invalid behaviour time')
+            value=item['value']
+            check(isinstance(value,str) and len(value)<=24 and all(c in '0123456789.ABCDEFGHIJKLMNOPQRSTUVWXYZ' for c in value),'invalid behaviour value')
+            uid=(kind,host,peer,str(ns),value)
+            eid='/'.join(uid)
+            if eid in known:
+                continue
+            known.add(eid)
+            detail=dict(device='first seen',country='first flow to '+value,scan=value+' distinct hosts',
+                    dns=value+' long queries',upload=value+' MB sent',beacon='every '+value+' s',tls='TLS '+value)[kind]
+            e=dict(id=eid,time=ns/1e9,check=kind,src_ip=host,dest_ip=peer,detail=host+' → '+peer+' · '+detail)
+            new.append(e)
+    except (ValueError,TypeError,KeyError,AttributeError,RecursionError):
+        check(False,'invalid behaviour input')
 if op == 'list':
     for r in current:
         left = None if r['expires']=='never' else (dt.datetime.strptime(r['expires'],'%Y-%m-%d').date()-today).days
@@ -8522,8 +8594,8 @@ elif op in ('add','preview','remove'):
     if op == 'remove':
         old, = args
     else:
-        sid, track, ip, dest, expires, by, note, old, pause = args
-        check(0<int(sid)<=2147483647,'invalid sid')
+        sid, track, ip, dest, expires, by, note, old, pause, behaviour = args
+        check((behaviour in checks and sid=='0') or (not behaviour and 0<int(sid)<=2147483647),'invalid sid')
         check(bool(track)==bool(ip) and (not dest or track=='src'),'--ip needs --track src|dst and a pair starts with src')
         nets = {}
         if ip:
@@ -8537,6 +8609,12 @@ elif op in ('add','preview','remove'):
                 check(False,'invalid address or network')
         rule = dict(scope='panel',kind='suppress',sid=int(sid),track=track or 'any',ip=ip or 'any',
                     dest=dest,networks=nets,added=str(today),expires=expires,by=by,note=note,start=now,paused_until=0)
+        if behaviour:
+            rule['behaviour']=behaviour
+        if op=='preview' and behaviour:
+            candidates = [e for e in json.loads(archive.read_text()) if e['check']==behaviour and e['time']>=now-day] if archive.exists() else []
+            print(json.dumps(dict(total=len(candidates),hidden=sum(matches(rule,e) for e in candidates))))
+            sys.exit()
         if op=='preview':
             total = hidden = 0
             if os.path.isfile(eve):
@@ -8548,7 +8626,7 @@ elif op in ('add','preview','remove'):
                             hidden += matches(rule,event)
             print(json.dumps(dict(total=total,hidden=hidden)))
             sys.exit()
-        check(not any(r['sid']==int(sid) and r['networks']==nets and r['id']!=old for r in current),'exception already exists')
+        check(not any(r['sid']==int(sid) and r.get('behaviour','')==behaviour and r['networks']==nets and r['id']!=old for r in current),'exception already exists')
         rule['id'] = old or 'panel:'+os.urandom(8).hex()
         if pause:
             check(old and pause=='24','pause requires an existing entry and 24 hours')
@@ -8564,9 +8642,9 @@ elif op in ('add','preview','remove'):
     if op=='add':
         print(rule['id'])
 else:
-    counts = json.loads(stats.read_text()) if stats.exists() and op in ("record","suppressed") else {}
+    counts = json.loads(stats.read_text()) if stats.exists() and op in ("record","suppressed","behaviour") else {}
     rows = []
-    if op in ('record','suppressed') and log.exists():
+    if op in ('record','suppressed','behaviour') and log.exists():
         with log.open() as f:
             for line in f:
                 row=json.loads(line)
@@ -8584,14 +8662,23 @@ else:
         sys.exit()
     by_sid={}
     for r in entries:
-        by_sid.setdefault(r['sid'],[]).append(r)
+        by_sid.setdefault(r.get('behaviour') or r['sid'],[]).append(r)
     marks = []
-    for line,event in events(os.fdopen(3,'rb')):
+    stream=((None,e) for e in new) if op=='behaviour' else events(os.fdopen(3,'rb'))
+    for line,event in stream:
         if op=='mark':
             marks.append('')
-        sid=event['alert'].get('signature_id')
-        t=timestamp(event)
-        for r in by_sid.get(sid,[]) if isinstance(sid,int) else []:
+        if op=='behaviour':
+            sid=event['check']
+            t=event['time']
+        else:
+            sid=event['alert'].get('signature_id')
+            if not isinstance(sid,int) or sid<=0:
+                if op=='filter':
+                    sys.stdout.buffer.write(line)
+                continue
+            t=timestamp(event)
+        for r in by_sid.get(sid,[]):
             if not (max(r['start'],r['paused_until'])<=t<r.get('end',float('inf'))):
                 continue
             if r['expires']!='never' and str(dt.datetime.fromtimestamp(t, dt.timezone.utc).date())>r['expires']:
@@ -8600,16 +8687,22 @@ else:
                 continue
             if op=='mark':
                 marks[-1]=r['id']
-            if op=='record':
+            if op in ('record','behaviour'):
                 key=r['id']
                 c=counts.setdefault(key,dict(total=0,would_notify=0,last=0))
                 c['total']+=1
                 c['last']=max(t,c['last'])
-                rank=event['alert'].get('severity',3)
+                rank=event.get('alert',{}).get('severity',3)
                 eligible = isinstance(rank,int) and rank<={'high':1,'medium':2,'low':3}.get(severity,1)
                 if routes!='legacy':
                     eligible = ',sev%s:' % rank in ','+routes
-                c['would_notify']+=int(notify=='yes' and eligible)
+                if op=='behaviour':
+                    event['hidden']=True
+                    event['timestamp']=dt.datetime.fromtimestamp(t,dt.timezone.utc).isoformat()
+                    event['alert']=dict(signature=checks[sid])
+                    c['would_notify']+=int(',behaviour:' in ','+routes)
+                else:
+                    c['would_notify']+=int(notify=='yes' and eligible)
                 if t>=now-7*day:
                     rows.append(dict(time=t,suppressed_by=key,note=r['note'],event=event))
             break
@@ -8618,7 +8711,12 @@ else:
                 sys.stdout.buffer.write(line)
     if op=='mark':
         print(json.dumps(marks))
-    if op=='record':
+    if op=='behaviour':
+        save(archive,(history+new)[-50000:])
+        if ',behaviour:' in ','+routes:
+            for identity in sorted({key(e)[10:] for e in new if not e.get('hidden')}):
+                print(identity)
+    if op=='record' or (op=='behaviour' and any(e.get('hidden') for e in new)):
         save(log,rows)
         save(stats,counts)
 PY
@@ -10297,6 +10395,19 @@ declare -gA KEY_HINT=(
 	[ALERT_MESSAGE]='Send a short message or include event details.'
 	[EVE_ALERT_PAYLOAD]='Write printable payloads to alert records. They can contain private data.'
 	[FLOW_STORE_DAYS]='How long to keep flows and events. Recommended 30 days. Use 12h, 7d or 6 weeks to adjust disk use. Older records disappear from search and tables.'
+	[BEHAVIOUR_DEVICE_DAYS]='Days of local device history to compare. Set to 0 to disable new device alerts.'
+	[BEHAVIOUR_COUNTRY_DAYS]='Days of destination country history per local host. Requires GeoIP. Set to 0 to disable.'
+	[BEHAVIOUR_SCAN_HOSTS]='Distinct destinations contacted by one host in the scan window. Set to 0 to disable.'
+	[BEHAVIOUR_SCAN_MIN]='Minutes to count distinct scan destinations.'
+	[BEHAVIOUR_DNS_LENGTH]='Minimum DNS query name length in bytes for the tunnelling hint.'
+	[BEHAVIOUR_DNS_COUNT]='Long DNS queries from one host in the DNS window. Set to 0 to disable.'
+	[BEHAVIOUR_DNS_MIN]='Minutes to count long DNS queries.'
+	[BEHAVIOUR_UPLOAD_MB]='Megabytes sent by a local host to one external address. Set to 0 to disable.'
+	[BEHAVIOUR_UPLOAD_MIN]='Minutes to total outbound bytes for a large upload.'
+	[BEHAVIOUR_BEACON_COUNT]='Regular connections to the same external service. At least three are needed. Set to 0 to disable.'
+	[BEHAVIOUR_BEACON_JITTER_PCT]='Maximum deviation of each connection interval from the mean in percent.'
+	[BEHAVIOUR_BEACON_MIN]='Minutes to look for regular connections.'
+	[BEHAVIOUR_TLS_MIN]='Report older negotiated TLS versions. Select off to disable.'
 	[FLOW_STORE_MAX]='Disk budget for event history. Recommended 10 GB. The oldest days are removed first. Examples include 500 MB, 10 GB, 2 TB and 4 GiB.'
 	[ALERT_CHANNELS]='Legacy channels used during migration. Manage current routes under Alerts, Notifications.'
 	[ALERT_TG_CHAT_ID]='Telegram chat for alerts.'
@@ -14838,7 +14949,7 @@ SCHEMA_PATTERN[PANEL_KEY]='^/[A-Za-z0-9._/@+-]+$'
 SCHEMA_PATTERN[NGINX_CERT]='^/[A-Za-z0-9._/@+-]+$'
 SCHEMA_PATTERN[NGINX_KEY]='^/[A-Za-z0-9._/@+-]+$'
 SCHEMA_PATTERN[METRICS_RETENTION]='^[0-9]+[dhwmy]?$'
-SCHEMA_PATTERN[ALERT_ROUTES]='^((sev[123]|crit|warn|device|check|backup|monitor):(log|tg|mail|webhook|syslog)(,(sev[123]|crit|warn|device|check|backup|monitor):(log|tg|mail|webhook|syslog))*)?$'
+SCHEMA_PATTERN[ALERT_ROUTES]='^((sev[123]|crit|warn|device|check|backup|monitor|behaviour):(log|tg|mail|webhook|syslog)(,(sev[123]|crit|warn|device|check|backup|monitor|behaviour):(log|tg|mail|webhook|syslog))*)?$'
 SCHEMA_PATTERN[ALERT_QUIET_HOURS]='^(([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9])?$'
 SCHEMA_PATTERN[ALERT_CHANNELS]='^[a-z]+(,[a-z]+)*$'
 SCHEMA_PATTERN[ALERT_TG_CHAT_ID]='^(-?[0-9]+|@[A-Za-z0-9_]+)$'
@@ -14993,6 +15104,19 @@ schema_init() {
 	_schema_add 'ALERT_MESSAGE|enum|short|short,detailed|advanced|watch|watch|light|no'
 	_schema_add 'EVE_ALERT_PAYLOAD|enum|no|yes,no|advanced|eve|suricata|light|no'
 	_schema_add 'FLOW_STORE_DAYS|duration|30d||basic|eve|panel|light|no'
+	_schema_add 'BEHAVIOUR_DEVICE_DAYS|int|7|0..90|advanced|eve|panel|light|no'
+	_schema_add 'BEHAVIOUR_COUNTRY_DAYS|int|7|0..90|advanced|eve|panel|light|no'
+	_schema_add 'BEHAVIOUR_SCAN_HOSTS|int|100|0..100000|advanced|eve|panel|light|no'
+	_schema_add 'BEHAVIOUR_SCAN_MIN|int|1|1..60|advanced|eve|panel|light|no'
+	_schema_add 'BEHAVIOUR_DNS_LENGTH|int|60|1..253|advanced|eve|panel|light|no'
+	_schema_add 'BEHAVIOUR_DNS_COUNT|int|200|0..100000|advanced|eve|panel|light|no'
+	_schema_add 'BEHAVIOUR_DNS_MIN|int|10|1..60|advanced|eve|panel|light|no'
+	_schema_add 'BEHAVIOUR_UPLOAD_MB|int|1000|0..100000000|advanced|eve|panel|light|no'
+	_schema_add 'BEHAVIOUR_UPLOAD_MIN|int|60|1..60|advanced|eve|panel|light|no'
+	_schema_add 'BEHAVIOUR_BEACON_COUNT|int|10|0..10000|advanced|eve|panel|light|no'
+	_schema_add 'BEHAVIOUR_BEACON_JITTER_PCT|int|10|0..100|advanced|eve|panel|light|no'
+	_schema_add 'BEHAVIOUR_BEACON_MIN|int|60|1..60|advanced|eve|panel|light|no'
+	_schema_add 'BEHAVIOUR_TLS_MIN|enum|1.2|off,1.1,1.2,1.3|advanced|eve|panel|light|no'
 	_schema_add 'FLOW_STORE_MAX|size|10GB||basic|eve|panel|light|no'
 	_schema_add 'ALERT_CHANNELS|free|panel,log||basic|watch|watch|light|no'
 	_schema_add 'ALERT_TG_CHAT_ID|free|||advanced|watch|watch|light|no'
@@ -15246,6 +15370,10 @@ schema_validate_one() {
 		return 0
 	fi
 
+	if [[ "$key" == BEHAVIOUR_BEACON_COUNT && "$value" =~ ^0*[12]$ ]]; then
+		echo "BEHAVIOUR_BEACON_COUNT: use zero or at least three connections"
+		return 1
+	fi
 	if [[ "$key" == PCAP_RING_SIZE ]]; then
 		local bytes
 		bytes=$(store_quantity size "$value" bytes) || bytes=0
@@ -15522,6 +15650,7 @@ schema_effective() {
 # One line per release: "version: KEY KEY ...". Add the keys of a release when
 # it is cut.
 SCHEMA_SINCE_TABLE="
+0.139.0: BEHAVIOUR_DEVICE_DAYS BEHAVIOUR_COUNTRY_DAYS BEHAVIOUR_SCAN_HOSTS BEHAVIOUR_SCAN_MIN BEHAVIOUR_DNS_LENGTH BEHAVIOUR_DNS_COUNT BEHAVIOUR_DNS_MIN BEHAVIOUR_UPLOAD_MB BEHAVIOUR_UPLOAD_MIN BEHAVIOUR_BEACON_COUNT BEHAVIOUR_BEACON_JITTER_PCT BEHAVIOUR_BEACON_MIN BEHAVIOUR_TLS_MIN
 0.138.0: PCAP_MODE PCAP_RING_SIZE PCAP_RING_FILES
 0.137.0: NET_SEGMENTS SNMP_CREDENTIALS
 0.52.0: ALERT_WEBHOOK_FORMAT ALERT_SYSLOG_TARGET ALERT_SYSLOG_PROTO DETECT_NOTIFY DETECT_NOTIFY_SEVERITY DETECT_NOTIFY_CHANNELS DETECT_NOTIFY_MAX_PER_HOUR DETECT_NOTIFY_DEDUP_MIN
@@ -21255,7 +21384,7 @@ _dpistack() {
 		tls) ((COMP_CWORD == 2)) && words="show renew import" ;;
 		users) ((COMP_CWORD == 2)) && words="list add passwd role disable enable remove" ;;
 		tokens) ((COMP_CWORD == 2)) && words="create list revoke" ;;
-		alerts) ((COMP_CWORD == 2)) && words="list history ack resolve reopen snooze assign unassign" ;;
+		alerts) ((COMP_CWORD == 2)) && words="list history behaviour ack resolve reopen snooze assign unassign" ;;
 		geoip) ((COMP_CWORD == 2)) && words="status update" ;;
 		exceptions) ((COMP_CWORD == 2)) && words="list add remove prune" ;;
 		capture) ((COMP_CWORD == 2)) && words="remote-script" ;;

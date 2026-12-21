@@ -148,6 +148,7 @@ var routePerms = []struct {
 	{"PUT", "/api/settings/profiles/lan", auth.PermSettingsEdit, false},
 	{"DELETE", "/api/settings/profiles/lan", auth.PermSettingsEdit, false},
 	{"POST", "/api/ips/test", auth.PermTestsRun, false},
+	{"GET", "/api/behaviour", auth.PermView, false},
 	{"GET", "/api/alert-center", auth.PermView, false},
 	{"GET", "/api/alert-center/history", auth.PermView, false},
 	{"POST", "/api/alert-center", auth.PermEventsAck, false},
