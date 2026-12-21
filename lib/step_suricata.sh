@@ -335,7 +335,8 @@ suricata_validate_render() {
 	tmp_dir=$(mktemp -d)
 	tmp="$tmp_dir/suricata.yaml"
 	# On first enable the real ring directory is created only after validation.
-	sed "s|^      dir: /var/log/suricata/pcap$|      dir: $tmp_dir|" <<<"$content" >"$tmp"
+	local ring_line='      dir: /var/log/suricata/pcap'
+	printf '%s\n' "${content/"$ring_line"/"      dir: $tmp_dir"}" >"$tmp"
 	local out rc
 	# -S /dev/null: only the configuration is tested, not the ruleset. Without
 	# it Suricata 8.0.7 exits with 1 when the rule file is not there yet, and
