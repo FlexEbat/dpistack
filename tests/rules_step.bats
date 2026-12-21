@@ -76,8 +76,14 @@ install_base() {
 	run install_base
 	[ "$status" -eq 0 ]
 	svc="$DPISTACK_ROOT/etc/systemd/system/dpistack-rules.service"
-	grep -q '^ExecStart=/bin/sh -c ' "$svc"
-	grep -Eq '^ExecStartPost=-.*dpistack reload suricata$' "$svc"
+	grep -Fxq "ExecStart=$DPISTACK_ROOT/usr/local/sbin/dpistack rules-update" "$svc"
+	grep -Fxq 'TimeoutStartSec=1800' "$svc"
+	run grep '^ExecStartPost=' "$svc"
+	[ "$status" -eq 1 ]
+	sed -i 's|^ExecStart=.*|ExecStart=/bin/sh -c suricata-update|' "$svc"
+	run install_base
+	[ "$status" -eq 0 ]
+	grep -Fxq "ExecStart=$DPISTACK_ROOT/usr/local/sbin/dpistack rules-update" "$svc"
 }
 
 @test "the placeholder ruleset of the suricata step does not count as done rules" {

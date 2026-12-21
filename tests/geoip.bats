@@ -84,7 +84,8 @@ dbip_fixtures() {
 
 @test "geoip update: with nothing entered the current month is downloaded, checked and switched to" {
 	dbip_fixtures 2026-01
-	run "$CTL" geoip update
+	# The timer calls the installed entry point without the panel helper.
+	run bash "$REPO_DIR/install.sh" geoip update
 	[ "$status" -eq 0 ]
 	[[ "$output" == *"country: dbip, city: dbip, asn: dbip"* ]]
 	[[ "$output" == *"IP Geolocation by DB-IP"* ]]
