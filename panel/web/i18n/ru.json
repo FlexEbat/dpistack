@@ -1,4 +1,5 @@
 {
+ "strings": {
   "packet export unavailable": "Выгрузка пакетов недоступна",
   "Capture packets in a private ring. Off by default. Alerts keeps packets from the alert onward. All includes earlier packets and may store sensitive data.": "Сохранять пакеты в закрытом кольцевом буфере. По умолчанию выключено. В режиме alerts запись начинается с пакета, вызвавшего тревогу. Режим all включает и предыдущие пакеты. Запись может содержать конфиденциальные данные.",
   "Limit per packet file, from 4 MiB to 1 GiB. Multiply by the file count to plan disk space.": "Размер файла пакетов от 4 МиБ до 1 ГиБ. Умножьте на число файлов, чтобы рассчитать место на диске.",
@@ -22,7 +23,6 @@
   "flow or exact capture times unavailable": "Поток или точные границы захвата недоступны",
   "no retained packets for this flow": "Нет сохранённых пакетов для этого потока",
   "packet export exceeds 64 MiB": "Размер выгрузки превышает 64 МиБ",
- "strings": {
   "invalid network range": "Неверный период сети",
   "network unavailable": "Данные сети недоступны",
   "tags unavailable": "Метки недоступны",
