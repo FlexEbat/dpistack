@@ -264,8 +264,14 @@ json_escape() {
 	s="${s//$'\t'/\\t}"
 	s="${s//$'\r'/\\r}"
 	# the other control characters have no place in a JSON string
-	s=$(printf '%s' "$s" | tr -d '\000-\010\013\014\016-\037')
-	printf '%s' "$s"
+	if [[ "$s" =~ [[:cntrl:]] ]]; then
+		s=$(printf '%s' "$s" | tr -d '\000-\010\013\014\016-\037')
+	fi
+	if [[ -n "${2:-}" ]]; then
+		printf -v "$2" '%s' "$s"
+	else
+		printf '%s' "$s"
+	fi
 }
 
 # ctl_suricata_geoip - whether the `geoip` rule keyword of this Suricata has a
@@ -714,7 +720,9 @@ ctl_cmd_reconfigure() {
 		args+=(--set ACCESS_CONFIRM=yes)
 	fi
 
-	bash "$INSTALLER" "${args[@]}"
+	# Only the fixed arguments built above enter the installer. Preserve
+	# the restricted caller in this process for the outer audit record.
+	env -u SUDO_USER -u DPISTACK_CALLER bash "$INSTALLER" "${args[@]}"
 	local rc=$?
 	if ((rc == 3)); then
 		echo "dpistack: this change needs a reinstall or rebuild, run: dpistack reconfigure" >&2
@@ -731,12 +739,13 @@ ctl_cmd_reconfigure() {
 SETTINGS_UNIT="dpistack-apply"
 
 settings_json_array() {
-	local IFS=',' item first=1
+	local IFS=',' item escaped first=1
 	printf '['
 	for item in $1; do
 		((first)) || printf ','
 		first=0
-		printf '"%s"' "$(json_escape "$item")"
+		json_escape "$item" escaped
+		printf '"%s"' "$escaped"
 	done
 	printf ']'
 }
@@ -762,12 +771,13 @@ settings_lines_json() {
 
 # settings_touches_json <key> - the labels of what a change of the key touches.
 settings_touches_json() {
-	local step first=1
+	local step escaped first=1
 	printf '['
 	for step in ${SCHEMA_STEPS[$1]}; do
 		((first)) || printf ','
 		first=0
-		printf '"%s"' "$(json_escape "${SCHEMA_STEP_LABEL[$step]:-$step}")"
+		json_escape "${SCHEMA_STEP_LABEL[$step]:-$step}" escaped
+		printf '"%s"' "$escaped"
 	done
 	printf ']'
 }
@@ -804,6 +814,20 @@ settings_secret_set() {
 
 settings_list() {
 	local json=0 key first=1 type opts min max value secret set pattern effective pending_keys pending
+	local default_json secret_json file line
+	# Snapshot once. Keep the first assignment and conf_get's default semantics.
+	local -A saved=()
+	file=$(path_conf)
+	if [[ -r "$file" ]]; then
+		while IFS= read -r line || [[ -n "$line" ]]; do
+			[[ "$line" =~ ^([A-Z][A-Z0-9_]*)= ]] || continue
+			key="${BASH_REMATCH[1]}"
+			[[ -v "saved[$key]" ]] && continue
+			value="${line#*=}"
+			value="${value%\"}"
+			saved[$key]="${value#\"}"
+		done <"$file"
+	fi
 	[[ "${1:-}" == "--json" ]] && json=1
 	# settings an update brought or that are empty (lib/pending.sh): ,KEY:kind,
 	pending_keys=",$(state_read_value pending.keys),"
@@ -816,7 +840,7 @@ settings_list() {
 		if [[ "$secret" == "yes" ]]; then
 			settings_secret_set "$key" && set=true
 		else
-			value=$(conf_get "$key" "${SCHEMA_DEFAULT[$key]}")
+			value="${saved[$key]:-${SCHEMA_DEFAULT[$key]}}"
 		fi
 		if ((json == 0)); then
 			if [[ "$secret" == "yes" ]]; then
@@ -844,13 +868,24 @@ settings_list() {
 		fi
 		pending=""
 		[[ "$pending_keys" =~ ,$key:([a-z]+), ]] && pending="${BASH_REMATCH[1]}"
-		printf '{"key":"%s","type":"%s","options":%s,"min":%s,"max":%s,"default":"%s","level":"%s","group":"%s","weight":"%s","secret":%s,"set":%s,"value":"%s","pattern":"%s","effective":"%s","steps":%s,"touches":%s,"depends":%s,"pending":"%s"}' \
-			"$key" "$type" "$opts" "$min" "$max" "$(json_escape "${SCHEMA_DEFAULT[$key]}")" \
+		json_escape "${SCHEMA_DEFAULT[$key]}" default_json
+		json_escape "$value" value
+		json_escape "$pattern" pattern
+		json_escape "$effective" effective
+		secret_json=false
+		[[ "$secret" == yes ]] && secret_json=true
+		printf '{"key":"%s","type":"%s","options":%s,"min":%s,"max":%s,"default":"%s","level":"%s","group":"%s","weight":"%s","secret":%s,"set":%s,"value":"%s","pattern":"%s","effective":"%s","steps":' \
+			"$key" "$type" "$opts" "$min" "$max" "$default_json" \
 			"${SCHEMA_LEVEL[$key]}" "${SCHEMA_GROUP[$key]}" "${SCHEMA_WEIGHT[$key]}" \
-			"$([[ $secret == yes ]] && echo true || echo false)" "$set" \
-			"$(json_escape "$value")" "$(json_escape "$pattern")" \
-			"$(json_escape "$effective")" \
-			"$(settings_json_array "${SCHEMA_STEPS[$key]// /,}")" "$(settings_touches_json "$key")" "$(settings_depends_json "$key")" "$pending"
+			"$secret_json" "$set" \
+			"$value" "$pattern" \
+			"$effective"
+		settings_json_array "${SCHEMA_STEPS[$key]// /,}"
+		printf ',"touches":'
+		settings_touches_json "$key"
+		printf ',"depends":'
+		settings_depends_json "$key"
+		printf ',"pending":"%s"}' "$pending"
 	done
 	if ((json)); then printf ']}\n'; fi
 }

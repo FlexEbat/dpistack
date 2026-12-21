@@ -17,6 +17,9 @@ setup() {
 #!/usr/bin/env bash
 [[ "$1" == "-T" ]] || exit 0
 yaml="$3"
+if [[ "$yaml" == */suricata.yaml && "$yaml" != "$DPISTACK_ROOT"/* ]] && grep -A1 '^  - pcap-log:' "$yaml" | grep -q 'enabled: yes'; then
+	[[ -d "$(sed -n 's/^      dir: //p' "$yaml" | head -1)" ]] || exit 1
+fi
 dir=$(sed -n 's/^default-rule-path: *//p' "$yaml")
 # The shipped YAML names the host path; staged checks already use a scratch directory.
 if [[ "$dir" == /var/lib/suricata/rules ]]; then dir="${DPISTACK_ROOT:?}$dir"; fi
@@ -176,4 +179,23 @@ teardown() {
 	# a key with a value has no effective text, and EVE_MAX_SIZE_MB now has a value
 	[ -z "$(jq -r '.keys[] | select(.key == "STATS_INTERVAL_SEC") | .effective' <<<"$output")" ]
 	[ "$(jq -r '.keys[] | select(.key == "EVE_MAX_SIZE_MB") | .value' <<<"$output")" = "100" ]
+}
+
+@test "panel reconfigure applies validated settings but refuses installer arguments" {
+	export DPISTACK_CALLER=panel SUDO_USER=dpistack
+	run bash "$REPO_DIR/install.sh" reconfigure -y --force
+	[ "$status" -eq 2 ]
+	run "$CTL" settings set --apply STATS_INTERVAL_SEC=45 PCAP_MODE=all
+	[ "$status" -eq 0 ]
+	grep -qx 'STATS_INTERVAL_SEC=45' "$CONF_FILE"
+	grep -qx 'PCAP_MODE=all' "$CONF_FILE"
+}
+
+@test "settings snapshot preserves first assignment, quotes and equals signs" {
+	{
+		echo 'NET_SEGMENTS="LAN=192.168.1.0/24"'
+		cat "$CONF_FILE"
+	} >"$CONF_FILE.new"
+	mv "$CONF_FILE.new" "$CONF_FILE"
+	"$CTL" settings list --json | jq -e '.keys[] | select(.key=="NET_SEGMENTS") | .value=="LAN=192.168.1.0/24"'
 }

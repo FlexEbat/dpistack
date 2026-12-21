@@ -44,6 +44,9 @@ type statusWriter struct {
 	status int
 }
 
+// Let ResponseController reach the server deadline for long audited requests.
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 func (w *statusWriter) WriteHeader(code int) {
 	if w.status == 0 {
 		w.status = code

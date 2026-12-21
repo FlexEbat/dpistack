@@ -1001,7 +1001,7 @@ require_root() {
 
 # The verbs that act on an installed system (section 4.5). `status` and
 # `reconfigure` also exist as installer commands: see dispatch_ctl.
-CTL_VERBS=(pcap assets status start stop restart reload logs config-read config-write config-revert settings
+CTL_VERBS=(ips pcap assets status start stop restart reload logs config-read config-write config-revert settings
 	reconfigure rules-update rules-sources rules-group rules-sid rules-search capture iface mode
 	mode-confirm mode-rollback fw panel-passwd test health runtime users backup tls diagnose version self-update update update-keys migrate help rules config info)
 
@@ -3167,7 +3167,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.139.0"
+DPISTACK_VERSION="0.139.1"
 
 : "${DRY_RUN:=0}"
 
@@ -4428,8 +4428,14 @@ json_escape() {
 	s="${s//$'\t'/\\t}"
 	s="${s//$'\r'/\\r}"
 	# the other control characters have no place in a JSON string
-	s=$(printf '%s' "$s" | tr -d '\000-\010\013\014\016-\037')
-	printf '%s' "$s"
+	if [[ "$s" =~ [[:cntrl:]] ]]; then
+		s=$(printf '%s' "$s" | tr -d '\000-\010\013\014\016-\037')
+	fi
+	if [[ -n "${2:-}" ]]; then
+		printf -v "$2" '%s' "$s"
+	else
+		printf '%s' "$s"
+	fi
 }
 
 # ctl_suricata_geoip - whether the `geoip` rule keyword of this Suricata has a
@@ -4878,7 +4884,9 @@ ctl_cmd_reconfigure() {
 		args+=(--set ACCESS_CONFIRM=yes)
 	fi
 
-	bash "$INSTALLER" "${args[@]}"
+	# Only the fixed arguments built above enter the installer. Preserve
+	# the restricted caller in this process for the outer audit record.
+	env -u SUDO_USER -u DPISTACK_CALLER bash "$INSTALLER" "${args[@]}"
 	local rc=$?
 	if ((rc == 3)); then
 		echo "dpistack: this change needs a reinstall or rebuild, run: dpistack reconfigure" >&2
@@ -4895,12 +4903,13 @@ ctl_cmd_reconfigure() {
 SETTINGS_UNIT="dpistack-apply"
 
 settings_json_array() {
-	local IFS=',' item first=1
+	local IFS=',' item escaped first=1
 	printf '['
 	for item in $1; do
 		((first)) || printf ','
 		first=0
-		printf '"%s"' "$(json_escape "$item")"
+		json_escape "$item" escaped
+		printf '"%s"' "$escaped"
 	done
 	printf ']'
 }
@@ -4926,12 +4935,13 @@ settings_lines_json() {
 
 # settings_touches_json <key> - the labels of what a change of the key touches.
 settings_touches_json() {
-	local step first=1
+	local step escaped first=1
 	printf '['
 	for step in ${SCHEMA_STEPS[$1]}; do
 		((first)) || printf ','
 		first=0
-		printf '"%s"' "$(json_escape "${SCHEMA_STEP_LABEL[$step]:-$step}")"
+		json_escape "${SCHEMA_STEP_LABEL[$step]:-$step}" escaped
+		printf '"%s"' "$escaped"
 	done
 	printf ']'
 }
@@ -4968,6 +4978,20 @@ settings_secret_set() {
 
 settings_list() {
 	local json=0 key first=1 type opts min max value secret set pattern effective pending_keys pending
+	local default_json secret_json file line
+	# Snapshot once. Keep the first assignment and conf_get's default semantics.
+	local -A saved=()
+	file=$(path_conf)
+	if [[ -r "$file" ]]; then
+		while IFS= read -r line || [[ -n "$line" ]]; do
+			[[ "$line" =~ ^([A-Z][A-Z0-9_]*)= ]] || continue
+			key="${BASH_REMATCH[1]}"
+			[[ -v "saved[$key]" ]] && continue
+			value="${line#*=}"
+			value="${value%\"}"
+			saved[$key]="${value#\"}"
+		done <"$file"
+	fi
 	[[ "${1:-}" == "--json" ]] && json=1
 	# settings an update brought or that are empty (lib/pending.sh): ,KEY:kind,
 	pending_keys=",$(state_read_value pending.keys),"
@@ -4980,7 +5004,7 @@ settings_list() {
 		if [[ "$secret" == "yes" ]]; then
 			settings_secret_set "$key" && set=true
 		else
-			value=$(conf_get "$key" "${SCHEMA_DEFAULT[$key]}")
+			value="${saved[$key]:-${SCHEMA_DEFAULT[$key]}}"
 		fi
 		if ((json == 0)); then
 			if [[ "$secret" == "yes" ]]; then
@@ -5008,13 +5032,24 @@ settings_list() {
 		fi
 		pending=""
 		[[ "$pending_keys" =~ ,$key:([a-z]+), ]] && pending="${BASH_REMATCH[1]}"
-		printf '{"key":"%s","type":"%s","options":%s,"min":%s,"max":%s,"default":"%s","level":"%s","group":"%s","weight":"%s","secret":%s,"set":%s,"value":"%s","pattern":"%s","effective":"%s","steps":%s,"touches":%s,"depends":%s,"pending":"%s"}' \
-			"$key" "$type" "$opts" "$min" "$max" "$(json_escape "${SCHEMA_DEFAULT[$key]}")" \
+		json_escape "${SCHEMA_DEFAULT[$key]}" default_json
+		json_escape "$value" value
+		json_escape "$pattern" pattern
+		json_escape "$effective" effective
+		secret_json=false
+		[[ "$secret" == yes ]] && secret_json=true
+		printf '{"key":"%s","type":"%s","options":%s,"min":%s,"max":%s,"default":"%s","level":"%s","group":"%s","weight":"%s","secret":%s,"set":%s,"value":"%s","pattern":"%s","effective":"%s","steps":' \
+			"$key" "$type" "$opts" "$min" "$max" "$default_json" \
 			"${SCHEMA_LEVEL[$key]}" "${SCHEMA_GROUP[$key]}" "${SCHEMA_WEIGHT[$key]}" \
-			"$([[ $secret == yes ]] && echo true || echo false)" "$set" \
-			"$(json_escape "$value")" "$(json_escape "$pattern")" \
-			"$(json_escape "$effective")" \
-			"$(settings_json_array "${SCHEMA_STEPS[$key]// /,}")" "$(settings_touches_json "$key")" "$(settings_depends_json "$key")" "$pending"
+			"$secret_json" "$set" \
+			"$value" "$pattern" \
+			"$effective"
+		settings_json_array "${SCHEMA_STEPS[$key]// /,}"
+		printf ',"touches":'
+		settings_touches_json "$key"
+		printf ',"depends":'
+		settings_depends_json "$key"
+		printf ',"pending":"%s"}' "$pending"
 	done
 	if ((json)); then printf ']}\n'; fi
 }
@@ -9541,10 +9576,12 @@ ips_last_blocked() {
 		echo '[]'
 		return 0
 	}
-	tail -c 8388608 "$eve" 2>/dev/null | grep -F '"blocked"' |
+	local blocked
+	blocked=$(tail -c 8388608 "$eve" 2>/dev/null | grep -F '"blocked"' |
 		jq -cR 'fromjson? | select(.event_type == "alert" and .alert.action == "blocked")
 			| {time: .timestamp, src: .src_ip, dest: .dest_ip, proto: .proto, sid: .alert.signature_id, msg: .alert.signature}' 2>/dev/null |
-		tail -n "$IPS_BLOCKED_SHOW" | jq -sc 'reverse' 2>/dev/null || echo '[]'
+		tail -n "$IPS_BLOCKED_SHOW" | jq -sc 'reverse' 2>/dev/null) || blocked='[]'
+	printf '%s\n' "$blocked"
 }
 
 # ips_checks <mode> <method> <pending> <remaining> - the readiness list as a
@@ -13288,7 +13325,7 @@ pcap_ring() {
 	pcap_ring_valid "$mode" "$size" "$count" || fail 3 "invalid packet ring settings"
 	[[ "$(conf_get SURICATA_ENABLE yes)" == yes ]] || mode=off
 	timeout -k 2 20 python3 -I - "$1" "$(path_pcap_ring)" "$mode" "$(store_quantity size "$size" bytes)" "$((10#$count))" 3<&0 <<'PY'
-import errno, ipaddress, json, os, re, stat, struct, subprocess, sys
+import errno, ipaddress, json, os, re, stat, struct, subprocess, sys, tempfile
 
 action, directory, mode, size, count = sys.argv[1:]
 capacity = int(size) * int(count)
@@ -13339,7 +13376,8 @@ def ring():
                 continue
             if stat.S_ISREG(entry.st_mode) and entry.st_nlink == 1:
                 files.append((int(m[1]),int(m[2]),name))
-        for _, _, name in sorted(files)[-int(count):]:
+        files = sorted(files)[-int(count):]
+        for _, _, name in files:
             try:
                 f = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
             except OSError as err:
@@ -13356,15 +13394,15 @@ def ring():
                 endian, scale = magic[hdr[:4]]
                 sec, frac = struct.unpack_from(endian+'II',hdr,24)
                 src.seek(0)
-                yield src, sec*10**9 + frac*scale, st.st_size
+                yield src, sec*10**9 + frac*scale, st.st_size, name == files[-1][2]
     finally:
         os.close(fd)
 
 def export(start, end, expr):
     data = bytearray()
-    for src, _, _ in ring():
-        with subprocess.Popen(['tcpdump','-nn','-r','-','-w','-',expr], stdin=src,
-                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as p:
+    for src, _, _, newest in ring():
+        with tempfile.TemporaryFile() as errors, subprocess.Popen(['tcpdump','-nn','-r','-','-w','-',expr], stdin=src,
+                              stdout=subprocess.PIPE, stderr=errors, env=dict(os.environ, LC_ALL='C')) as p:
             try:
                 head = p.stdout.read(24)
                 if len(head) != 24 or head[:4] not in magic:
@@ -13390,8 +13428,15 @@ def export(start, end, expr):
                         sys.exit(6)
                     data.extend(rec)
                     data.extend(packet)
-                if p.wait():
-                    raise OSError()
+                rc = p.wait()
+                if rc:
+                    # Suricata flushes in blocks, sometimes mid-record. Only
+                    # accept libpcap's short final read on the newest file.
+                    errors.seek(0)
+                    last = errors.read(4096).splitlines()[-1:]
+                    if rc != 1 or not newest or not last or not re.fullmatch(
+                            rb'tcpdump: pcap_loop: truncated dump file; tried to read \d+ (?:captured bytes|header bytes), only got \d+', last[0]):
+                        raise OSError()
             finally:
                 if p.poll() is None:
                     p.kill()
@@ -13402,7 +13447,7 @@ def export(start, end, expr):
 try:
     if action == 'status':
         oldest, used, files = None, 0, 0
-        for _, ts, length in ring():
+        for _, ts, length, _ in ring():
             oldest = ts if oldest is None else min(ts,oldest)
             used += length
             files += 1
@@ -19570,7 +19615,9 @@ suricata_validate_render() {
 	local tmp_dir tmp
 	tmp_dir=$(mktemp -d)
 	tmp="$tmp_dir/suricata.yaml"
-	printf '%s\n' "$content" >"$tmp"
+	# On first enable the real ring directory is created only after validation.
+	local ring_line='      dir: /var/log/suricata/pcap'
+	printf '%s\n' "${content/"$ring_line"/"      dir: $tmp_dir"}" >"$tmp"
 	local out rc
 	# -S /dev/null: only the configuration is tested, not the ruleset. Without
 	# it Suricata 8.0.7 exits with 1 when the rule file is not there yet, and
@@ -20361,7 +20408,14 @@ verify_bittorrent_live() {
 		return 0
 	fi
 	offset=$(verify_eve_size)
-	if ! tcpreplay -i "$iface" "$pcap" >/dev/null 2>&1; then
+	local -a replay=(tcpreplay)
+	# The panel unit cannot open packet sockets. Keep that restriction and
+	# delegate only this opt-in replay of the installed fixture to systemd.
+	if [[ -z "${DPISTACK_ROOT:-}" ]] && restricted_caller; then
+		[[ "$iface" =~ ^[[:alnum:]_.:-]{1,15}$ && "$pcap" == "$VERIFY_DATA_DIR/bittorrent.pcap" ]] || return 1
+		replay=(systemd-run --quiet --wait --collect --pipe --property=RuntimeMaxSec=30s --property=NoNewPrivileges=yes --property=CapabilityBoundingSet=CAP_NET_RAW -- /usr/bin/tcpreplay)
+	fi
+	if ! "${replay[@]}" -i "$iface" "$pcap" >/dev/null 2>&1; then
 		verify_set fail "tcpreplay could not send the pcap to $iface"
 		return 0
 	fi
@@ -20696,6 +20750,16 @@ verify_live() {
 	fi
 }
 
+# --list-keywords does not load plugins from the installed configuration.
+# Require the engine to parse a rule without a "requires" skip condition.
+verify_ndpi_keyword() (
+	local dir
+	dir=$(mktemp -d) || return 1
+	trap 'rm -rf -- "$dir"' EXIT
+	printf '%s\n' 'alert tcp any any -> any any (msg:"dpistack test nDPI"; ndpi-protocol:BitTorrent; sid:9000001; rev:1;)' >"$dir/check.rules" || return 1
+	suricata -T -c "$(path_suricata_yaml)" -S "$dir/check.rules" -l "$dir" >/dev/null 2>&1
+)
+
 verify_catalogue() {
 	local name="$1" file value age res sid
 	case "$name" in
@@ -20716,7 +20780,7 @@ verify_catalogue() {
 	ndpi)
 		if ! verify_plugin_loaded; then
 			verify_set skip "nDPI plugin is not installed"
-		elif suricata --list-keywords=csv 2>/dev/null | grep -F 'ndpi-protocol' >/dev/null; then
+		elif verify_ndpi_keyword; then
 			verify_set pass "Suricata reports ndpi-protocol"
 		else verify_set fail "Suricata did not report the nDPI keyword"; fi
 		;;

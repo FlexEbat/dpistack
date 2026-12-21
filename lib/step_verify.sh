@@ -222,7 +222,14 @@ verify_bittorrent_live() {
 		return 0
 	fi
 	offset=$(verify_eve_size)
-	if ! tcpreplay -i "$iface" "$pcap" >/dev/null 2>&1; then
+	local -a replay=(tcpreplay)
+	# The panel unit cannot open packet sockets. Keep that restriction and
+	# delegate only this opt-in replay of the installed fixture to systemd.
+	if [[ -z "${DPISTACK_ROOT:-}" ]] && restricted_caller; then
+		[[ "$iface" =~ ^[[:alnum:]_.:-]{1,15}$ && "$pcap" == "$VERIFY_DATA_DIR/bittorrent.pcap" ]] || return 1
+		replay=(systemd-run --quiet --wait --collect --pipe --property=RuntimeMaxSec=30s --property=NoNewPrivileges=yes --property=CapabilityBoundingSet=CAP_NET_RAW -- /usr/bin/tcpreplay)
+	fi
+	if ! "${replay[@]}" -i "$iface" "$pcap" >/dev/null 2>&1; then
 		verify_set fail "tcpreplay could not send the pcap to $iface"
 		return 0
 	fi
@@ -557,6 +564,16 @@ verify_live() {
 	fi
 }
 
+# --list-keywords does not load plugins from the installed configuration.
+# Require the engine to parse a rule without a "requires" skip condition.
+verify_ndpi_keyword() (
+	local dir
+	dir=$(mktemp -d) || return 1
+	trap 'rm -rf -- "$dir"' EXIT
+	printf '%s\n' 'alert tcp any any -> any any (msg:"dpistack test nDPI"; ndpi-protocol:BitTorrent; sid:9000001; rev:1;)' >"$dir/check.rules" || return 1
+	suricata -T -c "$(path_suricata_yaml)" -S "$dir/check.rules" -l "$dir" >/dev/null 2>&1
+)
+
 verify_catalogue() {
 	local name="$1" file value age res sid
 	case "$name" in
@@ -577,7 +594,7 @@ verify_catalogue() {
 	ndpi)
 		if ! verify_plugin_loaded; then
 			verify_set skip "nDPI plugin is not installed"
-		elif suricata --list-keywords=csv 2>/dev/null | grep -F 'ndpi-protocol' >/dev/null; then
+		elif verify_ndpi_keyword; then
 			verify_set pass "Suricata reports ndpi-protocol"
 		else verify_set fail "Suricata did not report the nDPI keyword"; fi
 		;;

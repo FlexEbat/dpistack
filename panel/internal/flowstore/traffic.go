@@ -174,6 +174,8 @@ func (g *TrafficGroup) add(f *TrafficFlow, peer string, reverse bool, i int) {
 	}
 }
 
+const reportBudget = 256 << 20
+
 var ErrTrafficSize = errors.New("traffic range too large")
 
 // Read old names and address pairs without decoding old EVE payloads.
@@ -191,7 +193,7 @@ func (s *Store) Traffic(ctx context.Context, q TrafficQuery) (*TrafficReport, er
 	seen := map[string]bool{}
 	pairs := map[[2]string]uint32{}
 	var records []*trafficRow
-	budget := 96 << 20
+	budget := reportBudget
 	for _, day := range days {
 		if day > q.To.UTC().Format(dayFormat) {
 			break

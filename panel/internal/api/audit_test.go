@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/FlexEbat/dpistack/panel/internal/audit"
 	"github.com/FlexEbat/dpistack/panel/internal/ctl"
@@ -197,5 +198,24 @@ func TestWithoutAnAuditLogNothingBreaks(t *testing.T) {
 	w := e.as("admin", "GET", "/api/audit", "")
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"enabled":false`) {
 		t.Errorf("list: %d %s", w.Code, w.Body)
+	}
+}
+
+type deadlineRecorder struct {
+	http.ResponseWriter
+	deadline time.Time
+}
+
+func (d *deadlineRecorder) SetWriteDeadline(t time.Time) error {
+	d.deadline = t
+	return nil
+}
+
+func TestAuditedDeadline(t *testing.T) {
+	d := &deadlineRecorder{}
+	w := &statusWriter{ResponseWriter: d}
+	want := time.Now().Add(time.Minute)
+	if err := http.NewResponseController(w).SetWriteDeadline(want); err != nil || d.deadline != want {
+		t.Fatalf("deadline %v, error %v", d.deadline, err)
 	}
 }

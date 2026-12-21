@@ -145,10 +145,11 @@ func (s *server) mustSetUp2FA(u auth.User) bool {
 }
 
 type server struct {
-	cfg      Config
-	sessions *auth.Sessions
-	users    *auth.Users
-	limiter  *auth.Limiter
+	reportSlot chan struct{}
+	cfg        Config
+	sessions   *auth.Sessions
+	users      *auth.Users
+	limiter    *auth.Limiter
 	// lockout counts failures per account name (the limiter counts per address).
 	lockout *auth.Lockout
 	prefs   *prefs.Store
@@ -177,14 +178,15 @@ func New(cfg Config) http.Handler {
 		cfg.Now = time.Now
 	}
 	s := &server{
-		cfg:      cfg,
-		sessions: auth.NewSessions(sessionTTL, cfg.Now),
-		users:    &auth.Users{File: cfg.UsersFile, Legacy: cfg.AuthFile},
-		limiter:  auth.NewLimiter(loginMax, loginWindow, cfg.Now),
-		lockout:  auth.NewLockout(accountFailMax, accountLockWindow, cfg.Now),
-		prefs:    &prefs.Store{File: cfg.PrefsFile},
-		totp:     newTOTPState(cfg.Now),
-		tokens:   &auth.Tokens{File: cfg.TokensFile, Now: cfg.Now},
+		reportSlot: make(chan struct{}, 1),
+		cfg:        cfg,
+		sessions:   auth.NewSessions(sessionTTL, cfg.Now),
+		users:      &auth.Users{File: cfg.UsersFile, Legacy: cfg.AuthFile},
+		limiter:    auth.NewLimiter(loginMax, loginWindow, cfg.Now),
+		lockout:    auth.NewLockout(accountFailMax, accountLockWindow, cfg.Now),
+		prefs:      &prefs.Store{File: cfg.PrefsFile},
+		totp:       newTOTPState(cfg.Now),
+		tokens:     &auth.Tokens{File: cfg.TokensFile, Now: cfg.Now},
 
 		tokenLimiter: auth.NewLimiter(tokenFailMax, loginWindow, cfg.Now),
 	}

@@ -140,7 +140,7 @@ pcap_ring() {
 	pcap_ring_valid "$mode" "$size" "$count" || fail 3 "invalid packet ring settings"
 	[[ "$(conf_get SURICATA_ENABLE yes)" == yes ]] || mode=off
 	timeout -k 2 20 python3 -I - "$1" "$(path_pcap_ring)" "$mode" "$(store_quantity size "$size" bytes)" "$((10#$count))" 3<&0 <<'PY'
-import errno, ipaddress, json, os, re, stat, struct, subprocess, sys
+import errno, ipaddress, json, os, re, stat, struct, subprocess, sys, tempfile
 
 action, directory, mode, size, count = sys.argv[1:]
 capacity = int(size) * int(count)
@@ -191,7 +191,8 @@ def ring():
                 continue
             if stat.S_ISREG(entry.st_mode) and entry.st_nlink == 1:
                 files.append((int(m[1]),int(m[2]),name))
-        for _, _, name in sorted(files)[-int(count):]:
+        files = sorted(files)[-int(count):]
+        for _, _, name in files:
             try:
                 f = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
             except OSError as err:
@@ -208,15 +209,15 @@ def ring():
                 endian, scale = magic[hdr[:4]]
                 sec, frac = struct.unpack_from(endian+'II',hdr,24)
                 src.seek(0)
-                yield src, sec*10**9 + frac*scale, st.st_size
+                yield src, sec*10**9 + frac*scale, st.st_size, name == files[-1][2]
     finally:
         os.close(fd)
 
 def export(start, end, expr):
     data = bytearray()
-    for src, _, _ in ring():
-        with subprocess.Popen(['tcpdump','-nn','-r','-','-w','-',expr], stdin=src,
-                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as p:
+    for src, _, _, newest in ring():
+        with tempfile.TemporaryFile() as errors, subprocess.Popen(['tcpdump','-nn','-r','-','-w','-',expr], stdin=src,
+                              stdout=subprocess.PIPE, stderr=errors, env=dict(os.environ, LC_ALL='C')) as p:
             try:
                 head = p.stdout.read(24)
                 if len(head) != 24 or head[:4] not in magic:
@@ -242,8 +243,15 @@ def export(start, end, expr):
                         sys.exit(6)
                     data.extend(rec)
                     data.extend(packet)
-                if p.wait():
-                    raise OSError()
+                rc = p.wait()
+                if rc:
+                    # Suricata flushes in blocks, sometimes mid-record. Only
+                    # accept libpcap's short final read on the newest file.
+                    errors.seek(0)
+                    last = errors.read(4096).splitlines()[-1:]
+                    if rc != 1 or not newest or not last or not re.fullmatch(
+                            rb'tcpdump: pcap_loop: truncated dump file; tried to read \d+ (?:captured bytes|header bytes), only got \d+', last[0]):
+                        raise OSError()
             finally:
                 if p.poll() is None:
                     p.kill()
@@ -254,7 +262,7 @@ def export(start, end, expr):
 try:
     if action == 'status':
         oldest, used, files = None, 0, 0
-        for _, ts, length in ring():
+        for _, ts, length, _ in ring():
             oldest = ts if oldest is None else min(ts,oldest)
             used += length
             files += 1
