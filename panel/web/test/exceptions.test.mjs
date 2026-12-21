@@ -140,3 +140,13 @@ test("threshold import preserves pairs and never activates an engine suppression
   assert.equal(body.note,original.note);
   assert.throws(()=>parseThreshold("suppress gen_id 1, sig_id 5; reject","2026-12-01"));
 });
+
+test("behaviour suppressions stay in the panel across export and import", () => {
+  const {body}=formToBody({kind:"suppress",behaviour:"scan",scope:"one",side:"src",ip:"10.1.1.2",expiry:"default"});
+  assert.equal(body.sid,0);
+  assert.equal(body.scope,"panel");
+  const [restored]=parseThreshold(thresholdText([{...body,added:"2026-12-01",expires:"never",by:"admin"}]),"2026-12-01");
+  assert.equal(restored.behaviour,"scan");
+  assert.equal(restored.ip,body.ip);
+  assert.equal(restored.scope,"panel");
+});

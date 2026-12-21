@@ -74,3 +74,8 @@ func (r *Runner) AlertTest(ctx context.Context, channel string) error {
 	_, err := r.runWith(ctx, maxOutput, writeTimeout, nil, "alerts", "test", channel)
 	return err
 }
+
+func (r *Runner) BehaviourAlerts(ctx context.Context, data []byte) error {
+	_, err := r.runWith(ctx, maxOutput, rulesTimeout, data, "alerts", "behaviour")
+	return err
+}

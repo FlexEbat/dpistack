@@ -15,10 +15,10 @@ import (
 // of status changes, which stays as it is. The routes run one verb each and send its
 // JSON on as it is; the verb is the only writer of alerts-state.json.
 var (
-	alertKey      = regexp.MustCompile(`^(watch:[a-z0-9_.-]{1,64}|monitor:(ping|tcp|dns|https?|snmp):[A-Za-z0-9_-]{1,32}|sid:[0-9]{1,10})$`)
+	alertKey      = regexp.MustCompile(`^(behaviour:(device|country|scan|dns|upload|beacon|tls):[a-f0-9:.]{2,45}|watch:[a-z0-9_.-]{1,64}|monitor:(ping|tcp|dns|https?|snmp):[A-Za-z0-9_-]{1,32}|sid:[0-9]{1,10})$`)
 	alertNote     = regexp.MustCompile(`^[A-Za-z0-9 ._:/@+,=-]{0,80}$`)
 	alertStates   = map[string]bool{"new": true, "acknowledged": true, "snoozed": true, "resolved": true}
-	alertSources  = map[string]bool{"monitor": true, "watchdog": true, "suricata": true}
+	alertSources  = map[string]bool{"behaviour": true, "monitor": true, "watchdog": true, "suricata": true}
 	alertSeverity = map[string]bool{"crit": true, "warn": true, "info": true}
 	alertDur      = map[string]bool{"1h": true, "4h": true, "24h": true, "7d": true}
 	alertUser     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._@-]{0,31}$`)
@@ -34,7 +34,7 @@ func (s *server) alertCenterList(w http.ResponseWriter, r *http.Request) {
 	}
 	if perr != nil || (state != "" && !alertStates[state]) || (source != "" && !alertSources[source]) || (sev != "" && !alertSeverity[sev]) ||
 		(asg != "" && asg != "none" && !alertUser.MatchString(asg)) {
-		writeError(w, http.StatusBadRequest, "bad filter: state is new, acknowledged, snoozed or resolved; source is watchdog, monitor or suricata; severity is crit, warn or info; assignee is a user name, mine or none")
+		writeError(w, http.StatusBadRequest, "bad filter: state is new, acknowledged, snoozed or resolved; source is watchdog, monitor, behaviour or suricata; severity is crit, warn or info; assignee is a user name, mine or none")
 		return
 	}
 	period := q.Get("range")
@@ -127,7 +127,7 @@ func (s *server) alertCenterAct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !alertKey.MatchString(body.Key) {
-		writeError(w, http.StatusBadRequest, "key is watch:<check>, monitor:<kind>:<name> or sid:<number>")
+		writeError(w, http.StatusBadRequest, "key is watch:<check>, monitor:<kind>:<name>, behaviour:<check>:<host> or sid:<number>")
 		return
 	}
 	if !alertNote.MatchString(body.Note) || (body.Action == "note" && strings.TrimSpace(body.Note) == "") {
@@ -187,4 +187,52 @@ func (s *server) alertTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (s *server) behaviourReport(w http.ResponseWriter, r *http.Request) {
+	status := s.cfg.Store.BehaviourStatus()
+	type check struct {
+		Name    string `json:"name"`
+		Enabled bool   `json:"enabled"`
+		Count   int    `json:"count"`
+		Detail  string `json:"detail"`
+		Latest  string `json:"latest"`
+		Key     string `json:"key"`
+	}
+	checks := []check{}
+	for _, name := range []string{"device", "country", "scan", "dns", "upload", "beacon", "tls"} {
+		checks = append(checks, check{Name: name, Enabled: status.Enabled[name]})
+	}
+	if s.cfg.Ctl != nil {
+		data, err := s.cfg.Ctl.AlertsList(r.Context(), "", "behaviour", "", "", "")
+		var list struct {
+			Alerts []struct {
+				Key, Detail string
+				Last        string `json:"last_seen"`
+				Count       int    `json:"count_24h"`
+				Cleared     bool
+			}
+		}
+		if err != nil || json.Unmarshal(data, &list) != nil {
+			writeError(w, http.StatusServiceUnavailable, "behaviour findings unavailable")
+			return
+		}
+		for _, a := range list.Alerts {
+			if a.Cleared {
+				continue
+			}
+			for i, c := range checks {
+				if !strings.HasPrefix(a.Key, "behaviour:"+c.Name+":") {
+					continue
+				}
+				checks[i].Count += a.Count
+				if a.Last > c.Latest {
+					checks[i].Latest = a.Last
+					checks[i].Key = a.Key
+					checks[i].Detail = a.Detail
+				}
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"available": status.Available, "geo": status.Geo, "checks": checks})
 }

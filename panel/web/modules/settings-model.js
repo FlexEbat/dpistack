@@ -70,6 +70,19 @@ export const HINTS = {
   EVE_REDIS: "Send the events to Redis as well: yes (Redis of this host), or host[:port][/key], for example 127.0.0.1:6379/suricata. Empty or no: eve.json only. Needs a Suricata built with Redis support (a source build has it).",
   EVE_ROTATE: "How to rotate eve.json: daily, weekly or by size.",
   FLOW_STORE_DAYS: "How long to keep flows and events. Recommended 30 days. Use 12h, 7d or 6 weeks to adjust disk use. Older records disappear from search and tables.",
+  BEHAVIOUR_DEVICE_DAYS: "Days of local device history to compare. Set to 0 to disable new device alerts.",
+  BEHAVIOUR_COUNTRY_DAYS: "Days of destination country history per local host. Requires GeoIP. Set to 0 to disable.",
+  BEHAVIOUR_SCAN_HOSTS: "Distinct destinations contacted by one host in the scan window. Set to 0 to disable.",
+  BEHAVIOUR_SCAN_MIN: "Minutes to count distinct scan destinations.",
+  BEHAVIOUR_DNS_LENGTH: "Minimum DNS query name length in bytes for the tunnelling hint.",
+  BEHAVIOUR_DNS_COUNT: "Long DNS queries from one host in the DNS window. Set to 0 to disable.",
+  BEHAVIOUR_DNS_MIN: "Minutes to count long DNS queries.",
+  BEHAVIOUR_UPLOAD_MB: "Megabytes sent by a local host to one external address. Set to 0 to disable.",
+  BEHAVIOUR_UPLOAD_MIN: "Minutes to total outbound bytes for a large upload.",
+  BEHAVIOUR_BEACON_COUNT: "Regular connections to the same external service. At least three are needed. Set to 0 to disable.",
+  BEHAVIOUR_BEACON_JITTER_PCT: "Maximum deviation of each connection interval from the mean in percent.",
+  BEHAVIOUR_BEACON_MIN: "Minutes to look for regular connections.",
+  BEHAVIOUR_TLS_MIN: "Report older negotiated TLS versions. Select off to disable.",
   FLOW_STORE_MAX: "Disk budget for event history. Recommended 10 GB. The oldest days are removed first. Examples include 500 MB, 10 GB, 2 TB and 4 GiB.",
   EVE_KEEP: "How many rotated files to keep.",
   EVE_MAX_SIZE_MB: "File size in MB that triggers rotation (the size mode). 100 by default.",
@@ -197,6 +210,7 @@ export function changedValues(keys, edits) {
 // server decides in the end; this only saves a round trip for the obvious.
 export function localProblem(k, value) {
   if (k.type === "duration" && !quantity(k.type, value)) return "Use whole hours, days or weeks, for example 12h or 30 days.";
+  if (k.key === "BEHAVIOUR_BEACON_COUNT" && /^0*[12]$/.test(value)) return "Use zero or at least three connections.";
   if (k.key === "PCAP_RING_SIZE") {
     const bytes = quantity("size", value);
     if (!bytes || bytes < 4194304n || bytes > 1073741824n) return "Use 4 MiB to 1 GiB per file.";

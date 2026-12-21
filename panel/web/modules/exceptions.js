@@ -31,7 +31,7 @@ export function start(api, els, onError) {
     fillForm({kind:"suppress",sid:"",scope:"one",side:"src",ip:"",expiry:"default"});
   }
   function bodyFor(e) {
-    return { kind:"suppress",scope:"panel",replace:e.id,sid:e.sid,track:e.track==="any"?"":e.track,
+    return { kind:"suppress",scope:"panel",replace:e.id,sid:e.sid,behaviour:e.behaviour,track:e.track==="any"?"":e.track,
       ip:e.ip==="any"?"":e.ip,dest:e.dest,note:e.note,days:30 };
   }
   async function change(e,pause) {
@@ -49,7 +49,7 @@ export function start(api, els, onError) {
     get("dest").value = e.dest || "";
     fillForm({...e,scope:e.track==="any"?"everyone":"one",side:e.track==="dst"?"dst":"src",
       ip:e.ip==="any"?"":e.ip,expiry:e.days_left==null?"never":"days"});
-    els.sid.focus();
+    if (e.behaviour) get("check").focus(); else els.sid.focus();
   }
   function filtered() {
     const query = get("filter").value.trim().toLowerCase();
@@ -65,7 +65,7 @@ export function start(api, els, onError) {
     for (const r of matches) {
       const e = r.event;
       const item = el("details");
-      item.append(el("summary","",`${e.timestamp} · ${e.alert.signature_id} ${e.alert.signature} · ${e.src_ip} → ${e.dest_ip} · ${r.suppressed_by} ${r.note}`),
+      item.append(el("summary","",`${e.timestamp} · ${e.alert.signature_id ?? ""} ${e.alert.signature} · ${e.src_ip} → ${e.dest_ip} · ${r.suppressed_by} ${r.note}`),
         el("pre","",JSON.stringify(e,null,2)));
       box.append(item);
     }
@@ -115,6 +115,8 @@ export function start(api, els, onError) {
   function syncForm() {
     const limit = els.kind.value === "limit";
     invalidate();
+    get("check-box").hidden = limit;
+    get("rule").hidden = !limit && Boolean(get("check").value);
     get("preview").hidden = limit;
     get("pair").hidden = limit || els.scope.value==="everyone" || els.side.value!=="src";
     const everyone = !limit && els.scope.value === "everyone";
@@ -130,6 +132,7 @@ export function start(api, els, onError) {
     return {
       kind: els.kind.value,
       sid: els.sid.value,
+      behaviour: els.kind.value === "suppress" ? get("check").value : "",
       scope: els.scope.value,
       side: els.side.value,
       ip: els.ip.value,
@@ -143,7 +146,8 @@ export function start(api, els, onError) {
 
   function fillForm(d) {
     els.kind.value = d.kind;
-    els.sid.value = d.sid;
+    get("check").value = d.behaviour || "";
+    els.sid.value = d.behaviour ? "" : d.sid;
     els.scope.value = d.scope;
     els.side.value = d.side;
     els.ip.value = d.ip;
@@ -193,7 +197,7 @@ export function start(api, els, onError) {
   }
 
   async function remove(entry) {
-    if (!confirm(`Remove this exception?\n\nRule ${entry.sid}: ${scopeText(entry)}`)) return;
+    if (!confirm(`Remove this exception?\n\nRule ${entry.behaviour || entry.sid}: ${scopeText(entry)}`)) return;
     els.error.textContent = "";
     try {
       await post("/api/exceptions/remove", { id: entry.id });
@@ -211,7 +215,7 @@ export function start(api, els, onError) {
     const query=get("search").value.trim().toLowerCase();
     const entries = ordered(list.entries).filter(e=>
       (!get("state").value || get("state").value===stateOf(e)) &&
-      [e.sid,e.ip,e.dest,e.note,e.by,e.id].some(v=>String(v??"").toLowerCase().includes(query)));
+      [e.behaviour,e.sid,e.ip,e.dest,e.note,e.by,e.id].some(v=>String(v??"").toLowerCase().includes(query)));
     if (!entries.length) {
       els.list.replaceChildren();
       return;
@@ -226,7 +230,7 @@ export function start(api, els, onError) {
         tr.append(el("td", "", "not managed"), el("td", "", e.note), el("td", "", "never expires"), el("td", "", ""), el("td", "", "A line written by hand; edit it in Configs."), el("td"));
       } else {
         tr.append(
-          el("td", "", `${e.sid} (${e.kind === "limit" ? "limit" : "silent"})`),
+          el("td", "", `${e.behaviour || e.sid} (${e.kind === "limit" ? "limit" : "silent"})`),
           el("td", "", scopeText(e)),
           el("td","",stateOf(e)),
           el("td", "", expiryText(e)),
@@ -260,7 +264,8 @@ export function start(api, els, onError) {
             }
           } catch (err) { fail(err); }
         };
-        td.append(b,history);
+        td.append(b);
+        if (!e.behaviour) td.append(history);
         tr.append(td);
       }
       t.append(tr);
@@ -298,6 +303,7 @@ export function start(api, els, onError) {
   listen(get("review"),"click",()=>{get("state").value="Expiring";get("search").value="";if(list)render();});
   listen(get("preview"),"click",()=>add(true));
   listen(get("cancel"),"click",reset);
+  listen(get("check"),"change",syncForm);
   listen(els.side,"change",syncForm);
   listen(els.sid.closest(".card"),"input",invalidate);
   const onChange = () => syncForm();

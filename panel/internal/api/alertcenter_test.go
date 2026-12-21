@@ -202,3 +202,18 @@ func TestAlertCenterV2(t *testing.T) {
 		}
 	}
 }
+
+func TestBehaviourReportAndActions(t *testing.T) {
+	e := alertEnv(t)
+	const data = `{"alerts":[{"key":"behaviour:scan:10.1.1.1","count_24h":2,"last_seen":"2026-12-20T14:00:00Z"},{"key":"behaviour:scan:10.1.1.2","count_24h":3,"last_seen":"2026-12-20T14:30:00Z"},{"key":"behaviour:scan:10.1.1.3","cleared":true,"count_24h":7}]}`
+	if err := os.WriteFile(filepath.Join(e.dir, "alerts-list.json"), []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	w := e.as("vi", "GET", "/api/behaviour", "")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"count":5`) || !strings.Contains(w.Body.String(), "behaviour:scan:10.1.1.2") || !strings.Contains(w.Body.String(), `"available":false`) {
+		t.Fatal(w.Code, w.Body)
+	}
+	if !alertKey.MatchString("behaviour:dns:fd01::1") || alertKey.MatchString("behaviour:bad:10.0.0.1") {
+		t.Fatal("invalid behaviour key rules")
+	}
+}

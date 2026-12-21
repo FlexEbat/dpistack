@@ -1232,6 +1232,14 @@ main() {
 		deliver "$2" notice "dpistack TEST" "dpistack TEST - channel delivery check" test
 		exit $?
 		;;
+	--behaviour)
+		local identity
+		while IFS= read -r identity; do
+			[[ "$identity" =~ ^(device|country|scan|dns|upload|beacon|tls):[a-f0-9:.]{2,45}$ ]] || exit 2
+			route_event behaviour warning "dpistack: $identity" "Behaviour finding $identity. See Alerts." "$identity"
+		done
+		exit 0
+		;;
 	--monitor)
 		[[ "${2:-}" =~ ^(ping|tcp|dns|https?|snmp):[A-Za-z0-9_-]{1,32}$ ]] || exit 2
 		route_event monitor warning "dpistack: $2 failed" "Monitor $2 failed. See Network." "$2"

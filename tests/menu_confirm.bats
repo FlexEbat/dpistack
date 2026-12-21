@@ -138,10 +138,15 @@ run_menu() {
 }
 
 @test "the guided setup skips the keys of a part that is switched off" {
-	run_menu "y\n0\ns\ns\n\n\n\n\n\n\n\n\n\n\ns\ns\ns\ns\ns\nn\nq\n" --set EVEBOX_ENABLE=no
+	# Accept the defaults for all thirteen behaviour thresholds in the EVE group.
+	local thresholds
+	printf -v thresholds '\n%.0s' {1..13}
+	run_menu "y\n0\ns\ns\n\n\n\n\n\n\n\n\n\n\n${thresholds}s\ns\ns\ns\ns\nn\nq\n" --set EVEBOX_ENABLE=no
 	[ "$status" -eq 0 ]
 	[[ "$output" == *"EVE_KEEP (now"* ]]
 	[[ "$output" == *"FLOW_STORE_DAYS (now"* ]]
+	[[ "$output" == *"BEHAVIOUR_DEVICE_DAYS (now"* ]]
+	[[ "$output" == *"BEHAVIOUR_TLS_MIN (now"* ]]
 	[[ "$output" == *"FLOW_STORE_MAX (now"* ]]
 	[[ "$output" != *"EVEBOX_PORT (now"* ]]
 	[[ "$output" != *"EVEBOX_RETENTION_DAYS (now"* ]]

@@ -12,6 +12,7 @@ import (
 // prints it. DaysLeft is nil for an entry that never
 // expires.
 type Exception struct {
+	Behaviour   string `json:"behaviour,omitempty"`
 	Scope       string `json:"scope"`
 	Dest        string `json:"dest"`
 	PausedUntil int64  `json:"paused_until"`
@@ -42,6 +43,7 @@ type ExceptionList struct {
 // and refuses a combination that makes no sense, so the CLI and the screen
 // cannot differ.
 type ExceptionAdd struct {
+	Behaviour                   string
 	Scope, Dest, Replace, Pause string
 	Kind                        string
 	SID                         string
@@ -75,7 +77,7 @@ func (r *Runner) Exceptions(ctx context.Context) (ExceptionList, error) {
 func (a ExceptionAdd) args() []string {
 	args := []string{"exceptions", "add", a.Kind, a.SID}
 	for _, o := range []struct{ flag, value string }{
-		{"--scope", a.Scope}, {"--dest", a.Dest}, {"--replace", a.Replace}, {"--pause", a.Pause},
+		{"--behaviour", a.Behaviour}, {"--scope", a.Scope}, {"--dest", a.Dest}, {"--replace", a.Replace}, {"--pause", a.Pause},
 		{"--track", a.Track}, {"--ip", a.IP}, {"--count", a.Count}, {"--seconds", a.Seconds},
 		{"--days", a.Days}, {"--note", a.Note}, {"--by", a.By},
 	} {

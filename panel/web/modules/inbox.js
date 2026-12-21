@@ -1,3 +1,4 @@
+import { dateLocale } from "./i18n.js";
 import { chip, pivotsOf } from "./pivot.js";
 import { fillGeo } from "./geo.js";
 import { stateWord, severityWord, severityLevel, stateDetail, seenText } from "./alertcenter-model.js";
@@ -38,13 +39,60 @@ export function workspace(api, areas, me, options, fail, refresh, act, actions) 
   period.value = range.current() || "24h";
   period.onchange = refresh;
   const unsubscribe = range.subscribe(value => { period.value = value || "24h"; refresh(); });
-  const tabs = ["inbox", "matrix", "notifications"];
+  const tabs = ["inbox", "matrix", "behaviour", "notifications"];
+  const findings = byId("findings");
+  let generation = 0;
+  async function behaviour() {
+    const current = ++generation;
+    const toolbar = el("div", null, "toolbar");
+    toolbar.append(el("h3", "Behaviour checks"), button("Refresh", behaviour));
+    if (perms.includes("settings.edit")) toolbar.append(button("Thresholds", () => options.stage({}, "BEHAVIOUR_")));
+    findings.replaceChildren(toolbar, el("p", "These checks look for traffic patterns in stored flows. A finding is a lead to investigate.", "muted"));
+    try {
+      const result = await api("/api/behaviour");
+      if (!active || current !== generation || tab !== "behaviour") return;
+      if (!result.available) findings.append(el("p", "Checks are waiting for the flow store and settings.", "muted"));
+      const names = {device:"New device",country:"New country",scan:"Scan",dns:"DNS tunnelling hint",upload:"Large upload",beacon:"Beaconing",tls:"Old TLS version"};
+      const table = el("table");
+      const head = el("tr");
+      for (const h of ["Check name", "Latest finding", "24 hours", "State"]) head.append(el("th", h));
+      table.append(head);
+      for (const check of result.checks) {
+        const tr = el("tr");
+        const latest = el("td");
+        if (check.key) {
+          latest.append(button(check.detail, () => {
+            technique = null;
+            selected = check.key;
+            areas.state.value = areas.assignee.value = areas.severity.value = "";
+            areas.source.value = "behaviour";
+            period.value = "7d";
+            open("inbox");
+            selected = check.key;
+            refresh();
+          }), el("div", new Date(check.latest).toLocaleString(dateLocale()), "muted"));
+        } else latest.textContent = "—";
+        const state = !result.available ? "Unavailable" : !check.enabled ? "Off" : check.name === "country" && !result.geo ? "Needs GeoIP" : "On";
+        const count = el("td");
+        count.append(el("span", "24 hours", "finding-period"), String(check.count));
+        tr.append(el("th", names[check.name]), latest, count, el("td", state));
+        table.append(tr);
+      }
+      const wrap = el("div", null, "table-wrap");
+      wrap.append(table);
+      findings.append(wrap);
+    } catch (error) {
+      if (active && current === generation) fail(error);
+    }
+  }
   function open(name) {
     tab = name;
     for (const t of tabs) byId(t).setAttribute("aria-pressed", String(t === name));
     byId("incoming").hidden = name !== "inbox";
     grid.hidden = name !== "matrix";
-    period.hidden = name === "notifications";
+    period.hidden = name === "notifications" || name === "behaviour";
+    findings.hidden = name !== "behaviour";
+    if (!findings.hidden) behaviour();
     routing.hidden = name !== "notifications";
     if (!routing.hidden && !routing.childElementCount) notifications(api, routing, options, fail);
     render();
@@ -69,6 +117,15 @@ export function workspace(api, areas, me, options, fail, refresh, act, actions) 
     if (a.note) detail.append(el("p", a.note));
     if (a.assignee) detail.append(el("span", "Assigned to"), " ", el("strong", a.assignee), el("br"));
     if (a.first_seen) detail.append(el("span", "First seen"), " ", document.createTextNode(a.first_seen));
+    if (a.source === "behaviour" && c.src_ip) {
+      const links = el("div", null, "toolbar");
+      links.append(el("strong", "Behaviour"), button("Investigate host", () => runSearch(`ip:${c.src_ip}`)));
+      if (perms.includes("rules.edit")) links.append(button("Create exception", () => {
+        setDraft({kind:"suppress", behaviour:sid, sid:"", scope:"one", side:"src", ip:c.src_ip, expiry:"default"});
+        location.hash="#exceptions";
+      }));
+      detail.append(links);
+    }
     if (a.source === "suricata") {
       const tags = el("div", null, "toolbar");
       for (const id of a.techniques || []) {

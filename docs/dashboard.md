@@ -145,3 +145,11 @@ No checks run until you add a target. The default is every minute with an alert 
 In advanced capture settings, select PCAP_MODE and apply the Suricata changes. Capture starts off. Choose alerts to retain packets starting at the alert, or all to include the opening handshake. Multiply PCAP_RING_SIZE by PCAP_RING_FILES to plan disk space. The defaults allow 16 files of 64 MiB each. Switching off blocks downloads and leaves existing files on disk.
 
 Open a TCP or UDP flow in **Traffic** and select **Download PCAP**. Operators and admins have pcap.download by default. Downloads are audited. Protect the file because it may contain private data. The sensor must have recorded precise flow times. Rotation can remove earlier packets. Each download is limited to 64 MiB.
+
+## Behaviour checks
+
+Open **Alerts → Behaviour** to see each check’s status, latest finding and visible count in the last 24 hours. Select a finding to open the inbox. Assign, acknowledge, snooze or resolve it there. Preview a host exception to see how many findings it would hide over 24 hours. Behaviour exceptions apply only in the panel.
+
+Checks use the flow store and HOME_NET. The first import establishes a baseline for devices and countries. Country detection needs local GeoIP data. The other checks look for many destinations, long DNS queries, large uploads, regular connections and old TLS versions. Legitimate applications can also produce these patterns.
+
+Choose **Thresholds** for the advanced BEHAVIOUR_ settings. Zero disables a check at its primary threshold. For TLS select off. Allow up to five minutes for changes. Choose channels on the Behaviour row in Notifications to enable delivery. External delivery starts off.

@@ -73,7 +73,7 @@ SCHEMA_PATTERN[PANEL_KEY]='^/[A-Za-z0-9._/@+-]+$'
 SCHEMA_PATTERN[NGINX_CERT]='^/[A-Za-z0-9._/@+-]+$'
 SCHEMA_PATTERN[NGINX_KEY]='^/[A-Za-z0-9._/@+-]+$'
 SCHEMA_PATTERN[METRICS_RETENTION]='^[0-9]+[dhwmy]?$'
-SCHEMA_PATTERN[ALERT_ROUTES]='^((sev[123]|crit|warn|device|check|backup|monitor):(log|tg|mail|webhook|syslog)(,(sev[123]|crit|warn|device|check|backup|monitor):(log|tg|mail|webhook|syslog))*)?$'
+SCHEMA_PATTERN[ALERT_ROUTES]='^((sev[123]|crit|warn|device|check|backup|monitor|behaviour):(log|tg|mail|webhook|syslog)(,(sev[123]|crit|warn|device|check|backup|monitor|behaviour):(log|tg|mail|webhook|syslog))*)?$'
 SCHEMA_PATTERN[ALERT_QUIET_HOURS]='^(([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9])?$'
 SCHEMA_PATTERN[ALERT_CHANNELS]='^[a-z]+(,[a-z]+)*$'
 SCHEMA_PATTERN[ALERT_TG_CHAT_ID]='^(-?[0-9]+|@[A-Za-z0-9_]+)$'
@@ -228,6 +228,19 @@ schema_init() {
 	_schema_add 'ALERT_MESSAGE|enum|short|short,detailed|advanced|watch|watch|light|no'
 	_schema_add 'EVE_ALERT_PAYLOAD|enum|no|yes,no|advanced|eve|suricata|light|no'
 	_schema_add 'FLOW_STORE_DAYS|duration|30d||basic|eve|panel|light|no'
+	_schema_add 'BEHAVIOUR_DEVICE_DAYS|int|7|0..90|advanced|eve|panel|light|no'
+	_schema_add 'BEHAVIOUR_COUNTRY_DAYS|int|7|0..90|advanced|eve|panel|light|no'
+	_schema_add 'BEHAVIOUR_SCAN_HOSTS|int|100|0..100000|advanced|eve|panel|light|no'
+	_schema_add 'BEHAVIOUR_SCAN_MIN|int|1|1..60|advanced|eve|panel|light|no'
+	_schema_add 'BEHAVIOUR_DNS_LENGTH|int|60|1..253|advanced|eve|panel|light|no'
+	_schema_add 'BEHAVIOUR_DNS_COUNT|int|200|0..100000|advanced|eve|panel|light|no'
+	_schema_add 'BEHAVIOUR_DNS_MIN|int|10|1..60|advanced|eve|panel|light|no'
+	_schema_add 'BEHAVIOUR_UPLOAD_MB|int|1000|0..100000000|advanced|eve|panel|light|no'
+	_schema_add 'BEHAVIOUR_UPLOAD_MIN|int|60|1..60|advanced|eve|panel|light|no'
+	_schema_add 'BEHAVIOUR_BEACON_COUNT|int|10|0..10000|advanced|eve|panel|light|no'
+	_schema_add 'BEHAVIOUR_BEACON_JITTER_PCT|int|10|0..100|advanced|eve|panel|light|no'
+	_schema_add 'BEHAVIOUR_BEACON_MIN|int|60|1..60|advanced|eve|panel|light|no'
+	_schema_add 'BEHAVIOUR_TLS_MIN|enum|1.2|off,1.1,1.2,1.3|advanced|eve|panel|light|no'
 	_schema_add 'FLOW_STORE_MAX|size|10GB||basic|eve|panel|light|no'
 	_schema_add 'ALERT_CHANNELS|free|panel,log||basic|watch|watch|light|no'
 	_schema_add 'ALERT_TG_CHAT_ID|free|||advanced|watch|watch|light|no'
@@ -306,7 +319,7 @@ _schema_depend() {
 
 schema_depends_init() {
 	SCHEMA_DEPENDS=()
-	_schema_depend 'PANEL_ENABLE=yes EVE_FILE=yes' 'FLOW_STORE_*'
+	_schema_depend 'PANEL_ENABLE=yes EVE_FILE=yes' 'FLOW_STORE_*' 'BEHAVIOUR_*'
 	_schema_depend 'SURICATA_ENABLE=yes EVE_ROTATE=size' EVE_MAX_SIZE_MB
 	# the length of the Redis stream: only when EVE_REDIS is on (an empty value and the off words are in the list)
 	_schema_depend 'SURICATA_ENABLE=yes EVE_REDIS!=|no|No|NO|off|Off|OFF|none|None|NONE|false|False|FALSE' EVE_REDIS_MAXLEN
@@ -481,6 +494,10 @@ schema_validate_one() {
 		return 0
 	fi
 
+	if [[ "$key" == BEHAVIOUR_BEACON_COUNT && "$value" =~ ^0*[12]$ ]]; then
+		echo "BEHAVIOUR_BEACON_COUNT: use zero or at least three connections"
+		return 1
+	fi
 	if [[ "$key" == PCAP_RING_SIZE ]]; then
 		local bytes
 		bytes=$(store_quantity size "$value" bytes) || bytes=0
@@ -757,6 +774,7 @@ schema_effective() {
 # One line per release: "version: KEY KEY ...". Add the keys of a release when
 # it is cut.
 SCHEMA_SINCE_TABLE="
+0.139.0: BEHAVIOUR_DEVICE_DAYS BEHAVIOUR_COUNTRY_DAYS BEHAVIOUR_SCAN_HOSTS BEHAVIOUR_SCAN_MIN BEHAVIOUR_DNS_LENGTH BEHAVIOUR_DNS_COUNT BEHAVIOUR_DNS_MIN BEHAVIOUR_UPLOAD_MB BEHAVIOUR_UPLOAD_MIN BEHAVIOUR_BEACON_COUNT BEHAVIOUR_BEACON_JITTER_PCT BEHAVIOUR_BEACON_MIN BEHAVIOUR_TLS_MIN
 0.138.0: PCAP_MODE PCAP_RING_SIZE PCAP_RING_FILES
 0.137.0: NET_SEGMENTS SNMP_CREDENTIALS
 0.52.0: ALERT_WEBHOOK_FORMAT ALERT_SYSLOG_TARGET ALERT_SYSLOG_PROTO DETECT_NOTIFY DETECT_NOTIFY_SEVERITY DETECT_NOTIFY_CHANNELS DETECT_NOTIFY_MAX_PER_HOUR DETECT_NOTIFY_DEDUP_MIN
