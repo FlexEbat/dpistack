@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v208** (2026-12-21)
-**Program version: v0.139.1**
+**Document version: v209** (2026-12-21)
+**Program version: v0.139.2**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Keep the five most recent entries. Older versions are in the Git history.
+- v0.139.2: Restore scheduled rules and GeoIP updates (18.124).
 - v0.139.1: Restore live settings, reports, packet export and diagnostics (18.123).
 - v0.139.0: Task 105 (18.122). Seven behaviour checks in Alerts, thresholds and panel exceptions.
 - v0.138.0: Task 104 (18.121). Download packets for one flow from an optional Suricata ring.
 - v0.137.0: Task 103 (18.120). Map captured assets, label hosts, compare segments and monitor configured targets.
-- v0.136.0: Task 102 (18.119). Explore retained Traffic by flow, host, application, domain, country, owner and TLS.
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v209: v0.139.2. Scheduled refresh through the installed command (18.124, D507).
 - v208: v0.139.1. Live deployment corrections (18.123, D505–D506).
 - v207: v0.139.0. Behaviour detection, actions, routing and suppression (18.122, D502–D504).
 - v206: v0.138.0. Packet capture settings, permission and export contract (18.121, D500–D501).
 - v205: v0.137.0. Network v2, optional monitoring and SNMP (18.120, D497–D499).
-- v204: v0.136.0. Traffic v2 and verified nDPI metadata (18.119, D495–D496).
 
 ---
 
@@ -4968,3 +4968,7 @@ A loopback HTTPS build with fixture EVE data and local GeoIP produced all seven 
 **D505. Settings and diagnostics.** A restricted reconfigure validates its arguments before the fixed installer invocation. Only the child drops the panel dispatch markers. Validation stages the packet directory privately. Settings read the configuration once per listing and keep secrets separate. The audit wrapper forwards deadline control. IPS returns one empty list when nothing was blocked. The nDPI check parses a mandatory keyword against the installed configuration. Only the existing opt-in live replay may run the installed fixture through a transient systemd service with CAP_NET_RAW. The panel retains its socket restrictions.
 
 **D506. Retained data.** Traffic and Network share a single report slot and a 45-second deadline including queue time. Each report charges raw bytes plus 1024 bytes per record against a 256 MiB budget. Packet export accepts only complete filtered records and tolerates a short final libpcap read only on the newest ring file. Earlier files and other errors still fail closed.
+
+### 18.124 Scheduled refresh (v0.139.2)
+
+**D507. Timer commands.** The rules service calls the installed dpistack rules-update command directly with a 30-minute start timeout. The command already locks, validates, reloads and restores the previous rules on failure. A service using the old shell syntax fails the step check even if its calendar matches. The existing GeoIP timer now reaches geoip update through the direct command dispatcher. Both calendars and configured data sources stay unchanged.

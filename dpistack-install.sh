@@ -1001,7 +1001,7 @@ require_root() {
 
 # The verbs that act on an installed system (section 4.5). `status` and
 # `reconfigure` also exist as installer commands: see dispatch_ctl.
-CTL_VERBS=(ips pcap assets status start stop restart reload logs config-read config-write config-revert settings
+CTL_VERBS=(geoip ips pcap assets status start stop restart reload logs config-read config-write config-revert settings
 	reconfigure rules-update rules-sources rules-group rules-sid rules-search capture iface mode
 	mode-confirm mode-rollback fw panel-passwd test health runtime users backup tls diagnose version self-update update update-keys migrate help rules config info)
 
@@ -3167,7 +3167,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.139.1"
+DPISTACK_VERSION="0.139.2"
 
 : "${DRY_RUN:=0}"
 
@@ -18996,7 +18996,7 @@ rules_update_argv() {
 }
 
 # rules_update_command - the same invocation as one shell-quoted line,
-# for logs, dry-run output and the systemd unit.
+# for logs and dry-run output.
 rules_update_command() {
 	rules_update_argv
 	local line
@@ -19086,12 +19086,10 @@ rules_write_timer_unit() {
 		echo
 		echo "[Service]"
 		echo "Type=oneshot"
-		echo "ExecStart=/bin/sh -c $(printf '%q' "$(rules_update_command)")"
-		# suricata-update only writes the file: without this the running
-		# Suricata kept the old rules until its next restart. The leading
-		# "-" lets a failed reload (Suricata stopped) pass; native and
-		# docker alike go through the ctl.
-		echo "ExecStartPost=-$(path_ctl_bin) reload suricata"
+		# Use the same locked update, validation, reload and rollback as the
+		# panel. systemd does not parse shell-escaped spaces like Bash.
+		echo "ExecStart=$(path_ctl_bin) rules-update"
+		echo "TimeoutStartSec=1800"
 	} | dry_run_write "$(path_rules_service_unit)"
 }
 
@@ -19132,8 +19130,8 @@ step_rules_check() {
 	if [[ "${CONF[RULES_UPDATE]:-on}" == "on" ]]; then
 		[[ -f "$(path_rules_timer_unit)" ]] || return 1
 		grep -q "^OnCalendar=${CONF[RULES_UPDATE_CALENDAR]:-weekly}\$" "$(path_rules_timer_unit)" 2>/dev/null || return 1
-		# A service unit from before R133 has no reload after the update.
-		grep -q '^ExecStartPost=' "$(path_rules_service_unit)" 2>/dev/null || return 1
+		# Replace old shell-based services even when the calendar is unchanged.
+		grep -Fxq "ExecStart=$(path_ctl_bin) rules-update" "$(path_rules_service_unit)" 2>/dev/null || return 1
 	else
 		[[ -f "$(path_rules_timer_unit)" ]] && return 1
 	fi
