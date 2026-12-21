@@ -796,6 +796,27 @@ body[data-tour] #nav button[data-view]:not(.tour-lit) { opacity: 0.5; }
 #view-alerts, #view-alerts > *, .ac-columns, .ac-scroll { min-width:0; }
 .ac-columns, .ac-scroll { contain:inline-size; width:100%; }
 
+#ac-findings tr:not(:first-child) th { position: static; }
+#ac-findings .finding-period { display: none; }
+@media (max-width: 760px) {
+  #ac-findings table { display: block; }
+  #ac-findings tr:first-child { display: none; }
+  #ac-findings tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    border-bottom: 1px solid var(--edge);
+    padding-block: var(--s3);
+    gap: var(--s2);
+  }
+  #ac-findings th, #ac-findings td { padding: 0; border: 0; background: transparent; }
+  #ac-findings th { color: var(--text); font-size: var(--t-sm); }
+  #ac-findings td:last-child { grid-column: 2; grid-row: 1; color: var(--muted); }
+  #ac-findings td:nth-child(2) { grid-row: 3; grid-column: span 2; }
+  #ac-findings td:nth-child(3) { grid-row: 2; grid-column: span 2; }
+  #ac-findings .finding-period { display: inline; margin-right: var(--s2); color: var(--muted); }
+  #ac-findings td button { border-radius: var(--r-md); text-align: left; }
+}
+
 /* Let the exception table scroll without moving the filter controls. */
 .table-wrap { overflow-x: auto; }
 #exc-list td:last-child { min-width: 16rem; }

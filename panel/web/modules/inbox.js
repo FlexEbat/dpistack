@@ -55,7 +55,7 @@ export function workspace(api, areas, me, options, fail, refresh, act, actions) 
       const names = {device:"New device",country:"New country",scan:"Scan",dns:"DNS tunnelling hint",upload:"Large upload",beacon:"Beaconing",tls:"Old TLS version"};
       const table = el("table");
       const head = el("tr");
-      for (const h of ["Check", "Latest finding", "24 hours", "State"]) head.append(el("th", h));
+      for (const h of ["Check name", "Latest finding", "24 hours", "State"]) head.append(el("th", h));
       table.append(head);
       for (const check of result.checks) {
         const tr = el("tr");
@@ -73,7 +73,9 @@ export function workspace(api, areas, me, options, fail, refresh, act, actions) 
           }), el("div", new Date(check.latest).toLocaleString(dateLocale()), "muted"));
         } else latest.textContent = "—";
         const state = !result.available ? "Unavailable" : !check.enabled ? "Off" : check.name === "country" && !result.geo ? "Needs GeoIP" : "On";
-        tr.append(el("th", names[check.name]), latest, el("td", check.count), el("td", state));
+        const count = el("td");
+        count.append(el("span", "24 hours", "finding-period"), String(check.count));
+        tr.append(el("th", names[check.name]), latest, count, el("td", state));
         table.append(tr);
       }
       const wrap = el("div", null, "table-wrap");

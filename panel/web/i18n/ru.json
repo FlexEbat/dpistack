@@ -1,5 +1,6 @@
 {
  "strings": {
+  "Check name": "Проверка",
   "Days of local device history to compare. Set to 0 to disable new device alerts.": "Глубина истории локальных устройств в днях. Ноль отключает оповещения о новых устройствах.",
   "Days of destination country history per local host. Requires GeoIP. Set to 0 to disable.": "История стран назначения для узла в днях. Требуется GeoIP. Ноль отключает проверку.",
   "Distinct destinations contacted by one host in the scan window. Set to 0 to disable.": "Число разных адресов назначения одного узла за период проверки. Ноль отключает проверку.",
