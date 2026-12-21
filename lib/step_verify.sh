@@ -14,6 +14,23 @@ VERIFY_TESTS=(bittorrent https)
 VERIFY_CAPTURE_MINUTES=15
 VERIFY_CAPTURE_LINES=200000
 
+# The panel cannot open netlink sockets. Only a fixed address listing
+# runs in a separate, unprivileged unit. Discard partial output on error.
+verify_capture_addresses() {
+	local addresses
+	if addresses=$(ip -o addr show 2>/dev/null); then
+		printf '%s\n' "$addresses"
+	elif declare -F restricted_caller >/dev/null && restricted_caller; then
+		addresses=$(systemd-run --quiet --pipe --collect --wait \
+			--property=DynamicUser=yes --property=NoNewPrivileges=yes \
+			--property=CapabilityBoundingSet= --property=RestrictAddressFamilies=AF_NETLINK \
+			--property=RuntimeMaxSec=5s -- /usr/sbin/ip -o addr show 2>/dev/null) || return 1
+		printf '%s\n' "$addresses"
+	else
+		return 1
+	fi
+}
+
 # verify_test_capture - does the sensor see traffic of other hosts, or only
 # its own? A switch that does not mirror gives an interface the traffic of
 # this machine plus broadcast and multicast. The proof of more is a unicast
@@ -31,7 +48,7 @@ verify_test_capture() {
 		return 0
 	fi
 	# every address of this machine, and the broadcast addresses
-	own=$(ip -o addr show 2>/dev/null |
+	own=$(verify_capture_addresses |
 		awk '{ for (i = 1; i < NF; i++) if ($i == "inet" || $i == "inet6" || $i == "brd") print $i, $(i + 1) }')
 	if ! grep -q '^inet' <<<"$own"; then
 		verify_set fail "the addresses of this machine could not be read (ip addr), so its own traffic cannot be told apart"

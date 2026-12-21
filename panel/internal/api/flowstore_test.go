@@ -157,3 +157,18 @@ func TestReportWaitCancellation(t *testing.T) {
 		t.Fatal("report slot leaked")
 	}
 }
+
+func TestHistoryDeadline(t *testing.T) {
+	w := &deadlineRecorder{}
+	r := httptest.NewRequest("GET", "/api/flow-store", nil)
+	ctx, cancel := historyContext(w, r)
+	defer cancel()
+	end, ok := ctx.Deadline()
+	if !ok || time.Until(end) <= 30*time.Second || !w.deadline.After(end) {
+		t.Fatalf("query deadline %v, write deadline %v", end, w.deadline)
+	}
+	cancel()
+	if ctx.Err() != context.Canceled {
+		t.Fatal("history query still running")
+	}
+}

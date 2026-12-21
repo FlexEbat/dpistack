@@ -16,12 +16,22 @@ import (
 	"github.com/FlexEbat/dpistack/panel/internal/flowstore"
 )
 
+// Cold daily databases on rotating disks can take longer to read after a
+// rules reload. Leave time to send a response after the query deadline.
+func historyContext(w http.ResponseWriter, r *http.Request) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(105 * time.Second))
+	return ctx, cancel
+}
+
 func (s *server) storeInfo(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.Store == nil {
 		writeJSON(w, 200, map[string]bool{"available": false})
 		return
 	}
-	info, err := s.cfg.Store.Info(r.Context())
+	ctx, cancel := historyContext(w, r)
+	defer cancel()
+	info, err := s.cfg.Store.Info(ctx)
 	if err != nil {
 		writeError(w, 503, "event history unavailable")
 		return
@@ -53,7 +63,7 @@ func (s *server) storedEvents(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, err.Error())
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	ctx, cancel := historyContext(w, r)
 	defer cancel()
 	page, err := s.cfg.Store.Search(ctx, q)
 	if err != nil {
@@ -117,8 +127,7 @@ func (s *server) trafficReport(w http.ResponseWriter, r *http.Request) {
 // Bound the combined memory use of Traffic and Network on a single sensor.
 // Waiting for another report consumes the same deadline as the query.
 func (s *server) beginReport(w http.ResponseWriter, r *http.Request) (context.Context, func()) {
-	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(time.Minute))
+	ctx, cancel := historyContext(w, r)
 	select {
 	case s.reportSlot <- struct{}{}:
 		return ctx, func() { <-s.reportSlot; cancel() }
