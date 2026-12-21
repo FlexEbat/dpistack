@@ -11243,7 +11243,7 @@ menu_key_skipped() {
 	local suri="${CONF[SURICATA_ENABLE]:-yes}"
 	case "$k" in
 	METRICS_TOKEN | SNMP_CREDENTIALS) return 0 ;;
-	FLOW_STORE_*) [[ "${CONF[PANEL_ENABLE]:-yes}" == "$n" || "${CONF[EVE_FILE]:-yes}" == "$n" ]] && return 0 ;;
+	FLOW_STORE_* | BEHAVIOUR_*) [[ "${CONF[PANEL_ENABLE]:-yes}" == "$n" || "${CONF[EVE_FILE]:-yes}" == "$n" ]] && return 0 ;;
 	EVE_MAX_SIZE_MB) [[ "${CONF[EVE_ROTATE]:-daily}" != "size" || "$suri" == "$n" ]] && return 0 ;;
 	# the length of the Redis stream means something only when there is a Redis output
 	EVE_REDIS_MAXLEN)
@@ -15195,7 +15195,7 @@ _schema_depend() {
 
 schema_depends_init() {
 	SCHEMA_DEPENDS=()
-	_schema_depend 'PANEL_ENABLE=yes EVE_FILE=yes' 'FLOW_STORE_*'
+	_schema_depend 'PANEL_ENABLE=yes EVE_FILE=yes' 'FLOW_STORE_*' 'BEHAVIOUR_*'
 	_schema_depend 'SURICATA_ENABLE=yes EVE_ROTATE=size' EVE_MAX_SIZE_MB
 	# the length of the Redis stream: only when EVE_REDIS is on (an empty value and the off words are in the list)
 	_schema_depend 'SURICATA_ENABLE=yes EVE_REDIS!=|no|No|NO|off|Off|OFF|none|None|NONE|false|False|FALSE' EVE_REDIS_MAXLEN
