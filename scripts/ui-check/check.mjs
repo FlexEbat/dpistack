@@ -433,6 +433,34 @@ const chooseTheme = async (code) => {
   await page.evaluate(() => document.getElementById("theme-btn").click());
   await page.evaluate((c) => document.querySelector(`#overview .theme-pop button[data-choice="${c}"]`).click(), code);
 };
+// A menu can be clipped on the left without increasing scrollWidth. Check
+// the rendered labels too, including the translated menu on a wrapped row.
+async function checkMenus() {
+  for (const width of [320, 390, 768, 844]) {
+    await page.setViewport({ width, height: 568 });
+    const failures = await page.evaluate(() => {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      const errors = [];
+      for (const id of ["help-btn", "user-btn", "theme-btn", "translate-btn"]) {
+        const trigger = document.getElementById(id);
+        trigger.click();
+        const menu = trigger.parentElement.querySelector(".menu-pop");
+        const box = menu.getBoundingClientRect();
+        if (!box.width || box.left < 0 || box.right > innerWidth || box.top < 0 || box.bottom > innerHeight) errors.push(id);
+        for (const item of menu.querySelectorAll("button")) {
+          const range = document.createRange();
+          range.selectNodeContents(item);
+          const r = range.getBoundingClientRect();
+          if (r.left < box.left - 1 || r.right > box.right + 1 || item.scrollWidth > item.clientWidth + 1) errors.push(id + " label");
+        }
+        trigger.click();
+      }
+      return errors;
+    });
+    if (failures.length) problems.push("menus at " + width + "px: " + failures.join(", "));
+  }
+  await page.setViewport({ width: 1440, height: 900 });
+}
 // Russian: the menu switches the whole panel, the choice is kept, and no
 // screen gets wider than the window. The English pass above has already
 // checked each screen's content, so here only the layout and the headings.
@@ -444,6 +472,7 @@ const chooseTheme = async (code) => {
   const extra = bar.filter((id) => !allowed.has(id));
   if (extra.length) problems.push(`top bar: unexpected controls ${JSON.stringify(extra)}`);
   for (const need of ["theme-btn", "translate-btn", "github-link", "user-btn", "help-btn", "search-box", "global-range"]) if (!bar.includes(need)) problems.push(`top bar: ${need} is missing`);
+  await checkMenus();
   // the ? menu and the tips: the menu opens and closes with Escape, a tip opens on a click
   // beside its heading and stays inside the window, and the switch hides every (?)
   await page.evaluate(() => document.getElementById("help-btn").click());
@@ -638,6 +667,7 @@ const chooseTheme = async (code) => {
   if (kept !== "ru") problems.push(`language: the choice is not kept (${kept})`);
   const code = await page.evaluate(() => document.querySelector("#translate-btn .lang-code")?.textContent);
   if (code !== "RU") problems.push(`language: the button shows ${code}, not RU`);
+  await checkMenus();
   const brands = new Set(["dpistack", "Suricata", "nDPI", "EveBox", "ntopng", "IDS", "IPS", "DNS", "TLS", "BitTorrent", "GitHub", "Grafana"]);
   for (const [w, h] of WIDTHS) {
     await page.setViewport({ width: w, height: h });

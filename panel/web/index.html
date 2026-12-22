@@ -92,8 +92,8 @@
       <h1 id="page-title" tabindex="-1">Overview</h1>
     </div>
     <div class="corner">
-      <select id="global-range" class="chip" aria-label="Time range" title="One time range for Overview, Events and Metrics. A screen that has no such period shows the nearest one."><option value="screen">Range: each screen</option><option value="1h">Last hour</option><option value="6h">Last 6 hours</option><option value="24h">Last 24 hours</option><option value="7d">Last 7 days</option></select>
-      <div id="search-box" class="gsearch"><input id="global-search" type="search" placeholder="Search events (press /)" aria-label="Search events" title="Search events with / and Enter. Open Search syntax in Events for examples." autocomplete="off" spellcheck="false" enterkeyhint="search"></div>
+      <select id="global-range" class="chip" aria-label="Time range" title="One time range for Overview, Events and Metrics. A screen that has no such period shows the nearest one."><option value="screen">Per screen</option><option value="1h">Last hour</option><option value="6h">Last 6 hours</option><option value="24h">Last 24 hours</option><option value="7d">Last 7 days</option></select>
+      <div id="search-box" class="gsearch"><input id="global-search" type="search" placeholder="Events (/)" aria-label="Search events" title="Search events with / and Enter. Open Search syntax in Events for examples." autocomplete="off" spellcheck="false" enterkeyhint="search"></div>
       <div class="note-anchor" data-theme-anchor><button id="theme-btn" class="chip theme" type="button" data-theme-switch data-mode="system" aria-haspopup="menu" aria-expanded="false" aria-label="Theme" title="Theme"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="t-system"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></g><g class="t-light"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g><g class="t-dark"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></g></svg></button></div>
       <div class="note-anchor" data-lang-anchor><button id="translate-btn" class="chip lang" type="button" data-lang-switch aria-haspopup="menu" aria-expanded="false" aria-label="Language" title="Language"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.2 3.4 3.2 14.6 0 18M12 3c-3.2 3.4-3.2 14.6 0 18"/></svg><span class="lang-code">EN</span></button></div>
       <button id="version-badge" class="chip version" type="button" hidden aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg><span id="version-text"></span></button>
@@ -382,7 +382,7 @@
       <label>Category <select id="r2-class"><option value="">any category</option></select></label>
       <label>Source <select id="r2-source"><option value="">any source</option></select></label>
       <label>State <select id="r2-state"><option value="any">any</option><option value="enabled">enabled</option><option value="disabled">disabled</option></select></label>
-      <input id="r2-text" type="text" class="wide" placeholder="rule number or part of the description" aria-label="Rule number or text" autocomplete="off">
+      <input id="r2-text" type="text" class="wide" placeholder="Rule ID or text" title="rule number or part of the description" aria-label="Rule number or text" autocomplete="off">
       <button id="r2-find" type="button">Find</button>
     </div>
     <p id="r2-find-note" class="muted" aria-live="polite"></p>
@@ -474,7 +474,7 @@
     <details class="fold" id="ev-store" hidden></details>
     <div id="ev-filters" class="card form-grid">
       <label>Type <select id="ev-type" aria-label="Event type"><option value="alert">alert</option></select></label>
-      <label>Text <input id="ev-q" type="text" placeholder="part of the event text" aria-label="Filter by text" autocomplete="off"></label>
+      <label>Text <input id="ev-q" type="text" placeholder="Event text" title="part of the event text" aria-label="Filter by text" autocomplete="off"></label>
       <label>Time <select id="ev-range"><option value="">All retained events</option><option value="15m">last 15 minutes</option><option value="1h">last hour</option><option value="24h">last 24 hours</option><option value="7d">last 7 days</option></select></label>
       <label>Show <select id="ev-limit"><option>50</option><option>100</option><option>200</option><option>500</option></select></label>
       <label><input id="ev-suppressed" type="checkbox"> Suppressed only</label>
@@ -634,7 +634,7 @@
         <button type="button" data-tab="countries" hidden>Countries and owners</button>
         <button type="button" data-tab="tls" hidden>TLS</button>
       </div>
-      <input id="traffic-q" type="text" class="wide" placeholder="address, port, protocol, application or domain" aria-label="Filter the traffic" autocomplete="off">
+      <input id="traffic-q" type="text" class="wide" placeholder="IP, port, app, domain" title="address, port, protocol, application or domain" aria-label="Filter the traffic" autocomplete="off">
       <label><input id="traffic-external" type="checkbox"> External addresses</label>
     </div>
     <section id="traffic-detail" hidden></section>
@@ -667,7 +667,7 @@
       <label id="exc-seconds-box" hidden>Per seconds <input id="exc-seconds" type="text" inputmode="numeric" placeholder="60" autocomplete="off"></label>
       <label>Expiry <select id="exc-expiry"><option value="default">default</option><option value="days">number of days</option><option value="never">never</option></select></label>
       <label id="exc-days-box" hidden>Days <input id="exc-days" type="text" inputmode="numeric" placeholder="30" autocomplete="off"></label>
-      <label>Note <input id="exc-note" type="text" class="wide" placeholder="why, for example printer scans" autocomplete="off"></label>
+      <label>Note <input id="exc-note" type="text" class="wide" placeholder="Reason" title="why, for example printer scans" autocomplete="off"></label>
       <button type="button" id="exc-preview">Preview impact</button>
       <button type="button" id="exc-cancel" hidden>Cancel</button>
       <button id="exc-add" type="button">Add exception</button>
@@ -827,7 +827,7 @@
       <form id="account-add" class="toolbar">
         <input id="account-new-name" type="text" autocomplete="off" placeholder="name" aria-label="User name" pattern="[a-z][a-z0-9_.\-]{1,31}" required>
         <select id="account-new-role" aria-label="Role"></select>
-        <input id="account-new-password" type="password" autocomplete="new-password" placeholder="password (8 or more characters)" aria-label="Password" minlength="8" required>
+        <input id="account-new-password" type="password" autocomplete="new-password" placeholder="Password (8+)" title="password (8 or more characters)" aria-label="Password" minlength="8" required>
         <button type="submit">Add</button>
         <span id="account-new-perms" class="perms" hidden></span>
       </form>
@@ -856,7 +856,7 @@
     <div id="account-pane-signin" class="pane" role="tabpanel" aria-labelledby="account-tab-signin" data-pane="signin" hidden>
     <form id="account-password" class="toolbar">
       <input id="account-current" type="password" autocomplete="current-password" placeholder="current password" aria-label="Current password" required>
-      <input id="account-next" type="password" autocomplete="new-password" placeholder="new password (8 or more characters)" aria-label="New password" minlength="8" required>
+      <input id="account-next" type="password" autocomplete="new-password" placeholder="New password (8+)" title="new password (8 or more characters)" aria-label="New password" minlength="8" required>
       <button type="submit">Change my password</button>
     </form>
     <h2>Two factor sign in</h2>
@@ -904,7 +904,7 @@
     <label id="sec-token-all-box" class="switch"><input id="sec-token-all" type="checkbox"> Show everyone's tokens</label>
     <div id="sec-tokens"></div>
     <div class="toolbar">
-      <label>Name <input id="sec-token-name" type="text" maxlength="32" placeholder="backup script" autocomplete="off" spellcheck="false"></label>
+      <label>Name <input id="sec-token-name" type="text" maxlength="32" placeholder="Backup job" title="backup script" autocomplete="off" spellcheck="false"></label>
       <label>Scope <select id="sec-token-scope"></select></label>
       <label>Days <input id="sec-token-days" type="number" min="1" max="365" value="90"></label>
       <button id="sec-token-create" type="button">Make a token</button>

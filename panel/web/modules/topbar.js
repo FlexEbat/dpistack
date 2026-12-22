@@ -19,14 +19,50 @@ export function langItems(options, current) {
   return options.map((o) => ({ code: o.code, tag: o.tag, name: o.name, checked: o.code === current }));
 }
 
+// Position relative to the trigger after the toolbar has wrapped. Keep the
+// nearest edge inside the viewport, including when a short screen rotates.
+export function menuOffset(left, width, viewport) {
+  return Math.max(8, Math.min(left, viewport - width - 8)) - left;
+}
+
+function fitMenu(doc, btn, menu) {
+  const win = doc.defaultView;
+  if (!win) return;
+  const place = () => {
+    menu.style.translate = "";
+    menu.style.maxHeight = "";
+    const box = menu.getBoundingClientRect();
+    const trigger = btn.getBoundingClientRect();
+    const dx = menuOffset(box.left, box.width, doc.documentElement.clientWidth);
+    const below = win.innerHeight - box.top - 8;
+    const above = trigger.top - 16;
+    const up = below < box.height && above > below;
+    menu.style.maxHeight = Math.max(0, up ? above : below) + "px";
+    const dy = up ? trigger.top - 8 - menu.offsetHeight - box.top : 0;
+    menu.style.translate = dx + "px " + dy + "px";
+  };
+  return (open) => {
+    if (open) {
+      place();
+      win.addEventListener("resize", place);
+      win.addEventListener("scroll", place);
+    } else {
+      win.removeEventListener("resize", place);
+      win.removeEventListener("scroll", place);
+    }
+  };
+}
+
 // popMenu wires a button and its menu: open and close, Escape and a click
 // outside close it and give the focus back to the button.
 export function popMenu(doc, buttonId, menuId) {
   const btn = doc.getElementById(buttonId);
   const menu = doc.getElementById(menuId);
   if (!btn || !menu) return { close() {} };
+  const fit = fitMenu(doc, btn, menu);
   const set = (open) => {
     menu.hidden = !open;
+    fit?.(open);
     btn.setAttribute("aria-expanded", String(open));
   };
   btn.addEventListener("click", () => set(menu.hidden));
@@ -109,8 +145,10 @@ export function choiceMenu(doc, cfg) {
     const mark = () => {
       for (const r of rows) r.row.setAttribute("aria-checked", String(r.code === cfg.current()));
     };
+    const fit = fitMenu(doc, btn, menu);
     const set = (open) => {
       menu.hidden = !open;
+      fit?.(open);
       btn.setAttribute("aria-expanded", String(open));
       if (open) {
         mark();

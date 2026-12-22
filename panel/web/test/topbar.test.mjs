@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { moveIndex, langItems, langMenu, themeMenu, userMenu } from "../modules/topbar.js";
+import { menuOffset, moveIndex, langItems, langMenu, themeMenu, userMenu } from "../modules/topbar.js";
 
 const here = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 
@@ -206,4 +206,11 @@ test("the theme menu lists the three themes, opens without choosing and marks th
   d.btn.on.click[0]();
   assert.equal(menu.children[2].attrs["aria-checked"], "true");
   assert.equal(menu.children[0].attrs["aria-checked"], "false");
+});
+
+test("wrapped menus stay inside the viewport with an eight pixel gutter", () => {
+  assert.equal(menuOffset(-170, 220, 390), 178);
+  assert.equal(menuOffset(-116, 220, 768), 124);
+  assert.equal(menuOffset(214, 180, 320), -82);
+  assert.equal(menuOffset(64, 180, 320), 0);
 });
