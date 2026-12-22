@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { viewFromHash, hashOf, syncGroups, readCollapsed, saveCollapsed, collapse } from "../modules/shell.js";
+import { transition, viewFromHash, hashOf, syncGroups, readCollapsed, saveCollapsed, collapse } from "../modules/shell.js";
 
 const VIEWS = ["overview", "events", "backups"];
 const web = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -90,4 +90,14 @@ test("the menu follows the work: Overview, then six groups, and every screen has
   assert.deepEqual(groups.flatMap((g) => g.views).sort(), [...views].sort());
   // a heading that only repeats its one entry is noise
   assert.doesNotMatch(nav, /<p class="nav-label">Overview<\/p>/);
+});
+
+test("a resize skips the animation without repeating the screen swap or masking other failures", async () => {
+  const win = { innerWidth: 768, innerHeight: 1024 };
+  const error = new DOMException("resize", "InvalidStateError");
+  const doc = { defaultView: win, startViewTransition(swap) { swap(); return { ready: Promise.reject(error) }; } };
+  let mounts = 0;
+  await transition(doc, () => { mounts++; win.innerWidth = 390; }, () => false);
+  assert.equal(mounts, 1);
+  await assert.rejects(transition(doc, () => {}, () => false), error);
 });

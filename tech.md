@@ -4979,4 +4979,4 @@ A loopback HTTPS build with fixture EVE data and local GeoIP produced all seven 
 
 ### 18.126 Responsive panel layout (v0.139.4)
 
-**D509. Text and controls.** English and Russian menus stay within the viewport when the header wraps. On short screens they can open above the trigger and scroll internally. Form actions wrap beside or below their field. Recent alerts stack on phones. Long values wrap within cards and wide user lists scroll inside their section. The time selector and search hints use compact labels. The Russian protection card translates the standalone IDS status.
+**D509. Text and controls.** English and Russian menus stay within the viewport when the header wraps. On short screens they can open above the trigger and scroll internally. Form actions wrap beside or below their field. Recent alerts stack on phones. Long values wrap within cards and wide user lists scroll inside their section. The time selector and search hints use compact labels. The Russian protection card translates the standalone IDS status. Resizing during a screen change can skip the crossfade without repeating the screen swap.
