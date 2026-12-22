@@ -175,7 +175,7 @@ textarea, .editor { width: 100%; min-height: 320px; resize: vertical; line-heigh
 .note-anchor { position: relative; }
 .note, .menu-pop { position: absolute; right: 0; top: calc(100% + var(--s2)); z-index: 40; min-width: 220px; padding: var(--s3); background: var(--card); border: 1px solid var(--edge-strong); border-radius: var(--r-md); box-shadow: var(--shadow); font-size: var(--t-sm); }
 .menu-pop { padding: var(--s1); display: grid; transition-property: none; overflow: auto; max-width: calc(100vw - 16px); }
-.menu-pop button { justify-content: flex-start; background: transparent; border: 0; }
+.menu-pop button { justify-content: flex-start; text-align: start; padding-inline: var(--s3); background: transparent; border: 0; }
 
 /* the sidebar */
 nav#nav { grid-area: nav; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; background: var(--nav-bg); border-right: 1px solid var(--edge); z-index: 30; }
@@ -655,7 +655,10 @@ dialog { background: var(--md-surface-container-high); border-radius: var(--r-xl
   }
   #overview > header { background: var(--glass); }
   nav#nav { background: var(--glass-nav); }
-  dialog, .note, .menu-pop { background: var(--glass); box-shadow: inset 0 1px 0 var(--glass-hi), var(--elev-3); }
+  dialog, .note { background: var(--glass); }
+  /* A nested backdrop cannot blur the text behind the glass header. */
+  .menu-pop { background: var(--md-surface-container-high); }
+  dialog, .note, .menu-pop { box-shadow: inset 0 1px 0 var(--glass-hi), var(--elev-3); }
   dialog::backdrop { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 }
 @media (prefers-reduced-transparency: reduce) {
@@ -694,7 +697,7 @@ dialog[open]::backdrop { animation: scrim-in var(--dur-3) var(--ease-decel); }
 .chip.help { padding: var(--s1); min-width: 34px; justify-content: center; }
 .menu-pop a { display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); border-radius: var(--r-sm); color: var(--text); text-decoration: none; cursor: pointer; }
 .menu-pop a:hover { background: var(--hover); }
-.menu-pop button[aria-checked="true"]::before { content: "\2713"; }
+.menu-pop button[aria-checked="true"]::after { margin-inline-start: auto; content: "\2713"; }
 
 /* the search box of the top bar (task 92) */
 .gsearch { flex: 0 1 190px; min-width: 130px; }
