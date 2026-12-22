@@ -174,7 +174,7 @@ textarea, .editor { width: 100%; min-height: 320px; resize: vertical; line-heigh
 .chip.version.has-update { color: var(--accent); border-color: var(--accent); }
 .note-anchor { position: relative; }
 .note, .menu-pop { position: absolute; right: 0; top: calc(100% + var(--s2)); z-index: 40; min-width: 220px; padding: var(--s3); background: var(--card); border: 1px solid var(--edge-strong); border-radius: var(--r-md); box-shadow: var(--shadow); font-size: var(--t-sm); }
-.menu-pop { padding: var(--s1); display: grid; overflow: auto; max-width: calc(100vw - 16px); }
+.menu-pop { padding: var(--s1); display: grid; transition-property: none; overflow: auto; max-width: calc(100vw - 16px); }
 .menu-pop button { justify-content: flex-start; background: transparent; border: 0; }
 
 /* the sidebar */
@@ -260,8 +260,9 @@ dd .linklike { background: none; border: 0; padding: 0; margin-right: var(--s3);
 .iface-flow { font-family: var(--mono); font-size: var(--t-sm); color: var(--text-2); }
 
 /* tables */
-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--t-sm); }
+table { overflow-wrap: normal; width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--t-sm); }
 th { text-align: left; padding: var(--s2) var(--s3); color: var(--muted); font-size: var(--t-xs);  font-weight: 600; border-bottom: 1px solid var(--edge); position: sticky; top: 0; background: var(--card); }
+#view-rules td:not(.num) { min-width: 8rem; }
 th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Audit: the short columns stay on one line; the table scrolls in its box */
 .audit-table td:nth-child(-n + 3), .audit-table td:nth-child(6) { white-space: nowrap; overflow-wrap: normal; }
@@ -681,7 +682,7 @@ dialog[open]::backdrop { animation: scrim-in var(--dur-3) var(--ease-decel); }
 .geo-line { display: block; font-size: var(--t-sm); overflow-wrap: anywhere; }
 .share .geo-line { margin: 4px 0 8px; }
 .geo-credit { margin: 8px 0 0; }
-#geo-mode { max-width: min(100%, 17rem); }
+#geo-mode { max-width: min(100%, 17rem); padding-inline: var(--s2); font-size: var(--t-sm); }
 .comp-db { margin: 0; padding: 0; list-style: none; font-size: var(--t-sm); }
 
 /* tooltips (task 92): the (?) button after a heading, the tip, and the help menu */
