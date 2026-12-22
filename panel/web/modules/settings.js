@@ -158,7 +158,8 @@ export function start(api, els, onError) {
     const input = el("input");
     input.type = "password";
     input.autocomplete = "new-password";
-    input.placeholder = k.set ? "set; enter a new value to replace it" : "not set";
+    input.placeholder = k.set ? "Set (replace)" : "not set";
+    if (k.set) input.title = "set; enter a new value to replace it";
     input.id = "set-" + k.key;
     const save = el("button", "", "Save");
     save.type = "button";

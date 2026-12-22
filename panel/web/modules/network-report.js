@@ -21,7 +21,7 @@ function input(label, value = "", type = "text") {
   field.type = type;
   field.value = value;
   field.setAttribute("aria-label", label);
-  field.placeholder = label;
+  if (type !== "number") field.placeholder = label;
   field.autocomplete = "off";
   return field;
 }

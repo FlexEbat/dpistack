@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v210** (2026-12-21)
-**Program version: v0.139.3**
+**Document version: v211** (2026-12-21)
+**Program version: v0.139.4**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Keep the five most recent entries. Older versions are in the Git history.
+- v0.139.4: Keep localized panel text, controls and menus in bounds (18.126).
 - v0.139.3: Restore panel capture diagnostics and allow for cold history reads (18.125).
 - v0.139.2: Restore scheduled rules and GeoIP updates (18.124).
 - v0.139.1: Restore live settings, reports, packet export and diagnostics (18.123).
 - v0.139.0: Task 105 (18.122). Seven behaviour checks in Alerts, thresholds and panel exceptions.
-- v0.138.0: Task 104 (18.121). Download packets for one flow from an optional Suricata ring.
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v211: v0.139.4. Responsive panel layout and menu positioning (18.126, D509).
 - v210: v0.139.3. Capture address lookup and history deadlines (18.125, D508).
 - v209: v0.139.2. Scheduled refresh through the installed command (18.124, D507).
 - v208: v0.139.1. Live deployment corrections (18.123, D505–D506).
 - v207: v0.139.0. Behaviour detection, actions, routing and suppression (18.122, D502–D504).
-- v206: v0.138.0. Packet capture settings, permission and export contract (18.121, D500–D501).
 
 ---
 
@@ -4976,3 +4976,7 @@ A loopback HTTPS build with fixture EVE data and local GeoIP produced all seven 
 ### 18.125 Panel capture diagnostics (v0.139.3)
 
 **D508. Address lookup and history.** If the panel sandbox prevents the capture diagnostic from reading host addresses, a transient dynamic user with no capabilities and only AF_NETLINK runs a fixed ip -o addr show command. The panel retains its existing restrictions. A failed lookup discards partial results. The mirror diagnostic still requires traffic between other hosts. Following a cold-cache timeout on rotating disks, the event history, Traffic and Network routes now allow 90 seconds for reads including report queue time, with a 105-second write deadline. This supersedes the deadline in D506. The shared report slot and size limits remain in force.
+
+### 18.126 Responsive panel layout (v0.139.4)
+
+**D509. Text and controls.** English and Russian menus stay within the viewport when the header wraps. On short screens they can open above the trigger and scroll internally. Form actions wrap beside or below their field. Recent alerts stack on phones. Long values wrap within cards and wide user lists scroll inside their section. The time selector and search hints use compact labels. The Russian protection card translates the standalone IDS status. Resizing during a screen change can skip the crossfade without repeating the screen swap.

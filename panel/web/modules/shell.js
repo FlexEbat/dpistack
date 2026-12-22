@@ -61,3 +61,15 @@ export function collapse(doc, storage) {
   });
   return { set };
 }
+
+// The browser still calls swap if a resize or another navigation skips
+// the animation. Do not mount the screen a second time in that case.
+export function transition(doc, swap, superseded) {
+  const win = doc.defaultView;
+  const { innerWidth, innerHeight } = win;
+  return doc.startViewTransition(swap).ready.catch((err) => {
+    if (err.name === "AbortError" && superseded()) return;
+    if (err.name === "InvalidStateError" && (win.innerWidth !== innerWidth || win.innerHeight !== innerHeight)) return;
+    throw err;
+  });
+}

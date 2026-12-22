@@ -586,11 +586,7 @@ function showView(name, ready) {
   // A change of screen is a cross fade where the browser can do it (the View
   // Transitions API), and a plain swap where it cannot or motion is reduced.
   if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    // A newer navigation can skip this animation before its first frame.
-    // The browser still calls swap, so the ticket also guards screen startup.
-    document.startViewTransition(swap).ready.catch((err) => {
-      if (err.name !== "AbortError" || ticket === navigation) throw err;
-    });
+    shell.transition(document, swap, () => ticket !== navigation);
   } else swap();
 }
 
