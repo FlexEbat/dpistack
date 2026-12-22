@@ -14,6 +14,7 @@
   "5",
   "60",
   "AbortError",
+  "InvalidStateError",
   "ArrowDown",
   "ArrowLeft",
   "ArrowRight",
