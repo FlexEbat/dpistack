@@ -1001,7 +1001,7 @@ require_root() {
 
 # The verbs that act on an installed system (section 4.5). `status` and
 # `reconfigure` also exist as installer commands: see dispatch_ctl.
-CTL_VERBS=(geoip ips pcap assets status start stop restart reload logs config-read config-write config-revert settings
+CTL_VERBS=(tokens geoip ips pcap assets status start stop restart reload logs config-read config-write config-revert settings
 	reconfigure rules-update rules-sources rules-group rules-sid rules-search capture iface mode
 	mode-confirm mode-rollback fw panel-passwd test health runtime users backup tls diagnose version self-update update update-keys migrate help rules config info)
 
@@ -3167,7 +3167,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.140.0"
+DPISTACK_VERSION="0.140.1"
 
 : "${DRY_RUN:=0}"
 

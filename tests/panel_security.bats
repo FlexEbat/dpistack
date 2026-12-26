@@ -413,3 +413,17 @@ login() { # <user> <epoch> <result>
 	[ "$status" -eq 0 ]
 	jq -e '.tokens[0] | .kind == "ai" and .scope == "ai:propose" and .addresses == ["192.0.2.1","2001:db8::/32"]' "$TOKENS"
 }
+
+@test "administrator entry point creates, lists and revokes an AI token" {
+	unset DPISTACK_VERBS_ONLY DPISTACK_CALLER SUDO_USER
+	run bash "$REPO_DIR/install.sh" tokens create --user admin --name reader --scope ai:read --addresses 192.0.2.1 --json
+	[ "$status" -eq 0 ]
+	id=$(json | jq -er .id)
+	jq -e '.tokens[0].addresses == ["192.0.2.1"]' "$TOKENS"
+	run bash "$REPO_DIR/install.sh" tokens list --user admin --json
+	[ "$status" -eq 0 ]
+	json | jq -e --arg id "$id" '.tokens | any(.id == $id and .scope == "ai:read" and .hash == null)'
+	run bash "$REPO_DIR/install.sh" tokens revoke "$id" --user admin
+	[ "$status" -eq 0 ]
+	jq -e '.tokens == []' "$TOKENS"
+}
