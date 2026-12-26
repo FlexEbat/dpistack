@@ -108,7 +108,8 @@ tokens_create() {
 	tokens_scope_ok "$scope" "$owner" || fail 5 "tokens create: the scope $scope holds more than $user may do"
 
 	if [[ -n "$addresses" ]]; then
-		[[ "$scope" == ai:* ]] && python3 -c 'import ipaddress,sys
+		[[ "$scope" == ai:* ]] || fail 5 "tokens create: addresses require AI scope"
+		python3 -c 'import ipaddress,sys
 a=sys.argv[1].split(",")
 if len(a)>32 or "%" in sys.argv[1]: sys.exit(1)
 for item in a: ipaddress.ip_network(item,strict=False)' "$addresses" 2>/dev/null || fail 5 "tokens create: invalid AI address list"

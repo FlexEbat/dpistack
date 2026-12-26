@@ -38,6 +38,7 @@ export function start(api, me) {
     }
     c.append(node("p", "Choose ai:read for inspection or ai:propose for requests. Manage tokens in Account."));
     c.append(button("Manage tokens", () => {
+      try { sessionStorage.setItem("dpistack.account.tab", "tokens"); } catch { /* storage disabled */ }
       document.querySelector('[data-view="account"]').click();
       document.getElementById("account-tab-tokens").click();
     }));
@@ -58,6 +59,7 @@ export function start(api, me) {
   function proposal(p) {
     const c = card(p.tool);
     c.append(node("p", p.state), node("p", [p.token, p.owner, p.reviewer, p.expires].filter(Boolean).join(" · "), true));
+    if (p.result) c.append(node("p", p.result));
     c.append(node("pre", JSON.stringify(p.args, null, 2), true));
     if (p.state !== "pending") return;
     const decide = async (action, args) => {

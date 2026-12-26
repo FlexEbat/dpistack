@@ -64,6 +64,7 @@ func aiWrap(data any) aiObject {
 func (s *server) aiCall(w http.ResponseWriter, r *http.Request, tk auth.Token, name string, a aiArgs) (any, int) {
 	t := toolByName(name)
 	if !validArgs(t, a) {
+		auditDetail(r, t.Name+" invalid arguments")
 		return nil, 400
 	}
 	safe := aiArgs{}
@@ -111,7 +112,7 @@ func (s *server) aiCall(w http.ResponseWriter, r *http.Request, tk auth.Token, n
 			}
 			out["checks"] = checks
 		}
-		if name == "summary" {
+		if name == "summary" && f.Enabled["list_alerts"] {
 			if alerts, code := s.aiAlerts(r, aiArgs{"range": "24h"}, 20); code == 200 {
 				out["alerts"] = alerts
 			}
@@ -150,21 +151,7 @@ func (s *server) aiCall(w http.ResponseWriter, r *http.Request, tk auth.Token, n
 		if e != nil {
 			return nil, 503
 		}
-		lines := []string{}
-		size := 0
-		for _, line := range strings.Split(text, "\n") {
-			line = strings.TrimSpace(line)
-			if line == "" || strings.HasPrefix(line, "#") {
-				continue
-			}
-			line = aiPublic(line)
-			size += len(line)
-			if len(lines) >= 200 || size > 18000 {
-				break
-			}
-			lines = append(lines, line)
-		}
-		return lines, 200
+		return aiLocalRules(text), 200
 	case "geo_lookup":
 		if s.geo == nil {
 			return nil, 503
@@ -249,7 +236,7 @@ func (s *server) aiCall(w http.ResponseWriter, r *http.Request, tk auth.Token, n
 				return nil, 404
 			}
 			out := aiObject{"ip": ip.String(), "name": aiPublic(asset.Name), "alerts": asset.Alerts, "sent": asset.Sent, "received": asset.Received, "first": asset.First, "last": asset.Last}
-			if s.geo != nil {
+			if f.Enabled["geo_lookup"] && s.geo != nil {
 				out["geo"] = s.geo.Lookup(ip)
 			}
 			return out, 200
@@ -308,4 +295,30 @@ func (s *server) aiAlerts(r *http.Request, a aiArgs, limit int) (any, int) {
 		return nil, 404
 	}
 	return aiRows(d.Alerts, fields, limit), 200
+}
+
+// Only disclose signature metadata. Rule bodies can contain credentials or payload fragments.
+var aiRuleHeader = regexp.MustCompile(`^(alert|drop|pass|reject|rejectsrc|rejectdst|rejectboth)\s+([a-zA-Z0-9._-]+)\s`)
+var aiRuleSID = regexp.MustCompile(`[(;]\s*sid:\s*([0-9]{1,10})\s*;`)
+var aiRuleMsg = regexp.MustCompile(`[(;]\s*msg:\s*"([^"\\]{1,256})"\s*;`)
+
+func aiLocalRules(text string) []aiObject {
+	rows := []aiObject{}
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		header := aiRuleHeader.FindStringSubmatch(line)
+		sid := aiRuleSID.FindStringSubmatch(line)
+		if header == nil || sid == nil {
+			continue
+		}
+		row := aiObject{"action": header[1], "protocol": header[2], "sid": sid[1]}
+		if msg := aiRuleMsg.FindStringSubmatch(line); msg != nil {
+			row["msg"] = aiPublic(msg[1])
+		}
+		rows = append(rows, row)
+		if len(rows) >= 200 {
+			break
+		}
+	}
+	return aiRows(rows, "action protocol sid msg", 200)
 }

@@ -102,6 +102,12 @@ Open **Traffic** to compare flows, hosts, applications, domains, countries and n
 
 The panel is available in English and Russian (the globe button in the top bar opens a menu of languages). Thirteen screens: Overview, Network, Traffic, Components, Settings, Configs, Rules, Exceptions, Logs, Events, Metrics, Tests and Alerts. The Settings screen is built from the same schema as the installer, so it shows every setting, checks it before applying it, flags changes that start a rebuild and warns about busy ports with a free one to take. More: [docs/dashboard.md](docs/dashboard.md).
 
+## AI clients
+
+Open **AI → Connect** over HTTPS. In **Account → Tokens**, create an expiring `ai:read` token for inspection or `ai:propose` for requests. Restrict its IPs or CIDRs where possible. Send it as a bearer token to `/mcp` or `/api/ai/v1`. The authenticated OpenAPI document is at `/api/ai/v1/openapi.json`. Keep the token out of prompts and logs. A connected client can send the data it reads to its provider.
+
+Each token allows 60 calls per minute. Treat network text as untrusted. Operators review requests under **AI → Approvals** within seven days. Only administrators can enable automatic disk, clock or event freshness checks. Rule, exception and IPS changes always need human approval. Revoke tokens in Account or disable all AI routes with `AI_ENABLE=no`. No provider or token is configured by default.
+
 ## Listening address and access
 
 By default everything listens on `127.0.0.1`. To reach the panels from your network, either choose `ACCESS_MODE=lan` (all addresses) or keep `ACCESS_MODE=localhost` and set `BIND_ADDR` to one address of this host: the services then listen only there and the panel lets in clients from `LAN_CIDR`. Anything beyond loopback needs an explicit confirmation. A busy port is reported with the name of the process that holds it and a free port to take. More: [docs/deployment.md](docs/deployment.md).

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -59,6 +60,7 @@ type aiProposal struct {
 	TokenID  string    `json:"tokenId"`
 	Expires  time.Time `json:"expires"`
 	State    string    `json:"state"`
+	Result   string    `json:"result,omitempty"`
 	Reviewer string    `json:"reviewer,omitempty"`
 	Revision int       `json:"revision"`
 }
@@ -133,6 +135,10 @@ func (s *server) aiRate(id string) bool {
 func (s *server) aiRoutes(m *http.ServeMux) {
 	for _, path := range []string{"/mcp", "/api/ai/v1", "/api/ai/v1/"} {
 		m.HandleFunc(path, s.aiExternal)
+	}
+	if s.cfg.DisableAI {
+		m.HandleFunc("/api/ai/", http.NotFound)
+		return
 	}
 	for _, path := range []string{"GET /api/ai/tools", "PUT /api/ai/tools", "GET /api/ai/activity", "GET /api/ai/proposals", "POST /api/ai/proposals/{id}/{decision}"} {
 		m.HandleFunc(path, s.need(auth.PermAI, s.aiPanel))
@@ -243,7 +249,7 @@ func validArgs(t aiTool, a aiArgs) bool {
 	return true
 }
 func (s *server) aiPropose(r *http.Request, tk auth.Token, t aiTool, a aiArgs) (any, int) {
-	if tk.Scope != "ai:propose" {
+	if tk.Scope != "ai:propose" || t.Name == "propose_block" && !s.aiIPS(r.Context()) {
 		return nil, 403
 	}
 	s.ai.mu.Lock()
@@ -276,11 +282,15 @@ func (s *server) aiPropose(r *http.Request, tk auth.Token, t aiTool, a aiArgs) (
 		return nil, 503
 	}
 	if f.Auto && p.Tool == "run_check" {
-		return s.aiReview(r, p.ID, "approve", 1, nil, "automatic")
+		return s.aiReview(r, p.ID, "approve", 1, nil, true)
 	}
 	return aiObject{"id": p.ID, "state": p.State, "expires": p.Expires}, 202
 }
-func (s *server) aiReview(r *http.Request, id, decision string, rev int, args aiArgs, by string) (any, int) {
+func (s *server) aiReview(r *http.Request, id, decision string, rev int, args aiArgs, automatic bool) (any, int) {
+	by := who(r).Name
+	if automatic {
+		by = "automatic"
+	}
 	s.ai.mu.Lock()
 	defer s.ai.mu.Unlock()
 	f, e := s.aiLoad()
@@ -313,7 +323,7 @@ func (s *server) aiReview(r *http.Request, id, decision string, rev int, args ai
 			if p.Tool == "run_check" {
 				perm = auth.PermTestsRun
 			}
-			if by != "automatic" && !who(r).Has(perm) {
+			if (automatic && (!f.Auto || t.Name != "run_check")) || (!automatic && !who(r).Has(perm)) {
 				return nil, 403
 			}
 			owner, found, err := s.users.Find(p.Owner)
@@ -345,8 +355,10 @@ func (s *server) aiReview(r *http.Request, id, decision string, rev int, args ai
 		// Persist the claim before releasing the lock. A crash cannot replay a change.
 		copyP := *p
 		s.ai.mu.Unlock()
-		err := s.aiExecute(r, copyP, by)
-		s.ai.mu.Lock()
+		err := func() error {
+			defer s.ai.mu.Lock()
+			return s.aiExecute(r, &copyP, by)
+		}()
 		f, e = s.aiLoad()
 		if e != nil {
 			return nil, 503
@@ -354,6 +366,7 @@ func (s *server) aiReview(r *http.Request, id, decision string, rev int, args ai
 		for i := range f.Proposals {
 			if f.Proposals[i].ID == id {
 				f.Proposals[i].State = "approved"
+				f.Proposals[i].Result = copyP.Result
 				if err != nil {
 					f.Proposals[i].State = "failed"
 				}
@@ -362,30 +375,44 @@ func (s *server) aiReview(r *http.Request, id, decision string, rev int, args ai
 		if s.aiSave(f) != nil || err != nil {
 			return nil, 503
 		}
-		return aiObject{"id": id, "state": "approved"}, 200
+		return aiObject{"id": id, "state": "approved", "result": copyP.Result}, 200
 	}
 	return nil, 404
 }
-func (s *server) aiExecute(r *http.Request, p aiProposal, by string) error {
+func (s *server) aiExecute(r *http.Request, p *aiProposal, by string) error {
 	a := p.Args
-	ctx := r.Context()
+	ctx := context.WithoutCancel(r.Context())
 	switch p.Tool {
 	case "run_check":
-		_, e := s.cfg.Ctl.TestRun(ctx, a["check"], nil)
-		return e
+		if !s.ops.begin(&s.ops.testsRunning) {
+			return errors.New("tests are already running")
+		}
+		defer s.ops.end(&s.ops.testsRunning)
+		out, e := s.cfg.Ctl.TestRun(ctx, a["check"], nil)
+		var exit *ctl.ExitError
+		if errors.As(e, &exit) && exit.Code == 1 {
+			out, e = []byte(exit.Output), nil
+		}
+		if e != nil {
+			return e
+		}
+		results, ok := parseTestResults(out)
+		if ok && len(results) == 1 {
+			switch results[0].Status {
+			case "pass", "fail", "skip":
+				p.Result = results[0].Status
+				return nil
+			}
+		}
+		return errors.New("invalid check result")
 	case "propose_exception":
 		_, e := s.cfg.Ctl.ExceptionAdd(ctx, ctl.ExceptionAdd{Scope: "panel", Kind: "suppress", SID: a["sid"], IP: a["ip"], Track: "src", Days: a["days"], Note: a["note"], By: by})
 		return e
 	case "propose_block":
-		data, e := s.cfg.Ctl.IPSStatus(ctx)
-		var mode struct {
-			Mode    string
-			Pending bool
-		}
-		if e != nil || json.Unmarshal(data, &mode) != nil || mode.Mode != "ips" || mode.Pending {
+		if !s.aiIPS(ctx) {
 			return errors.New("IPS required")
 		}
-		_, e = s.cfg.Ctl.HostAdd(ctx, ctl.HostAdd{Kind: "block", Address: a["ip"], Days: a["days"], Note: a["note"], By: by})
+		_, e := s.cfg.Ctl.HostAdd(ctx, ctl.HostAdd{Kind: "block", Address: a["ip"], Days: a["days"], Note: a["note"], By: by})
 		return e
 	case "propose_rule":
 		s.configMu.Lock()
@@ -395,6 +422,14 @@ func (s *server) aiExecute(r *http.Request, p aiProposal, by string) error {
 			return e
 		}
 		body := []byte(text + "\n" + a["rule"] + "\n")
+		report, e := s.cfg.Ctl.RulesLocalCheck(ctx, body)
+		var verdict struct {
+			OK       bool
+			Problems []json.RawMessage
+		}
+		if e != nil || json.Unmarshal(report, &verdict) != nil || !verdict.OK || len(verdict.Problems) > 0 {
+			return errors.New("invalid local rule")
+		}
 		if _, e = s.cfg.Ctl.ConfigWrite(ctx, "local.rules", "--check", body); e != nil {
 			return e
 		}
@@ -410,4 +445,13 @@ func aiSameOrigin(r *http.Request) bool {
 	}
 	u, e := url.Parse(values[0])
 	return len(values) == 1 && e == nil && u.Scheme == "https" && strings.EqualFold(u.Host, r.Host) && u.User == nil && u.Path == "" && u.RawQuery == "" && u.Fragment == ""
+}
+
+func (s *server) aiIPS(ctx context.Context) bool {
+	data, e := s.cfg.Ctl.IPSStatus(ctx)
+	var mode struct {
+		Mode    string
+		Pending bool
+	}
+	return e == nil && json.Unmarshal(data, &mode) == nil && mode.Mode == "ips" && !mode.Pending
 }

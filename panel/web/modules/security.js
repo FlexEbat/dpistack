@@ -101,6 +101,7 @@ export function start(api, areas, onError, perms, parts = { check: true, persona
       areas.tokens.replaceChildren(el("p", "muted empty", "No API tokens."));
       return;
     }
+    const headings = ["Token", "Made", "Expires", "Last used", ""];
     const rows = list.map((t) => {
       const tr = el("tr");
       const what = el("div");
@@ -113,9 +114,10 @@ export function start(api, areas, onError, perms, parts = { check: true, persona
         cell(el("span", "", t.lastUsed)),
         cell(button("Revoke", () => revoke(t))),
       );
+      for (let i = 1; i < 4; i++) tr.children[i].prepend(el("span", "token-heading muted", headings[i]));
       return tr;
     });
-    areas.tokens.replaceChildren(table(["Token", "Made", "Expires", "Last used", ""], rows));
+    areas.tokens.replaceChildren(table(headings, rows));
   }
 
   function renderLogins(res) {

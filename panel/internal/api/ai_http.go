@@ -52,7 +52,7 @@ func (s *server) aiPanel(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 400, "bad request")
 			return
 		}
-		out, status := s.aiReview(r, r.PathValue("id"), r.PathValue("decision"), body.Revision, body.Args, who(r).Name)
+		out, status := s.aiReview(r, r.PathValue("id"), r.PathValue("decision"), body.Revision, body.Args, false)
 		aiJSON(w, status, out)
 		return
 	}

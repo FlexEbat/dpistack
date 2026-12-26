@@ -96,3 +96,47 @@ func TestAIProtocolAndRate(t *testing.T) {
 		t.Fatal("reset")
 	}
 }
+
+func TestAIPolicyAndRevocation(t *testing.T) {
+	e := aiEnv(t, "ai:propose")
+	cookies, csrf := e.login()
+	r := req{method: "PUT", path: "https://sensor/api/ai/tools", cookies: cookies, headers: map[string]string{"X-CSRF-Token": csrf}, body: `{"name":"propose_exception","enabled":true,"auto":true}`}
+	if w := e.do(r); w.Code != 400 {
+		t.Fatalf("automatic exception: %d", w.Code)
+	}
+	r.body = `{"name":"list_alerts","enabled":false}`
+	if w := e.do(r); w.Code != 200 {
+		t.Fatal(w.Body)
+	}
+	if w := e.bearer(secRead, "GET", "https://sensor/api/ai/v1/alerts", ""); w.Code != 403 {
+		t.Fatal(w.Code)
+	}
+	w := e.bearer(secRead, "POST", "https://sensor/api/ai/v1/proposals", `{"tool":"propose_exception","args":{"ip":"192.0.2.1","sid":"1","note":"scanner","days":"7"}}`)
+	if w.Code != 202 {
+		t.Fatal(w.Body)
+	}
+	id := jsonOf(t, w)["data"].(map[string]any)["id"].(string)
+	r.method = "POST"
+	r.path = "https://sensor/api/ai/proposals/" + id + "/approve"
+	r.body = `{"revision":1}`
+	if err := os.WriteFile(filepath.Join(e.dir, "tokens.json"), []byte(`{"tokens":[]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if w := e.do(r); w.Code != 403 {
+		t.Fatalf("revoked: %d", w.Code)
+	}
+}
+func TestAIRuleMetadata(t *testing.T) {
+	rows := aiLocalRules("# private\nalert tcp any any -> any any (msg:\"public\"; content:\"private\"; sid:12;)\nalert ip any any -> any any (msg:\"secret\"; sid:13;)")
+	if len(rows) != 2 || rows[0]["msg"] != "public" || rows[1]["msg"] != "[redacted]" || len(rows[0]) != 4 {
+		t.Fatal(rows)
+	}
+}
+func TestAIDisabled(t *testing.T) {
+	e := setup(t, func(c *Config, _ string) { c.DisableAI = true })
+	for _, path := range []string{"/mcp", "/api/ai/v1/status", "/api/ai/tools"} {
+		if w := e.do(req{method: "GET", path: path}); w.Code != 404 {
+			t.Errorf("%s: %d", path, w.Code)
+		}
+	}
+}

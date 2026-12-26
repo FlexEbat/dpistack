@@ -13,7 +13,8 @@
   "audit.view",
   "users.manage",
   "assets.edit",
-  "pcap.download"
+  "pcap.download",
+  "ai.manage"
  ],
  "roles": {
   "viewer": [
@@ -34,7 +35,8 @@
    "components.control",
    "rules.edit",
    "assets.edit",
-   "pcap.download"
+   "pcap.download",
+   "ai.manage"
   ],
   "admin": [
    "view",
@@ -50,7 +52,8 @@
    "audit.view",
    "users.manage",
    "assets.edit",
-   "pcap.download"
+   "pcap.download",
+   "ai.manage"
   ]
  }
 }
