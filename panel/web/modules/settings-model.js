@@ -69,6 +69,7 @@ export const HINTS = {
   EVE_REDIS_MAXLEN: "How many events the Redis stream keeps (EVE_REDIS). Redis trims it to about this length, so a stream that nobody reads cannot fill the memory. 100000 by default.",
   EVE_REDIS: "Send the events to Redis as well: yes (Redis of this host), or host[:port][/key], for example 127.0.0.1:6379/suricata. Empty or no: eve.json only. Needs a Suricata built with Redis support (a source build has it).",
   EVE_ROTATE: "How to rotate eve.json: daily, weekly or by size.",
+  AI_ENABLE: "Allow AI clients over HTTPS with dedicated tokens. Enabled by default. Turn off to hide AI and disable its endpoints. No provider is contacted.",
   FLOW_STORE_DAYS: "How long to keep flows and events. Recommended 30 days. Use 12h, 7d or 6 weeks to adjust disk use. Older records disappear from search and tables.",
   BEHAVIOUR_DEVICE_DAYS: "Days of local device history to compare. Set to 0 to disable new device alerts.",
   BEHAVIOUR_COUNTRY_DAYS: "Days of destination country history per local host. Requires GeoIP. Set to 0 to disable.",

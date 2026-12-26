@@ -109,6 +109,7 @@ declare -gA KEY_HINT=(
 	[ALERT_QUIET_HOURS]='Quiet hours in local time, for example 22:00-07:00. Only critical and severity 1 messages pass. Leave empty to disable.'
 	[ALERT_MESSAGE]='Send a short message or include event details.'
 	[EVE_ALERT_PAYLOAD]='Write printable payloads to alert records. They can contain private data.'
+	[AI_ENABLE]='Allow AI clients over HTTPS with dedicated tokens. Enabled by default. Turn off to hide AI and disable its endpoints. No provider is contacted.'
 	[FLOW_STORE_DAYS]='How long to keep flows and events. Recommended 30 days. Use 12h, 7d or 6 weeks to adjust disk use. Older records disappear from search and tables.'
 	[BEHAVIOUR_DEVICE_DAYS]='Days of local device history to compare. Set to 0 to disable new device alerts.'
 	[BEHAVIOUR_COUNTRY_DAYS]='Days of destination country history per local host. Requires GeoIP. Set to 0 to disable.'

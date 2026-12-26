@@ -83,8 +83,9 @@ func resultOf(status int) string {
 // returns. The body of the request is never read here.
 func (s *server) audited(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.cfg.Audit == nil || !strings.HasPrefix(r.URL.Path, "/api/") ||
-			r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
+		aiCall := r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/api/ai/")
+		if s.cfg.Audit == nil || !aiCall && (!strings.HasPrefix(r.URL.Path, "/api/") ||
+			r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -107,8 +108,16 @@ func (s *server) audited(next http.Handler) http.Handler {
 		if action == "" {
 			action = r.Method + " " + r.URL.Path
 		}
+		target := r.URL.Path
+		if aiCall {
+			action = "AI " + r.Method
+			target = r2.Pattern
+			if target == "" {
+				target = "AI"
+			}
+		}
 		_ = s.cfg.Audit.Write(audit.Entry{
-			User: user, IP: ip, Action: action, Target: r.URL.Path,
+			User: user, IP: ip, Action: action, Target: target,
 			Result: resultOf(sw.status), Detail: a.detail,
 		})
 	})

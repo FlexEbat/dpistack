@@ -26,6 +26,7 @@ import * as tourMod from "./modules/tour.js";
 import * as range from "./modules/range.js";
 import * as preferences from "./modules/preferences.js";
 import { start as startSettings } from "./modules/settings.js";
+import * as ai from "./modules/ai.js";
 import * as account from "./modules/account.js";
 import * as activity from "./modules/activity.js";
 import * as login from "./modules/login.js";
@@ -98,7 +99,7 @@ function show(id) {
   $("overview").hidden = id !== "overview";
 }
 
-const VIEWS = ["overview", "network", "traffic", "components", "ips", "settings", "configs", "rules", "exceptions", "logs", "events", "metrics", "history", "tests", "alerts", "audit", "security", "backups", "account"];
+const VIEWS = ["overview", "network", "traffic", "components", "ips", "settings", "configs", "rules", "exceptions", "logs", "events", "metrics", "history", "tests", "alerts", "audit", "security", "backups", "account", "ai"];
 let me = { name: "", role: "", perms: ["view"] };
 let stopView = null;
 
@@ -397,6 +398,7 @@ const SCREENS = {
       stopTabs();
     };
   },
+  ai: () => ai.start(api, me),
   account: () => {
     const stopTabs = startTabs($("account-tabs"), $("view-account"), "dpistack.account.tab");
     // the lists that belong to the person: sessions, tokens and sign ins
@@ -413,6 +415,7 @@ const SCREENS = {
         tokenAll: $("sec-token-all"),
         tokenName: $("sec-token-name"),
         tokenScope: $("sec-token-scope"),
+        ai: me.ai, restrictions: $("ai-restrict"), addresses: $("ai-addresses"),
         tokenDays: $("sec-token-days"),
         tokenCreate: $("sec-token-create"),
         secretBox: $("sec-secret-box"),
@@ -560,6 +563,7 @@ let current = "";
 let navigation = 0;
 
 function showView(name, ready) {
+  if (name === "ai" && !me.ai) name = "overview";
   const ticket = ++navigation;
   const changingScreen = current !== name;
   current = name;
@@ -613,7 +617,7 @@ async function showOverview() {
   prefsSync = startPrefs({ api, theme, i18n, storage: store, onGeo: (m) => geo?.adopt(m), onTips: (v) => tips.set(v === "1"), onRange: (v) => setRange(v) }); // store: the browser storage, or one that keeps nothing
   await prefsSync.ready;
   for (const b of document.querySelectorAll("#nav button[data-view]")) {
-    b.hidden = !account.visibleViews([b.dataset.view], me.perms).length;
+    b.hidden = (b.dataset.view === "ai" && !me.ai) || !account.visibleViews([b.dataset.view], me.perms).length;
   }
   shell.syncGroups(document);
   stopMode?.();

@@ -426,3 +426,9 @@ test("Profile: the name, the role, the rights and the second factor of the signe
   const ru = here("i18n/ru.json");
   for (const k of ["Profile", "Permissions", "No permissions", "On", "Off", "Required, not set up yet", "Your name and role are set by an administrator."]) assert.ok(ru.includes(`"${k}":`), k);
 });
+
+test("AI scopes require a distinct token kind and valid expiration", () => {
+  assert.deepEqual(tokenBody("reader", "ai:read", 30).body, { name: "reader", scope: "ai:read", days: 30, kind: "ai" });
+  assert.ok(tokenBody("reader", "ai:propose", 366).error);
+  assert.ok(tokenBody("reader", "ai:write", 30).error);
+});

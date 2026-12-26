@@ -227,6 +227,7 @@ schema_init() {
 	_schema_add 'ALERT_QUIET_HOURS|free|||advanced|watch|watch|light|no'
 	_schema_add 'ALERT_MESSAGE|enum|short|short,detailed|advanced|watch|watch|light|no'
 	_schema_add 'EVE_ALERT_PAYLOAD|enum|no|yes,no|advanced|eve|suricata|light|no'
+	_schema_add 'AI_ENABLE|enum|yes|yes,no|advanced|access|panel|light|no'
 	_schema_add 'FLOW_STORE_DAYS|duration|30d||basic|eve|panel|light|no'
 	_schema_add 'BEHAVIOUR_DEVICE_DAYS|int|7|0..90|advanced|eve|panel|light|no'
 	_schema_add 'BEHAVIOUR_COUNTRY_DAYS|int|7|0..90|advanced|eve|panel|light|no'
@@ -336,7 +337,7 @@ schema_depends_init() {
 	_schema_depend 'NTOPNG_ENABLE=yes' 'NTOPNG_*'
 	_schema_depend 'PANEL_ENABLE=yes ACCESS_MODE!=nginx ACCESS_MODE!=caddy' PANEL_TLS
 	_schema_depend 'PANEL_ENABLE=yes ACCESS_MODE!=nginx ACCESS_MODE!=caddy PANEL_TLS=existing' PANEL_CERT PANEL_KEY
-	_schema_depend 'PANEL_ENABLE=yes' 'PANEL_*' METRICS_EXPORT NET_SEGMENTS SNMP_CREDENTIALS
+	_schema_depend 'PANEL_ENABLE=yes' 'PANEL_*' AI_ENABLE METRICS_EXPORT NET_SEGMENTS SNMP_CREDENTIALS
 	_schema_depend 'ACCESS_MODE=lan' LAN_CIDR
 	_schema_depend 'ACCESS_MODE=nginx' NGINX_MANAGE NGINX_TLS
 	_schema_depend 'ACCESS_MODE=caddy' CADDY_DOMAIN
@@ -774,6 +775,7 @@ schema_effective() {
 # One line per release: "version: KEY KEY ...". Add the keys of a release when
 # it is cut.
 SCHEMA_SINCE_TABLE="
+0.140.0: AI_ENABLE
 0.139.0: BEHAVIOUR_DEVICE_DAYS BEHAVIOUR_COUNTRY_DAYS BEHAVIOUR_SCAN_HOSTS BEHAVIOUR_SCAN_MIN BEHAVIOUR_DNS_LENGTH BEHAVIOUR_DNS_COUNT BEHAVIOUR_DNS_MIN BEHAVIOUR_UPLOAD_MB BEHAVIOUR_UPLOAD_MIN BEHAVIOUR_BEACON_COUNT BEHAVIOUR_BEACON_JITTER_PCT BEHAVIOUR_BEACON_MIN BEHAVIOUR_TLS_MIN
 0.138.0: PCAP_MODE PCAP_RING_SIZE PCAP_RING_FILES
 0.137.0: NET_SEGMENTS SNMP_CREDENTIALS

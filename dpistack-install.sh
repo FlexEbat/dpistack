@@ -3167,7 +3167,7 @@ put lib/common.sh 644 <<'DPISTACK_BUNDLE_END'
 # Single source of the program version; the menu header, usage and
 # dpistack version all print it.
 # shellcheck disable=SC2034 # read by menu.sh, install.sh and dpistack
-DPISTACK_VERSION="0.139.4"
+DPISTACK_VERSION="0.140.0"
 
 : "${DRY_RUN:=0}"
 
@@ -4218,7 +4218,7 @@ Usage: dpistack <command> [arguments]
   rules-facets                       the categories and sources the filters of rules-find offer
   rules-local check                  checks a local.rules given on stdin: not a rule, no sid, a sid used twice or by the rule set, suricata -T
   config-history <name> [<version>]  the saved versions of a config file, or the content of one
-  tokens create --user U --name N [--scope read|viewer|analyst|operator|admin] [--days D] [--json]
+  tokens create --user U --name N [--scope read|viewer|analyst|operator|admin|ai:read|ai:propose] [--addresses LIST] [--days D] [--json]
                                      an API token for a script (shown once, only its hash is kept)
   tokens list [--user U] [--json] | revoke ID [--user U]
                                      the tokens (never the secret) and ending one
@@ -6466,7 +6466,7 @@ cmd_runtime() {
 
 # --- users, roles and permissions (users and roles) ---
 
-USERS_PERMS=(view events.ack tests.run components.control rules.edit settings.edit configs.edit ips.manage backup.manage update.manage audit.view users.manage assets.edit pcap.download)
+USERS_PERMS=(view events.ack tests.run components.control rules.edit settings.edit configs.edit ips.manage backup.manage update.manage audit.view users.manage assets.edit pcap.download ai.manage)
 USERS_ROLES=(viewer analyst operator admin custom)
 
 # users_presets - the permissions of every role as one JSON object. The panel
@@ -6478,7 +6478,7 @@ users_presets() {
 	jq -nc --argjson all "$all" '{
 		viewer: ["view"],
 		analyst: ["view","events.ack","tests.run","audit.view","assets.edit"],
-		operator: ["view","events.ack","tests.run","audit.view","components.control","rules.edit","assets.edit","pcap.download"],
+		operator: ["view","events.ack","tests.run","audit.view","components.control","rules.edit","assets.edit","pcap.download","ai.manage"],
 		admin: $all}'
 }
 
@@ -10431,6 +10431,7 @@ declare -gA KEY_HINT=(
 	[ALERT_QUIET_HOURS]='Quiet hours in local time, for example 22:00-07:00. Only critical and severity 1 messages pass. Leave empty to disable.'
 	[ALERT_MESSAGE]='Send a short message or include event details.'
 	[EVE_ALERT_PAYLOAD]='Write printable payloads to alert records. They can contain private data.'
+	[AI_ENABLE]='Allow AI clients over HTTPS with dedicated tokens. Enabled by default. Turn off to hide AI and disable its endpoints. No provider is contacted.'
 	[FLOW_STORE_DAYS]='How long to keep flows and events. Recommended 30 days. Use 12h, 7d or 6 weeks to adjust disk use. Older records disappear from search and tables.'
 	[BEHAVIOUR_DEVICE_DAYS]='Days of local device history to compare. Set to 0 to disable new device alerts.'
 	[BEHAVIOUR_COUNTRY_DAYS]='Days of destination country history per local host. Requires GeoIP. Set to 0 to disable.'
@@ -15148,6 +15149,7 @@ schema_init() {
 	_schema_add 'ALERT_QUIET_HOURS|free|||advanced|watch|watch|light|no'
 	_schema_add 'ALERT_MESSAGE|enum|short|short,detailed|advanced|watch|watch|light|no'
 	_schema_add 'EVE_ALERT_PAYLOAD|enum|no|yes,no|advanced|eve|suricata|light|no'
+	_schema_add 'AI_ENABLE|enum|yes|yes,no|advanced|access|panel|light|no'
 	_schema_add 'FLOW_STORE_DAYS|duration|30d||basic|eve|panel|light|no'
 	_schema_add 'BEHAVIOUR_DEVICE_DAYS|int|7|0..90|advanced|eve|panel|light|no'
 	_schema_add 'BEHAVIOUR_COUNTRY_DAYS|int|7|0..90|advanced|eve|panel|light|no'
@@ -15257,7 +15259,7 @@ schema_depends_init() {
 	_schema_depend 'NTOPNG_ENABLE=yes' 'NTOPNG_*'
 	_schema_depend 'PANEL_ENABLE=yes ACCESS_MODE!=nginx ACCESS_MODE!=caddy' PANEL_TLS
 	_schema_depend 'PANEL_ENABLE=yes ACCESS_MODE!=nginx ACCESS_MODE!=caddy PANEL_TLS=existing' PANEL_CERT PANEL_KEY
-	_schema_depend 'PANEL_ENABLE=yes' 'PANEL_*' METRICS_EXPORT NET_SEGMENTS SNMP_CREDENTIALS
+	_schema_depend 'PANEL_ENABLE=yes' 'PANEL_*' AI_ENABLE METRICS_EXPORT NET_SEGMENTS SNMP_CREDENTIALS
 	_schema_depend 'ACCESS_MODE=lan' LAN_CIDR
 	_schema_depend 'ACCESS_MODE=nginx' NGINX_MANAGE NGINX_TLS
 	_schema_depend 'ACCESS_MODE=caddy' CADDY_DOMAIN
@@ -15695,6 +15697,7 @@ schema_effective() {
 # One line per release: "version: KEY KEY ...". Add the keys of a release when
 # it is cut.
 SCHEMA_SINCE_TABLE="
+0.140.0: AI_ENABLE
 0.139.0: BEHAVIOUR_DEVICE_DAYS BEHAVIOUR_COUNTRY_DAYS BEHAVIOUR_SCAN_HOSTS BEHAVIOUR_SCAN_MIN BEHAVIOUR_DNS_LENGTH BEHAVIOUR_DNS_COUNT BEHAVIOUR_DNS_MIN BEHAVIOUR_UPLOAD_MB BEHAVIOUR_UPLOAD_MIN BEHAVIOUR_BEACON_COUNT BEHAVIOUR_BEACON_JITTER_PCT BEHAVIOUR_BEACON_MIN BEHAVIOUR_TLS_MIN
 0.138.0: PCAP_MODE PCAP_RING_SIZE PCAP_RING_FILES
 0.137.0: NET_SEGMENTS SNMP_CREDENTIALS
@@ -18133,6 +18136,7 @@ panel_args() {
 	[[ -n "$cidr" ]] && args+=" -lan-cidr ${cidr}"
 	args+=" -auth-file $(path_panel_auth) -users-file $(path_users) -health-file $(path_health_json) -ctl $(path_ctl_bin) -metrics-file $(path_metrics_json) -audit-file $(path_audit_jsonl) -backups-dir $(path_backup_archives_dir)"
 	args+=" -version ${DPISTACK_VERSION}"
+	[[ "${CONF[AI_ENABLE]:-yes}" == no ]] && args+=" -disable-ai"
 	if panel_tls_wanted; then
 		args+=" -tls-cert $(panel_tls_cert) -tls-key $(panel_tls_key)"
 	fi
@@ -21030,7 +21034,7 @@ put lib/tokens.sh 644 <<'DPISTACK_BUNDLE_END'
 #    "hash":"<sha256 hex>","created":"...","expires":"..."}]}
 
 TOKEN_NAME_RE='^[a-z0-9][a-z0-9 ._-]{0,31}$'
-TOKEN_SCOPES=(read viewer analyst operator admin)
+TOKEN_SCOPES=(read viewer analyst operator admin ai:read ai:propose)
 TOKEN_DAYS_DEFAULT=90
 TOKEN_DAYS_MAX=365
 TOKEN_PER_USER=10
@@ -21067,6 +21071,10 @@ tokens_user_perms() {
 tokens_scope_ok() {
 	local scope="$1" owner="$2"
 	[[ "$scope" == read ]] && return 0
+	if [[ "$scope" == ai:* ]]; then
+		jq -e 'index("ai.manage") != null' <<<"$owner" >/dev/null
+		return
+	fi
 	jq -ne --arg s "$scope" --argjson owner "$owner" --argjson presets "$(users_presets)" \
 		'($presets[$s] // []) as $p | ($p | length) > 0 and ($p | all(. as $x | $owner | index($x) != null))' >/dev/null
 }
@@ -21084,15 +21092,16 @@ tokens_unlock() { exec {TOKENS_LOCK_FD}>&-; }
 
 # tokens_create --user U --name N [--scope S] [--days D] [--json]
 tokens_create() {
-	local user="" name="" scope=read days="$TOKEN_DAYS_DEFAULT" json=0
+	local addresses="" user="" name="" scope=read days="$TOKEN_DAYS_DEFAULT" json=0
 	while (($#)); do
 		case "$1" in
-		--user | --name | --scope | --days)
+		--user | --name | --scope | --days | --addresses)
 			[[ $# -ge 2 ]] || fail 2 "tokens create: $1 needs a value"
 			case "$1" in
 			--user) user="$2" ;;
 			--name) name="$2" ;;
 			--scope) scope="$2" ;;
+			--addresses) addresses="$2" ;;
 			--days) days="$2" ;;
 			esac
 			shift 2
@@ -21121,6 +21130,12 @@ tokens_create() {
 	owner=$(tokens_user_perms "$user") || fail 5 "tokens create: no such user, or the user is disabled: $user"
 	tokens_scope_ok "$scope" "$owner" || fail 5 "tokens create: the scope $scope holds more than $user may do"
 
+	if [[ -n "$addresses" ]]; then
+		[[ "$scope" == ai:* ]] && python3 -c 'import ipaddress,sys
+a=sys.argv[1].split(",")
+if len(a)>32 or "%" in sys.argv[1]: sys.exit(1)
+for item in a: ipaddress.ip_network(item,strict=False)' "$addresses" 2>/dev/null || fail 5 "tokens create: invalid AI address list"
+	fi
 	local secret id hash now exp epoch
 	secret="dpt_$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')"
 	id=$(head -c 4 /dev/urandom | od -An -tx1 | tr -d ' \n')
@@ -21140,8 +21155,8 @@ tokens_create() {
 		tokens_unlock
 		fail 5 "tokens create: $user has $TOKEN_PER_USER tokens already; revoke one first"
 	fi
-	jq -c --arg id "$id" --arg name "$name" --arg user "$user" --arg scope "$scope" --arg hash "$hash" --arg now "$now" --arg exp "$exp" \
-		'.tokens += [{id: $id, name: $name, user: $user, scope: $scope, hash: $hash, created: $now, expires: $exp}]' <<<"$doc" | tokens_store ||
+	jq -c --arg id "$id" --arg name "$name" --arg user "$user" --arg scope "$scope" --arg addresses "$addresses" --arg hash "$hash" --arg now "$now" --arg exp "$exp" \
+		'.tokens += [{id: $id, name: $name, user: $user, scope: $scope, hash: $hash, created: $now, expires: $exp} + (if ($scope|startswith("ai:")) then {kind:"ai",addresses:($addresses|split(","))} else {} end)]' <<<"$doc" | tokens_store ||
 		{
 			tokens_unlock
 			fail 1 "tokens create: cannot write $(path_api_tokens)"
@@ -21223,7 +21238,7 @@ cmd_tokens() {
 	create) tokens_create "$@" ;;
 	list) tokens_list "$@" ;;
 	revoke) tokens_revoke "$@" ;;
-	*) fail 2 "tokens: create --user U --name N [--scope read|viewer|analyst|operator|admin] [--days D] [--json] | list [--user U] [--json] | revoke ID [--user U]" ;;
+	*) fail 2 "tokens: create --user U --name N [--scope read|viewer|analyst|operator|admin|ai:read|ai:propose] [--addresses LIST] [--days D] [--json] | list [--user U] [--json] | revoke ID [--user U]" ;;
 	esac
 }
 DPISTACK_BUNDLE_END

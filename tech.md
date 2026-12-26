@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v211** (2026-12-21)
-**Program version: v0.139.4**
+**Document version: v212** (2026-12-25)
+**Program version: v0.140.0**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Keep the five most recent entries. Older versions are in the Git history.
+- v0.140.0: AI access, scoped tokens and proposal review (18.127).
 - v0.139.4: Keep localized panel text, controls and menus in bounds (18.126).
 - v0.139.3: Restore panel capture diagnostics and allow for cold history reads (18.125).
 - v0.139.2: Restore scheduled rules and GeoIP updates (18.124).
 - v0.139.1: Restore live settings, reports, packet export and diagnostics (18.123).
-- v0.139.0: Task 105 (18.122). Seven behaviour checks in Alerts, thresholds and panel exceptions.
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v212: v0.140.0. AI endpoints and approval policy (18.127, D510).
 - v211: v0.139.4. Responsive panel layout and menu positioning (18.126, D509).
 - v210: v0.139.3. Capture address lookup and history deadlines (18.125, D508).
 - v209: v0.139.2. Scheduled refresh through the installed command (18.124, D507).
 - v208: v0.139.1. Live deployment corrections (18.123, D505–D506).
-- v207: v0.139.0. Behaviour detection, actions, routing and suppression (18.122, D502–D504).
 
 ---
 
@@ -276,6 +276,7 @@ The format is `KEY=value`, one per line, no quotes and no substitutions. The che
 | `EVE_REDIS` | empty | `no` or empty (off), `yes` (`127.0.0.1:6379`, key `suricata`), or `host[:port][/key]` (port 6379 and key `suricata` by default); events are pushed with LPUSH |
 | `EVE_ROTATE` | `daily` | `daily` `weekly` `size` |
 | `EVE_KEEP` | `14` | number of rotations |
+| `AI_ENABLE` | `yes` | AI access over HTTPS, yes or no, restarts the panel |
 | `FLOW_STORE_DAYS` | `30d` | event history duration in whole hours, days or weeks |
 | `BEHAVIOUR_DEVICE_DAYS` | `7` | 0..90. Days of local device history to compare. Set to 0 to disable new device alerts. |
 | `BEHAVIOUR_COUNTRY_DAYS` | `7` | 0..90. Days of destination country history per local host. Requires GeoIP. Set to 0 to disable. |
@@ -4542,7 +4543,7 @@ The order puts the structure and the foundations first. The flow store (100) is 
 | 103 | **done** (18.120, v0.137.0) Network v2: assets, tags, segments, the map, interfaces, monitors, SNMP devices | XL | 100 |
 | 104 | **done** (18.121, v0.138.0) Packets on demand: the `pcap-log` ring, the download of one flow, the permission and the Audit | L | 102 |
 | 105 | **done** (18.122, v0.139.0) Behaviour checks over the flow store | L | 100, 96 |
-| 106 | AI, the server side: `/mcp` on the 2026-07-28 revision with the shim, `/api/ai/v1`, `ai` tokens, the tools, proposals, approvals and the optional auto approve, the Audit entries, `AI_ENABLE` on by default | L | 96, 97, 100 |
+| 106 | AI, the server side (18.127): `/mcp` on the 2026-07-28 revision with the shim, `/api/ai/v1`, `ai` tokens, the tools, proposals, approvals and the optional auto approve, the Audit entries, `AI_ENABLE` on by default | L | 96, 97, 100 |
 | 107 | AI, the Assistant: the provider profiles (D406), the tool loop in the panel, Explain, Triage, Summarise, Investigate, "write a rule", natural language to a search | L | 106 |
 | 108 | The optional switch: when the checklists of 101 to 105 pass, new installs default `NTOPNG_ENABLE` and `EVEBOX_ENABLE` to `no`; docs and tests. Nothing is removed and no install is changed | S | 101 to 105 |
 
@@ -4980,3 +4981,9 @@ A loopback HTTPS build with fixture EVE data and local GeoIP produced all seven 
 ### 18.126 Responsive panel layout (v0.139.4)
 
 **D509. Text and controls.** English and Russian menus stay within the viewport when the header wraps. On short screens they can open above the trigger and scroll internally. Form actions wrap beside or below their field. Recent alerts stack on phones. Long values wrap within cards and wide user lists scroll inside their section. The time selector and search hints use compact labels. The Russian protection card translates the standalone IDS status. Resizing during a screen change can skip the crossfade without repeating the screen swap.
+
+### 18.127 Task 106 AI server (v0.140.0)
+
+**D510. Approved management and client contracts.** Section 18.107 point 12 and D397 apply. The session-only operator permission `ai.manage` is part of the operator and admin presets. GET /api/ai/tools, /api/ai/activity and /api/ai/proposals show policy, audited calls and proposals. PUT /api/ai/tools requires admin and accepts name, enabled and auto booleans. Only run_check (disk, clock or fresh) supports auto, off by default. POST /api/ai/proposals/{id}/{edit,approve,reject} requires the displayed revision and for edits a replacement args object. A change expires after seven days. Approval rechecks the owner, token and relevant permission. The panel stores ai-proposals.json next to prefs.json.
+
+POST /api/security/tokens accepts kind ai, scope ai:read or ai:propose, days 1 to 365 (90 under mandatory 2FA) and optional addresses, a list of up to 32 IPs or CIDRs. The existing tokens create verb derives kind from --scope and accepts --addresses LIST, comma separated. The token can only access the AI endpoints, over HTTPS and at most 60 requests per rolling minute. The REST prefix /api/ai/v1 adds GET /flows/{id}, /top, /geo/{ip}, /rules/local and /exceptions and POST /proposals with tool and args. Arguments are strings in MCP and REST. GET /openapi.json describes the catalogue. External results are untrusted. No change runs directly under a token.

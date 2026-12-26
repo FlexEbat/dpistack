@@ -154,6 +154,7 @@ panel_args() {
 	[[ -n "$cidr" ]] && args+=" -lan-cidr ${cidr}"
 	args+=" -auth-file $(path_panel_auth) -users-file $(path_users) -health-file $(path_health_json) -ctl $(path_ctl_bin) -metrics-file $(path_metrics_json) -audit-file $(path_audit_jsonl) -backups-dir $(path_backup_archives_dir)"
 	args+=" -version ${DPISTACK_VERSION}"
+	[[ "${CONF[AI_ENABLE]:-yes}" == no ]] && args+=" -disable-ai"
 	if panel_tls_wanted; then
 		args+=" -tls-cert $(panel_tls_cert) -tls-key $(panel_tls_key)"
 	fi

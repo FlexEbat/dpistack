@@ -52,7 +52,7 @@ func (s *server) bearer(next http.HandlerFunc, w http.ResponseWriter, r *http.Re
 	if err != nil {
 		log.Printf("api token: %v", err)
 	}
-	if err != nil || !found {
+	if err != nil || !found || tk.Kind != "" || !tokenScopes[tk.Scope] {
 		s.tokenLimiter.Attempt(o.client)
 		writeError(w, http.StatusUnauthorized, "sign-in required")
 		return
@@ -199,6 +199,9 @@ func (s *server) securitySessionsAll(w http.ResponseWriter, r *http.Request) {
 // ---- tokens ----
 
 type tokenView struct {
+	Kind      string   `json:"kind,omitempty"`
+	Addresses []string `json:"addresses,omitempty"`
+
 	ID       string     `json:"id"`
 	Name     string     `json:"name"`
 	User     string     `json:"user"`
@@ -230,7 +233,7 @@ func (s *server) securityTokens(w http.ResponseWriter, r *http.Request) {
 		if !wantsAll(r) && tk.User != me.Name {
 			continue
 		}
-		v := tokenView{ID: tk.ID, Name: tk.Name, User: tk.User, Scope: tk.Scope, Created: tk.Created, Expires: tk.Expires, Expired: tk.Expired(now)}
+		v := tokenView{Kind: tk.Kind, Addresses: tk.Addresses, ID: tk.ID, Name: tk.Name, User: tk.User, Scope: tk.Scope, Created: tk.Created, Expires: tk.Expires, Expired: tk.Expired(now)}
 		if t, ok := s.lastUsed.Load(tk.ID); ok {
 			tt := t.(time.Time)
 			v.LastUsed = &tt
@@ -252,9 +255,11 @@ func (s *server) securityTokenCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Name  string `json:"name"`
-		Scope string `json:"scope"`
-		Days  int    `json:"days"`
+		Kind      string   `json:"kind,omitempty"`
+		Addresses []string `json:"addresses,omitempty"`
+		Name      string   `json:"name"`
+		Scope     string   `json:"scope"`
+		Days      int      `json:"days"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -265,7 +270,16 @@ func (s *server) securityTokenCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "the name is 1 to 32 characters: lowercase letters, digits, space and . _ -, starting with a letter or digit")
 		return
 	}
-	if !tokenScopes[body.Scope] {
+	if body.Kind == "ai" {
+		if s.cfg.DisableAI || !who(r).Has(auth.PermAI) || !aiHTTPS(r) {
+			writeError(w, 403, "forbidden")
+			return
+		}
+		if !aiScope(body.Scope) || !aiAddresses(body.Addresses) {
+			writeError(w, 400, "invalid AI scope or address list")
+			return
+		}
+	} else if body.Kind != "" || len(body.Addresses) > 0 || !tokenScopes[body.Scope] {
 		writeError(w, http.StatusBadRequest, "the scope is read, viewer, analyst, operator or admin")
 		return
 	}
@@ -280,7 +294,7 @@ func (s *server) securityTokenCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	auditDetail(r, "create "+body.Name+" "+body.Scope)
-	out, err := s.cfg.Ctl.TokensCreate(r.Context(), who(r).Name, body.Name, body.Scope, body.Days)
+	out, err := s.cfg.Ctl.TokensCreate(r.Context(), who(r).Name, body.Name, body.Scope, body.Days, body.Addresses...)
 	if err != nil {
 		opError(w, err)
 		return

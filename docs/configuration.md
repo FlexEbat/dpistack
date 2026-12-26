@@ -138,6 +138,7 @@ The file is made by `scripts/gen-config-doc.sh` from the key schema; do not edit
 | `NGINX_CERT` | string | empty | light | Path to the certificate for the existing mode. (advanced) |
 | `NGINX_KEY` | string | empty | light | Path to the key for the existing mode. (advanced) |
 | `FIREWALL_MANAGE` | no \| auto | `no` | light | Open the needed ports in the firewall by itself. (advanced) |
+| `AI_ENABLE` | yes \| no | `yes` | light | Allow AI clients over HTTPS with dedicated tokens. Enabled by default. Turn off to hide AI and disable its endpoints. No provider is contacted. (advanced) |
 
 ## Metrics
 

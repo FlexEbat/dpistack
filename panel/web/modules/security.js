@@ -5,7 +5,7 @@
 // token is shown once, in a box that goes away with the next action. Only a
 // 401 signs the user out.
 
-import { levelOf, levelWord, checkSummary, SCOPES, scopeText, tokenBody, sessionRows, tokenRows, loginRows, SIGN_OUT_ALL_QUESTION, TOKEN_SHOWN_ONCE } from "./security-model.js";
+import { levelOf, levelWord, checkSummary, SCOPES, AI_SCOPES, scopeText, tokenBody, sessionRows, tokenRows, loginRows, SIGN_OUT_ALL_QUESTION, TOKEN_SHOWN_ONCE } from "./security-model.js";
 
 const POLL_MS = 30000;
 
@@ -105,6 +105,7 @@ export function start(api, areas, onError, perms, parts = { check: true, persona
       const tr = el("tr");
       const what = el("div");
       what.append(el("div", "", t.name), el("div", "muted", t.user ? `${scopeText(t.scope)} (owner ${t.user})` : scopeText(t.scope)));
+      if (t.addresses?.length) what.append(el("div", "mono", t.addresses.join(", ")));
       tr.append(
         cell(what),
         cell(el("span", "", t.created)),
@@ -218,6 +219,9 @@ export function start(api, areas, onError, perms, parts = { check: true, persona
     }
     areas.error.textContent = "";
     areas.secretBox.hidden = true;
+    if (built.body.kind === "ai" && areas.addresses.value.trim()) {
+      built.body.addresses = areas.addresses.value.split(",").map((s) => s.trim());
+    }
     areas.tokenCreate.disabled = true;
     try {
       const res = await api("/api/security/tokens", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(built.body) });
@@ -262,8 +266,13 @@ export function start(api, areas, onError, perms, parts = { check: true, persona
     areas.secretHide.addEventListener("click", hideSecret);
     areas.tokenAll.addEventListener("change", onAll);
     areas.loginScope.addEventListener("change", onLoginScope);
+    if (areas.restrictions) {
+      areas.restrictions.hidden = true;
+      areas.addresses.value = "";
+      areas.tokenScope.onchange = () => { areas.restrictions.hidden = !AI_SCOPES.includes(areas.tokenScope.value); };
+    }
     areas.tokenScope.replaceChildren(
-      ...SCOPES.map((s) => {
+      ...(areas.ai ? SCOPES.concat(AI_SCOPES) : SCOPES).map((s) => {
         const o = el("option", "", s);
         o.value = s;
         return o;
@@ -281,6 +290,7 @@ export function start(api, areas, onError, perms, parts = { check: true, persona
       hideSecret();
       areas.endOthers.removeEventListener("click", endOthers);
       areas.signOutAll.removeEventListener("click", signOutAll);
+      areas.tokenScope.onchange = null;
       areas.tokenCreate.removeEventListener("click", createToken);
       areas.secretCopy.removeEventListener("click", copySecret);
       areas.secretHide.removeEventListener("click", hideSecret);
