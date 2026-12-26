@@ -1,5 +1,8 @@
 {
  "strings": {
+  "Diagnostic check": "Диагностика",
+  "Requires human approval": "Требует одобрения человека",
+  "Read only": "Только чтение",
   "AI": "ИИ",
   "Connect": "Подключение",
   "Tools": "Инструменты",

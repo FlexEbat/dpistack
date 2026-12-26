@@ -13,9 +13,10 @@ import (
 // actor is filled while a request runs: authed puts the user in, a handler
 // may add a detail (names and flags only, never a value that is a secret).
 type actor struct {
-	recorded bool
-	user     string
-	detail   string
+	recorded  bool
+	rpcStatus int // JSON-RPC may return an error within an HTTP 200 response
+	user      string
+	detail    string
 }
 
 type actorKey struct{}
@@ -110,6 +111,9 @@ func (s *server) audited(next http.Handler) http.Handler {
 		}
 		target := r.URL.Path
 		if aiCall {
+			if a.rpcStatus != 0 && sw.status == 200 {
+				sw.status = a.rpcStatus
+			}
 			action = "AI " + r.Method
 			target = r2.Pattern
 			if target == "" {

@@ -140,3 +140,15 @@ func TestAIDisabled(t *testing.T) {
 		}
 	}
 }
+
+func TestAIMCPDenialIsAuditedEvenWithHTTP200(t *testing.T) {
+	e := aiEnv(t, "ai:read")
+	w := e.do(req{method: "POST", path: "https://sensor/mcp", headers: map[string]string{"Authorization": "Bearer " + secRead, "MCP-Protocol-Version": "2025-11-25"}, body: `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"propose_exception","arguments":{"ip":"192.0.2.1","sid":"1","note":"not-for-audit","days":"7"}}}`})
+	if w.Code != 200 || jsonOf(t, w)["error"] == nil {
+		t.Fatal(w.Body)
+	}
+	data, err := os.ReadFile(filepath.Join(e.dir, "audit.jsonl"))
+	if err != nil || !strings.Contains(string(data), `"result":"denied"`) || strings.Contains(string(data), "not-for-audit") {
+		t.Fatalf("incorrect audit result: %v", err)
+	}
+}

@@ -112,6 +112,24 @@ func (s *server) aiCall(w http.ResponseWriter, r *http.Request, tk auth.Token, n
 			}
 			out["checks"] = checks
 		}
+		if s.cfg.Metrics != nil {
+			if m, err := s.cfg.Metrics.Query("1h"); err == nil {
+				latest := aiObject{}
+				for _, key := range []string{"pps", "drops", "cpu", "rss", "eve_size", "disk"} {
+					series := m.Series[key]
+					if !series.Available {
+						continue
+					}
+					for i := len(series.Values) - 1; i >= 0; i-- {
+						if v := series.Values[i]; v != nil {
+							latest[key] = aiObject{"value": *v, "unit": series.Unit, "time": m.Start + int64(i*m.Step)}
+							break
+						}
+					}
+				}
+				out["metrics"] = latest
+			}
+		}
 		if name == "summary" && f.Enabled["list_alerts"] {
 			if alerts, code := s.aiAlerts(r, aiArgs{"range": "24h"}, 20); code == 200 {
 				out["alerts"] = alerts
@@ -185,6 +203,10 @@ func (s *server) aiCall(w http.ResponseWriter, r *http.Request, tk auth.Token, n
 				continue
 			}
 			x := aiFields(obj, "flow_id src_ip src_port dest_ip dest_port proto app_proto")
+			// Use decimal strings so JSON clients retain all 64 bits.
+			if id, ok := x["flow_id"].(json.Number); ok {
+				x["flow_id"] = id.String()
+			}
 			x["type"] = ev.Type
 			x["time"] = ev.Time
 			if alert, ok := obj["alert"].(map[string]any); ok {
@@ -289,7 +311,7 @@ func (s *server) aiAlerts(r *http.Request, a aiArgs, limit int) (any, int) {
 	if a["id"] != "" {
 		for _, row := range d.Alerts {
 			if row["key"] == a["id"] {
-				return aiFields(row, fields), 200
+				return aiFields(row, fields+" detail count_7d hours_covered decided_at until cleared"), 200
 			}
 		}
 		return nil, 404

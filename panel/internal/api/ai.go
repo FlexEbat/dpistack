@@ -306,7 +306,11 @@ func (s *server) aiReview(r *http.Request, id, decision string, rev int, args ai
 			return nil, 409
 		}
 		t := toolByName(p.Tool)
-		auditDetail(r, decision+" "+id+" "+p.Tool+" via AI token "+p.Token+" by "+by)
+		detail := decision + " " + id + " " + p.Tool + " via AI token " + p.Token + " by " + by
+		if automatic {
+			detail += " check=" + p.Args["check"]
+		}
+		auditDetail(r, detail)
 		switch decision {
 		case "reject":
 			p.State = "rejected"

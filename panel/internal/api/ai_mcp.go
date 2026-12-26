@@ -2,9 +2,10 @@ package api
 
 import (
 	"encoding/json"
-	"github.com/FlexEbat/dpistack/panel/internal/auth"
 	"net/http"
 	"strings"
+
+	"github.com/FlexEbat/dpistack/panel/internal/auth"
 )
 
 const aiProtocol = "2026-07-28"
@@ -37,6 +38,9 @@ func (s *server) aiMCP(w http.ResponseWriter, r *http.Request, tk auth.Token) {
 	}
 	var q aiRPC
 	fail := func(status, code int, msg string) {
+		if a := actorOf(r); a != nil && status == 200 && a.rpcStatus == 0 {
+			a.rpcStatus = 400
+		}
 		obj := aiObject{"code": code, "message": msg}
 		if code == -32022 {
 			obj["data"] = aiObject{"supported": []string{aiProtocol, "2025-11-25", "2025-06-18"}, "requested": r.Header.Get("MCP-Protocol-Version")}
@@ -92,7 +96,7 @@ func (s *server) aiMCP(w http.ResponseWriter, r *http.Request, tk auth.Token) {
 		fail(400, -32600, "Conflicting protocol versions")
 		return
 	}
-	auditDetail(r, q.Method)
+	auditDetail(r, aiPublic(q.Method))
 	serverInfo := aiObject{"name": "dpistack", "version": s.cfg.Version}
 	caps := aiObject{"tools": aiObject{}, "resources": aiObject{}, "prompts": aiObject{}}
 	result := aiObject{}
@@ -135,11 +139,20 @@ func (s *server) aiMCP(w http.ResponseWriter, r *http.Request, tk auth.Token) {
 			name = aiResources[p.URI]
 		}
 		if !f.Enabled[name] {
+			if toolByName(name).Name != "" {
+				auditDetail(r, name+" disabled")
+			}
+			if a := actorOf(r); a != nil {
+				a.rpcStatus = 403
+			}
 			fail(200, -32602, "Unknown or disabled tool or resource")
 			return
 		}
 		data, status := s.aiCall(w, r, tk, name, p.Args)
 		if status >= 400 {
+			if a := actorOf(r); a != nil {
+				a.rpcStatus = status
+			}
 			fail(200, -32602, http.StatusText(status))
 			return
 		}

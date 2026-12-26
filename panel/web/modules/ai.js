@@ -45,6 +45,7 @@ export function start(api, me) {
   }
   function tool(t, auto) {
     const c = card(t.name);
+    c.append(node("p", t.action ? (t.name === "run_check" ? "Diagnostic check" : "Requires human approval") : "Read only"));
     c.append(node("p", t.description), node("p", t.enabled ? "Enabled" : "Disabled"));
     if (t.name === "run_check") c.append(node("p", auto ? "Automatic approval" : "Manual approval"));
     if (me.role !== "admin") return;
@@ -103,7 +104,7 @@ export function start(api, me) {
       if (current !== ticket) return;
       for (const t of data.tools || []) tool(t, data.auto);
       for (const p of (data.proposals || []).reverse()) proposal(p);
-      for (const a of data.entries || []) card(a.action).append(node("p", [a.ts, a.user, a.detail, a.result].join(" · "), true));
+      for (const a of data.entries || []) card(a.action).append(node("p", [a.ts, a.user, a.target, a.detail, a.result].join(" · "), true));
       if (!body.children.length) body.append(node("p", "No entries yet."));
     } catch (e) { if (current === ticket) error.textContent = e.message; }
   }

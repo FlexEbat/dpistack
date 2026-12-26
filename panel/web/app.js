@@ -438,11 +438,11 @@ const SCREENS = {
       langs: i18n.LANG_OPTIONS,
       themes: theme.THEME_OPTIONS,
       ranges: preferences.RANGES,
-      screens: preferences.startOptions((v) => account.visibleViews([v], me.perms).length > 0),
+      screens: preferences.startOptions(canOpenView),
       lang: i18n.lang,
       theme: theme.pref,
       range: () => range.current() || "screen",
-      startScreen: () => preferences.startView(store, VIEWS, (v) => account.visibleViews([v], me.perms).length > 0) || "overview",
+      startScreen: () => preferences.startView(store, VIEWS, canOpenView) || "overview",
       tips: tips.isOn,
       setLang: chooseLang,
       setTheme: chooseTheme,
@@ -562,6 +562,10 @@ let idsPreset = "";
 let current = "";
 let navigation = 0;
 
+function canOpenView(name) {
+  return (name !== "ai" || me.ai) && account.visibleViews([name], me.perms).length > 0;
+}
+
 function showView(name, ready) {
   if (name === "ai" && !me.ai) name = "overview";
   const ticket = ++navigation;
@@ -617,7 +621,7 @@ async function showOverview() {
   prefsSync = startPrefs({ api, theme, i18n, storage: store, onGeo: (m) => geo?.adopt(m), onTips: (v) => tips.set(v === "1"), onRange: (v) => setRange(v) }); // store: the browser storage, or one that keeps nothing
   await prefsSync.ready;
   for (const b of document.querySelectorAll("#nav button[data-view]")) {
-    b.hidden = (b.dataset.view === "ai" && !me.ai) || !account.visibleViews([b.dataset.view], me.perms).length;
+    b.hidden = !canOpenView(b.dataset.view);
   }
   shell.syncGroups(document);
   stopMode?.();
@@ -635,8 +639,8 @@ async function showOverview() {
     badge: $("mode-badge"), active: () => current === "components" || current === "ips",
   }, showLogin);
   // The address names the screen; one the user may not use opens Overview.
-  const wanted = shell.viewFromHash(location.hash, VIEWS) || preferences.startView(store, VIEWS, (v) => account.visibleViews([v], me.perms).length > 0);
-  const allowed = wanted && account.visibleViews([wanted], me.perms).length;
+  const wanted = shell.viewFromHash(location.hash, VIEWS) || preferences.startView(store, VIEWS, canOpenView);
+  const allowed = wanted && canOpenView(wanted);
   if (allowed && wanted === "events") {
     $("global-search").value = search.textOf(location.hash);
     search.setPending($("global-search").value);
@@ -902,7 +906,7 @@ window.addEventListener("hashchange", () => {
   const name = shell.viewFromHash(location.hash, VIEWS);
   if (name === "ips" && current === name) history.replaceState(null, "", shell.hashOf(name));
   if (!name || $("overview").hidden) return;
-  if (!account.visibleViews([name], me.perms).length) return showView("overview");
+  if (!canOpenView(name)) return showView("overview");
   const line = name === "events" ? search.textOf(location.hash) : "";
   if (name === current && (!line || line === $("global-search").value)) return;
   if (line) {
