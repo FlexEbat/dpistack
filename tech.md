@@ -1,23 +1,23 @@
 # dpistack (nDPI + Suricata + EveBox + ntopng)
 
-**Document version: v212** (2026-12-25)
-**Program version: v0.140.0**
+**Document version: v213** (2026-12-26)
+**Program version: v0.140.1**
 
 This is the source of truth of the project: the names of config keys, paths, commands, metrics, fields and endpoints come from here. Each change of a contract raises the version above. The file is English only (the README and the guides in `docs/` also come in Russian). It holds the whole history of the project: the changelog below, the results of the tasks (17) and the logs of the reviews (18). The Russian original of v31 is in the git history (`02929a8`); v32 removed the history, v33 restored it in English and brought the contracts of sections 4-12 up to date with v0.24.0.
 
 Program changelog. Keep the five most recent entries. Older versions are in the Git history.
+- v0.140.1: Restore token management through the administrator command (18.128).
 - v0.140.0: AI access, scoped tokens and proposal review (18.127).
 - v0.139.4: Keep localized panel text, controls and menus in bounds (18.126).
 - v0.139.3: Restore panel capture diagnostics and allow for cold history reads (18.125).
 - v0.139.2: Restore scheduled rules and GeoIP updates (18.124).
-- v0.139.1: Restore live settings, reports, packet export and diagnostics (18.123).
 
 Changelog of this document. Only the last five entries are kept; older ones are deleted (they stay in the git history):
+- v213: v0.140.1. Administrator token dispatch (18.128, D511).
 - v212: v0.140.0. AI endpoints and approval policy (18.127, D510).
 - v211: v0.139.4. Responsive panel layout and menu positioning (18.126, D509).
 - v210: v0.139.3. Capture address lookup and history deadlines (18.125, D508).
 - v209: v0.139.2. Scheduled refresh through the installed command (18.124, D507).
-- v208: v0.139.1. Live deployment corrections (18.123, D505–D506).
 
 ---
 
@@ -488,7 +488,7 @@ The only place of the privileged actions of the panel and the watchdog. It works
 | `alerts list [--range PERIOD] [--state S] [--source S] [--severity S] [--json]` | `{ts, alerts:[{key,source,severity,title,detail,first_seen,last_seen,count,state,by,note,decided_at,until,cleared}], counts:{new,acknowledged,snoozed,resolved,new_crit}}`; `key` is `watch:<check id>`, `monitor:<kind>:<name>`, `behaviour:<check>:<host>` or `sid:<number>`, `source` is `watchdog`, `monitor`, `behaviour` or `suricata`, `severity` is `crit`, `warn` or `info`, `state` is `new`, `acknowledged`, `snoozed` or `resolved`; `counts` are of all alerts, not of the filter; a bad filter value gives 5; read only (18.43) |
 | `alerts history [--limit N] [--json]` | `{history:[{ts,kind,key,action,by,note,detail}]}`, newest first, `kind` is `action` (a decision of a person) or `event` (a status change of the watchdog, from `events.jsonl`); `--limit` 1 to 500, 100 by default, otherwise 5; read only |
 | `alerts ack\|resolve\|reopen <key> [--note T] [--by NAME]`, `alerts snooze <key> --for 1h\|4h\|24h\|7d [--note T] [--by NAME]` | sets the state of an alert and writes one line to the history of `alerts-state.json`; `reopen` drops the decision; the key must be an alert now or one with a decision, otherwise 5; a bad key, note (80 characters of letters, digits and `. _ : / @ + , = -`), name or `--for` gives 5; changes the file under a lock, so two at once both land; audited (`cli alerts`) |
-| `tokens create --user U --name N [--scope S] [--days D] [--json]` | makes an API token for an account and prints `{id, token, expires}` once (without `--json`, the id, the token, the expiry and a reminder): the token is `dpt_` and 43 characters of randomness, only its SHA-256 goes into `api-tokens.json`, and it is nowhere else (not in the log, not in the audit); the scope is `read`, `viewer`, `analyst`, `operator` or `admin` (not `custom`) and may not hold more than the account may do (5); the name is 1 to 32 of `a-z 0-9 space . _ -`; `--days` is 1 to 365 (90 by default, otherwise 5), `08` is eight; the account must exist and not be disabled; at most 10 tokens an account and 100 in all (5); audited as `cli tokens` |
+| `tokens create --user U --name N [--scope S] [--addresses LIST] [--days D] [--json]` | makes an API token for an account and prints `{id, token, expires}` once (without `--json`, the id, the token, the expiry and a reminder): the token is `dpt_` and 43 characters of randomness, only its SHA-256 goes into `api-tokens.json`, and it is nowhere else (not in the log, not in the audit); the scope is `read`, `viewer`, `analyst`, `operator`, `admin`, `ai:read` or `ai:propose` (18.127) and may not hold more than the account may do (5); the name is 1 to 32 of `a-z 0-9 space . _ -`; `--days` is 1 to 365 (90 by default, otherwise 5), `08` is eight; the account must exist and not be disabled; at most 10 tokens an account and 100 in all (5); audited as `cli tokens` |
 | `tokens list [--user U] [--json]` | `{tokens:[{id,name,user,scope,created,expires,expired}]}`, newest first, never the hash; read only |
 | `tokens revoke <id> [--user U]` | removes a token; with `--user` it must be that account's, otherwise (and for an id that is not 8 hex digits or is unknown) 5; audited |
 | `security check [--json]` | `{ts, checks:[{id,level,title,detail,fix}], counts:{ok,warn,crit,na}}`, seven items in this order: `access-mode`, `tls`, `default-ports`, `stale-users`, `two-factor`, `rules-files`, `secret-files` (`two-factor` is new in v0.66.0, 18.83); `level` is `ok`, `warn`, `crit` or `na`, and every item that is not ok or na has a `fix`; reads settings, the modes of files and the audit log, changes nothing, not audited (18.45) |
@@ -4987,3 +4987,7 @@ A loopback HTTPS build with fixture EVE data and local GeoIP produced all seven 
 **D510. Approved management and client contracts.** Section 18.107 point 12 and D397 apply. The session-only operator permission `ai.manage` is part of the operator and admin presets. GET /api/ai/tools, /api/ai/activity and /api/ai/proposals show policy, audited calls and proposals. PUT /api/ai/tools requires admin and accepts name, enabled and auto booleans. Only run_check (disk, clock or fresh) supports auto, off by default. POST /api/ai/proposals/{id}/{edit,approve,reject} requires the displayed revision and for edits a replacement args object. A change expires after seven days. Approval rechecks the owner, token and relevant permission. The panel stores ai-proposals.json next to prefs.json.
 
 POST /api/security/tokens accepts kind ai, scope ai:read or ai:propose, days 1 to 365 (90 under mandatory 2FA) and optional addresses, a list of up to 32 IPs or CIDRs. The existing tokens create verb derives kind from --scope and accepts --addresses LIST, comma separated. The token can only access the AI endpoints, over HTTPS and at most 60 requests per rolling minute. The REST prefix /api/ai/v1 adds GET /flows/{id}, /top, /geo/{ip}, /rules/local and /exceptions and POST /proposals with tool and args. Arguments are strings in MCP and REST. GET /openapi.json describes the catalogue. External results are untrusted. No change runs directly under a token.
+
+### 18.128 Administrator token management (v0.140.1)
+
+**D511.** The installed administrator command dispatches `tokens` to the same control handler the panel uses. The normal root check, owner permissions, scope checks, address restrictions and audit still apply. The regression test invokes the installer entry point directly for creation, listing and revocation without the panel or verb-only environment.
