@@ -925,3 +925,16 @@ button.mx-value:hover, button.mx-value[aria-expanded="true"] { text-decoration: 
   .net-layout { flex-direction:column-reverse; }
   .net-layout > div, .network-detail { width:100%; }
 }
+
+#ai-body .card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
+#ai-body .card > button { justify-self: start; }
+#ai-body pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+#sec-tokens .token-heading { display: none; }
+#sec-tokens button { white-space: nowrap; }
+@media (max-width: 760px) {
+  #sec-tokens table, #sec-tokens tbody { display: block; }
+  #sec-tokens tr:has(th) { display: none; }
+  #sec-tokens tr { display: grid; gap: var(--s2); padding-block: var(--s3); border-bottom: 1px solid var(--edge); }
+  #sec-tokens td { padding: 0; min-width: 0; border: 0; }
+  #sec-tokens .token-heading { display: block; font-size: var(--t-xs); }
+}

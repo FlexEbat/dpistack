@@ -23,6 +23,7 @@ const (
 	PermBackupManage     = "backup.manage"
 	PermUpdateManage     = "update.manage"
 	PermAuditView        = "audit.view"
+	PermAI               = "ai.manage"
 	PermPacketDownload   = "pcap.download"
 	PermAssetsEdit       = "assets.edit"
 	PermUsersManage      = "users.manage"
@@ -36,7 +37,7 @@ const (
 var AllPerms = []string{
 	PermView, PermEventsAck, PermTestsRun, PermComponentsCtl, PermRulesEdit,
 	PermSettingsEdit, PermConfigsEdit, PermIPSManage, PermBackupManage,
-	PermUpdateManage, PermAuditView, PermUsersManage, PermAssetsEdit, PermPacketDownload,
+	PermUpdateManage, PermAuditView, PermUsersManage, PermAssetsEdit, PermPacketDownload, PermAI,
 }
 
 // rolePerms are the presets; `dpistack users` keeps the same table
@@ -44,7 +45,7 @@ var AllPerms = []string{
 var rolePerms = map[string][]string{
 	"viewer":   {PermView},
 	"analyst":  {PermView, PermEventsAck, PermTestsRun, PermAuditView, PermAssetsEdit},
-	"operator": {PermView, PermEventsAck, PermTestsRun, PermAuditView, PermComponentsCtl, PermRulesEdit, PermAssetsEdit, PermPacketDownload},
+	"operator": {PermView, PermEventsAck, PermTestsRun, PermAuditView, PermComponentsCtl, PermRulesEdit, PermAssetsEdit, PermPacketDownload, PermAI},
 	"admin":    AllPerms,
 }
 

@@ -54,7 +54,7 @@ Usage: dpistack <command> [arguments]
   rules-facets                       the categories and sources the filters of rules-find offer
   rules-local check                  checks a local.rules given on stdin: not a rule, no sid, a sid used twice or by the rule set, suricata -T
   config-history <name> [<version>]  the saved versions of a config file, or the content of one
-  tokens create --user U --name N [--scope read|viewer|analyst|operator|admin] [--days D] [--json]
+  tokens create --user U --name N [--scope read|viewer|analyst|operator|admin|ai:read|ai:propose] [--addresses LIST] [--days D] [--json]
                                      an API token for a script (shown once, only its hash is kept)
   tokens list [--user U] [--json] | revoke ID [--user U]
                                      the tokens (never the secret) and ending one
@@ -2302,7 +2302,7 @@ cmd_runtime() {
 
 # --- users, roles and permissions (users and roles) ---
 
-USERS_PERMS=(view events.ack tests.run components.control rules.edit settings.edit configs.edit ips.manage backup.manage update.manage audit.view users.manage assets.edit pcap.download)
+USERS_PERMS=(view events.ack tests.run components.control rules.edit settings.edit configs.edit ips.manage backup.manage update.manage audit.view users.manage assets.edit pcap.download ai.manage)
 USERS_ROLES=(viewer analyst operator admin custom)
 
 # users_presets - the permissions of every role as one JSON object. The panel
@@ -2314,7 +2314,7 @@ users_presets() {
 	jq -nc --argjson all "$all" '{
 		viewer: ["view"],
 		analyst: ["view","events.ack","tests.run","audit.view","assets.edit"],
-		operator: ["view","events.ack","tests.run","audit.view","components.control","rules.edit","assets.edit","pcap.download"],
+		operator: ["view","events.ack","tests.run","audit.view","components.control","rules.edit","assets.edit","pcap.download","ai.manage"],
 		admin: $all}'
 }
 

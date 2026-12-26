@@ -67,6 +67,7 @@ func run(args []string) error {
 	version := fs.String("version", "", "the dpistack version shown in the corner of the panel")
 	updateURL := fs.String("update-url", "", "the latest-release document to check for an update (default: the project's GitHub release); \"off\" switches the check off")
 	storeDir := fs.String("flow-store-dir", "", "private directory for daily SQLite history")
+	disableAI := fs.Bool("disable-ai", false, "disable AI access")
 	storeDays := fs.String("flow-store-days", "30d", "event retention in hours, days or weeks")
 	storeMax := fs.String("flow-store-max", "10GB", "maximum bytes of daily event databases, with units")
 	eveFile := fs.String("eve-file", "", "eve.json to show on the Events screen; empty turns the viewer off (EVE_FILE=no)")
@@ -214,6 +215,7 @@ func run(args []string) error {
 		GeoIPDir:     *geoipDir,
 		GeoIPShow:    *geoipShow,
 		PrefsFile:    *prefsFile,
+		DisableAI:    *disableAI,
 		TokensFile:   filepath.Join(filepath.Dir(*usersFile), "api-tokens.json"),
 		BackupsDir:   *backupsDir,
 		System:       sysReader,

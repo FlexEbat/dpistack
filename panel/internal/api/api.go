@@ -56,6 +56,7 @@ const (
 
 // Config is everything the server needs from the outside.
 type Config struct {
+	DisableAI   bool
 	Monitors    *monitor.Manager
 	Policy      *auth.Policy
 	AuthFile    string
@@ -145,6 +146,7 @@ func (s *server) mustSetUp2FA(u auth.User) bool {
 }
 
 type server struct {
+	ai         aiState
 	reportSlot chan struct{}
 	cfg        Config
 	sessions   *auth.Sessions
@@ -206,6 +208,7 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/me", s.authed(s.me))
 	mux.HandleFunc("GET /api/me/activity", s.authed(s.meActivity))
 	mux.HandleFunc("POST /api/me/password", s.authed(s.mePassword))
+	s.aiRoutes(mux)
 	mux.HandleFunc("GET /api/me/prefs", s.authed(s.mePrefsGet))
 	mux.HandleFunc("GET /api/geoip", s.need(auth.PermView, s.geoipGet))
 	mux.HandleFunc("POST /api/geoip/update", s.need(auth.PermComponentsCtl, s.geoipUpdate))

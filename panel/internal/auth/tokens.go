@@ -32,13 +32,15 @@ const maxTokensFile = 1 << 20
 
 // Token is one entry of api-tokens.json. It never holds the secret.
 type Token struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	User    string `json:"user"`
-	Scope   string `json:"scope"` // "read" or the name of a preset role
-	Hash    string `json:"hash"`
-	Created string `json:"created"`
-	Expires string `json:"expires"`
+	Kind      string   `json:"kind,omitempty"`
+	Addresses []string `json:"addresses,omitempty"`
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	User      string   `json:"user"`
+	Scope     string   `json:"scope"` // "read" or the name of a preset role
+	Hash      string   `json:"hash"`
+	Created   string   `json:"created"`
+	Expires   string   `json:"expires"`
 }
 
 // HashToken is the form in which a token is kept.

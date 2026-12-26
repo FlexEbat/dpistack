@@ -52,6 +52,7 @@ func (s *server) need(perm string, next http.HandlerFunc) http.HandlerFunc {
 }
 
 type userView struct {
+	AI       bool     `json:"ai,omitempty"`
 	Name     string   `json:"name"`
 	Role     string   `json:"role"`
 	Perms    []string `json:"perms"`
@@ -77,6 +78,7 @@ func viewOf(u auth.User) userView {
 // me handles GET /api/me.
 func (s *server) me(w http.ResponseWriter, r *http.Request) {
 	v := viewOf(who(r))
+	v.AI = !s.cfg.DisableAI && who(r).Has(auth.PermAI)
 	v.TwoFactorRequired = s.requires2FA(who(r))
 	if end, ok := s.graceEnd(who(r)); ok {
 		v.TwoFactorGraceUntil = end.UTC().Format(time.RFC3339)

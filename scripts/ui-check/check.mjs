@@ -13,7 +13,7 @@ const WIDTHS = [
   [768, 1024],
   [1440, 900],
 ];
-const VIEWS = ["overview", "network", "traffic", "events", "metrics", "alerts", "rules", "exceptions", "ips", "components", "logs", "tests", "backups", "configs", "settings", "history", "audit", "security", "account"];
+const VIEWS = ["overview", "network", "traffic", "events", "metrics", "alerts", "rules", "exceptions", "ips", "components", "logs", "tests", "backups", "configs", "settings", "history", "audit", "security", "account", "ai"];
 
 const browser = await puppeteer.launch({
   args: [...chromium.args, "--no-sandbox"],
@@ -171,6 +171,13 @@ for (const [w, h] of WIDTHS) {
     }));
     if (o.sw > o.cw) problems.push(`${v} at ${w}px scrolls sideways (${o.sw} > ${o.cw})`);
     if (o.note !== 0) problems.push(`${v} at ${w}px: the note is not at the very top (${o.note})`);
+    if (v === "ai") {
+      const connected = await page.evaluate(() => {
+        const card = document.querySelector("#ai-body .card");
+        return card?.offsetWidth > 0 && card.textContent.includes("/mcp") && card.textContent.includes("/api/ai/v1");
+      });
+      if (!connected) problems.push(`AI at ${w}px: the connection details are missing`);
+    }
     // the tables of Audit and Rules are read with data: no cell may be squeezed
     // to a sliver, the audit rows must show, and rule counts line up on the right
     // Overview: the chart counts the flows from the history the panel stored,

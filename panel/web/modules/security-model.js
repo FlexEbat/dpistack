@@ -17,7 +17,9 @@ export function checkSummary(counts) {
 
 export const SCOPES = ["read", "viewer", "analyst", "operator", "admin"];
 
+export const AI_SCOPES = ["ai:read", "ai:propose"];
 export function scopeText(scope) {
+  if (AI_SCOPES.includes(scope)) return scope;
   if (scope === "read") return "read only: what its owner may read, nothing else";
   return `the role ${scope}, never more than its owner may do`;
 }
@@ -27,10 +29,10 @@ export const TOKEN_NAME_RE = /^[a-z0-9][a-z0-9 ._-]{0,31}$/;
 // tokenBody builds the POST body of a new token and checks it first.
 export function tokenBody(name, scope, days) {
   if (!TOKEN_NAME_RE.test(name)) return { error: "The name is 1 to 32 characters: lowercase letters, digits, space and . _ -, starting with a letter or digit." };
-  if (!SCOPES.includes(scope)) return { error: "Choose a scope." };
+  if (!SCOPES.includes(scope) && !AI_SCOPES.includes(scope)) return { error: "Choose a scope." };
   const n = Number(days);
   if (!Number.isInteger(n) || n < 1 || n > 365) return { error: "Days is a whole number from 1 to 365." };
-  return { body: { name, scope, days: n } };
+  return { body: { name, scope, days: n, ...(AI_SCOPES.includes(scope) ? { kind: "ai" } : {}) } };
 }
 
 const time = (iso) => {
@@ -57,6 +59,7 @@ export function tokenRows(list) {
     name: t.name,
     user: t.user,
     scope: t.scope,
+    addresses: t.addresses,
     created: time(t.created),
     expires: time(t.expires),
     status: t.expired ? "expired" : "active",

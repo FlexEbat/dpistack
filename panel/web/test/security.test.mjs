@@ -426,3 +426,32 @@ test("Profile: the name, the role, the rights and the second factor of the signe
   const ru = here("i18n/ru.json");
   for (const k of ["Profile", "Permissions", "No permissions", "On", "Off", "Required, not set up yet", "Your name and role are set by an administrator."]) assert.ok(ru.includes(`"${k}":`), k);
 });
+
+test("AI scopes require a distinct token kind and valid expiration", () => {
+  assert.deepEqual(tokenBody("reader", "ai:read", 30).body, { name: "reader", scope: "ai:read", days: 30, kind: "ai" });
+  assert.ok(tokenBody("reader", "ai:propose", 366).error);
+  assert.ok(tokenBody("reader", "ai:write", 30).error);
+});
+
+test("AI scopes reveal address restrictions and submit the selected list", async (t) => {
+  const { areas, perms } = screen(ADMIN);
+  Object.assign(areas, { ai: true, restrictions: node("label"), addresses: node("input") });
+  const log = [];
+  const stop = start(apiFor(log), areas, () => assert.fail(), perms);
+  t.after(stop);
+  await wait();
+  assert.equal(areas.restrictions.hidden, true);
+  assert.deepEqual(areas.tokenScope.children.slice(-2).map((o) => o.value), ["ai:read", "ai:propose"]);
+  areas.tokenScope.value = "ai:read";
+  areas.tokenScope.onchange();
+  assert.equal(areas.restrictions.hidden, false);
+  areas.tokenName.value = "reader";
+  areas.tokenDays.value = "7";
+  areas.addresses.value = "192.0.2.1, 2001:db8::/32";
+  await areas.tokenCreate.listeners.click();
+  const post = log.find(([path, method]) => path === "/api/security/tokens" && method === "POST");
+  assert.deepEqual(JSON.parse(post[2]), { kind: "ai", name: "reader", days: 7, scope: "ai:read", addresses: ["192.0.2.1", "2001:db8::/32"] });
+  areas.tokenScope.value = "read";
+  areas.tokenScope.onchange();
+  assert.equal(areas.restrictions.hidden, true);
+});

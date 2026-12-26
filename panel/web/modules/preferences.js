@@ -11,7 +11,7 @@ export const SCREENS = [
   ["overview", "Overview"], ["alerts", "Alerts"], ["events", "Events"], ["traffic", "Traffic"], ["network", "Network"],
   ["metrics", "Metrics"], ["history", "History"], ["rules", "Rules"], ["exceptions", "Exceptions"], ["ips", "Mode"],
   ["tests", "Tests"], ["components", "Components"], ["logs", "Logs"], ["backups", "Backups"], ["configs", "Configs"],
-  ["settings", "Settings"], ["audit", "Audit"], ["security", "Security"], ["account", "Account"],
+  ["settings", "Settings"], ["audit", "Audit"], ["ai", "AI"], ["security", "Security"], ["account", "Account"],
 ];
 
 // startOptions lists the screens a person can start on, in the order of the

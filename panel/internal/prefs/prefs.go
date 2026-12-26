@@ -36,7 +36,7 @@ var Allowed = map[string][]string{
 	"range": {"screen", "1h", "6h", "24h", "7d"},
 	// start is the screen that opens when the address names none; a screen the
 	// role may not use opens Overview instead (the page decides, not the store).
-	"start": {"overview", "alerts", "events", "traffic", "network", "metrics", "history", "rules", "exceptions", "ips", "tests", "components", "logs", "backups", "configs", "settings", "audit", "security", "account"},
+	"start": {"overview", "alerts", "events", "traffic", "network", "metrics", "history", "rules", "exceptions", "ips", "tests", "components", "logs", "backups", "configs", "settings", "audit", "ai", "security", "account"},
 }
 
 // ErrBad is wrapped by every refusal of Set.

@@ -401,3 +401,15 @@ login() { # <user> <epoch> <result>
 	[ "$(level two-factor)" = ok ]
 	[[ "$(jq -r '.checks[] | select(.id=="two-factor") | .detail' <<<"$CHECK")" == *"Every account that may change the system has one"* ]]
 }
+
+@test "AI scopes require ai.manage and restrict addresses only on AI tokens" {
+	run mk --user ann --name bot --scope ai:read
+	[ "$status" -ne 0 ]
+	run mk --user admin --name bot --scope ai:read --addresses invalid
+	[ "$status" -ne 0 ]
+	run mk --user admin --name bot --scope read --addresses 192.0.2.1
+	[ "$status" -ne 0 ]
+	run mk --user admin --name bot --scope ai:propose --addresses 192.0.2.1,2001:db8::/32
+	[ "$status" -eq 0 ]
+	jq -e '.tokens[0] | .kind == "ai" and .scope == "ai:propose" and .addresses == ["192.0.2.1","2001:db8::/32"]' "$TOKENS"
+}

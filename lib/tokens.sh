@@ -11,7 +11,7 @@
 #    "hash":"<sha256 hex>","created":"...","expires":"..."}]}
 
 TOKEN_NAME_RE='^[a-z0-9][a-z0-9 ._-]{0,31}$'
-TOKEN_SCOPES=(read viewer analyst operator admin)
+TOKEN_SCOPES=(read viewer analyst operator admin ai:read ai:propose)
 TOKEN_DAYS_DEFAULT=90
 TOKEN_DAYS_MAX=365
 TOKEN_PER_USER=10
@@ -48,6 +48,10 @@ tokens_user_perms() {
 tokens_scope_ok() {
 	local scope="$1" owner="$2"
 	[[ "$scope" == read ]] && return 0
+	if [[ "$scope" == ai:* ]]; then
+		jq -e 'index("ai.manage") != null' <<<"$owner" >/dev/null
+		return
+	fi
 	jq -ne --arg s "$scope" --argjson owner "$owner" --argjson presets "$(users_presets)" \
 		'($presets[$s] // []) as $p | ($p | length) > 0 and ($p | all(. as $x | $owner | index($x) != null))' >/dev/null
 }
@@ -65,15 +69,16 @@ tokens_unlock() { exec {TOKENS_LOCK_FD}>&-; }
 
 # tokens_create --user U --name N [--scope S] [--days D] [--json]
 tokens_create() {
-	local user="" name="" scope=read days="$TOKEN_DAYS_DEFAULT" json=0
+	local addresses="" user="" name="" scope=read days="$TOKEN_DAYS_DEFAULT" json=0
 	while (($#)); do
 		case "$1" in
-		--user | --name | --scope | --days)
+		--user | --name | --scope | --days | --addresses)
 			[[ $# -ge 2 ]] || fail 2 "tokens create: $1 needs a value"
 			case "$1" in
 			--user) user="$2" ;;
 			--name) name="$2" ;;
 			--scope) scope="$2" ;;
+			--addresses) addresses="$2" ;;
 			--days) days="$2" ;;
 			esac
 			shift 2
@@ -102,6 +107,13 @@ tokens_create() {
 	owner=$(tokens_user_perms "$user") || fail 5 "tokens create: no such user, or the user is disabled: $user"
 	tokens_scope_ok "$scope" "$owner" || fail 5 "tokens create: the scope $scope holds more than $user may do"
 
+	if [[ -n "$addresses" ]]; then
+		[[ "$scope" == ai:* ]] || fail 5 "tokens create: addresses require AI scope"
+		python3 -c 'import ipaddress,sys
+a=sys.argv[1].split(",")
+if len(a)>32 or "%" in sys.argv[1]: sys.exit(1)
+for item in a: ipaddress.ip_network(item,strict=False)' "$addresses" 2>/dev/null || fail 5 "tokens create: invalid AI address list"
+	fi
 	local secret id hash now exp epoch
 	secret="dpt_$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')"
 	id=$(head -c 4 /dev/urandom | od -An -tx1 | tr -d ' \n')
@@ -121,8 +133,8 @@ tokens_create() {
 		tokens_unlock
 		fail 5 "tokens create: $user has $TOKEN_PER_USER tokens already; revoke one first"
 	fi
-	jq -c --arg id "$id" --arg name "$name" --arg user "$user" --arg scope "$scope" --arg hash "$hash" --arg now "$now" --arg exp "$exp" \
-		'.tokens += [{id: $id, name: $name, user: $user, scope: $scope, hash: $hash, created: $now, expires: $exp}]' <<<"$doc" | tokens_store ||
+	jq -c --arg id "$id" --arg name "$name" --arg user "$user" --arg scope "$scope" --arg addresses "$addresses" --arg hash "$hash" --arg now "$now" --arg exp "$exp" \
+		'.tokens += [{id: $id, name: $name, user: $user, scope: $scope, hash: $hash, created: $now, expires: $exp} + (if ($scope|startswith("ai:")) then {kind:"ai",addresses:($addresses|split(","))} else {} end)]' <<<"$doc" | tokens_store ||
 		{
 			tokens_unlock
 			fail 1 "tokens create: cannot write $(path_api_tokens)"
@@ -204,6 +216,6 @@ cmd_tokens() {
 	create) tokens_create "$@" ;;
 	list) tokens_list "$@" ;;
 	revoke) tokens_revoke "$@" ;;
-	*) fail 2 "tokens: create --user U --name N [--scope read|viewer|analyst|operator|admin] [--days D] [--json] | list [--user U] [--json] | revoke ID [--user U]" ;;
+	*) fail 2 "tokens: create --user U --name N [--scope read|viewer|analyst|operator|admin|ai:read|ai:propose] [--addresses LIST] [--days D] [--json] | list [--user U] [--json] | revoke ID [--user U]" ;;
 	esac
 }

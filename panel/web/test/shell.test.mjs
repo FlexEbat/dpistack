@@ -68,14 +68,14 @@ test("every screen is in exactly one group of the menu", () => {
   assert.deepEqual(groups.flat().sort(), [...views].sort());
 });
 
-test("the menu follows the work: Overview, then six groups, and every screen has one place", () => {
+test("the menu follows the work: Overview, then seven groups, and every screen has one place", () => {
   const html = readFileSync(join(web, "index.html"), "utf8");
   const nav = html.slice(html.indexOf('id="nav-links"'), html.indexOf('id="nav-collapse"'));
   const groups = [...nav.matchAll(/<div class="nav-group" role="group" aria-label="([^"]+)">([\s\S]*?)\n      <\/div>/g)].map((m) => ({
     name: m[1],
     views: [...m[2].matchAll(/data-view="(\w+)"/g)].map((v) => v[1]),
   }));
-  assert.deepEqual(groups.map((g) => g.name), ["Overview", "Detect", "Insights", "Protect", "Verify", "Platform", "Admin"]);
+  assert.deepEqual(groups.map((g) => g.name), ["Overview", "Detect", "Insights", "Protect", "Verify", "Platform", "AI", "Admin"]);
   assert.deepEqual(groups.map((g) => g.views), [
     ["overview"],
     ["alerts", "events", "traffic", "network"],
@@ -83,6 +83,7 @@ test("the menu follows the work: Overview, then six groups, and every screen has
     ["rules", "exceptions", "ips"],
     ["tests"],
     ["components", "logs", "backups", "configs"],
+    ["ai"],
     ["settings", "audit", "security", "account"],
   ]);
   const app = readFileSync(join(web, "app.js"), "utf8");
