@@ -102,6 +102,7 @@ export function start(api, areas, onError, perms, parts = { check: true, persona
       return;
     }
     const headings = ["Token", "Made", "Expires", "Last used", ""];
+    const heading = (i) => el("span", "token-heading muted", headings[i]);
     const rows = list.map((t) => {
       const tr = el("tr");
       const what = el("div");
@@ -109,12 +110,11 @@ export function start(api, areas, onError, perms, parts = { check: true, persona
       if (t.addresses?.length) what.append(el("div", "mono", t.addresses.join(", ")));
       tr.append(
         cell(what),
-        cell(el("span", "", t.created)),
-        cell(el("span", "", t.expires), " ", badge(t.status === "expired" ? "warn" : "ok", t.status)),
-        cell(el("span", "", t.lastUsed)),
+        cell(heading(1), el("span", "", t.created)),
+        cell(heading(2), el("span", "", t.expires), " ", badge(t.status === "expired" ? "warn" : "ok", t.status)),
+        cell(heading(3), el("span", "", t.lastUsed)),
         cell(button("Revoke", () => revoke(t))),
       );
-      for (let i = 1; i < 4; i++) tr.children[i].prepend(el("span", "token-heading muted", headings[i]));
       return tr;
     });
     areas.tokens.replaceChildren(table(headings, rows));
