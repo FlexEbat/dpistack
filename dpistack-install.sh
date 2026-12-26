@@ -11310,7 +11310,7 @@ menu_key_skipped() {
 	PANEL_ENABLE) ;;
 	PANEL_TLS) [[ "${CONF[PANEL_ENABLE]:-yes}" != "yes" ]] || access_proxied && return 0 ;;
 	PANEL_CERT | PANEL_KEY) [[ "${CONF[PANEL_ENABLE]:-yes}" != "yes" || "${CONF[ACCESS_MODE]:-localhost}" =~ ^(nginx|caddy)$ || "${CONF[PANEL_TLS]:-none}" != "existing" ]] && return 0 ;;
-	PANEL_* | METRICS_EXPORT | NET_SEGMENTS) [[ "${CONF[PANEL_ENABLE]:-yes}" == "$n" ]] && return 0 ;;
+	PANEL_* | AI_ENABLE | METRICS_EXPORT | NET_SEGMENTS) [[ "${CONF[PANEL_ENABLE]:-yes}" == "$n" ]] && return 0 ;;
 	LAN_CIDR) [[ "${CONF[ACCESS_MODE]:-localhost}" != "lan" ]] && return 0 ;;
 	CADDY_DOMAIN) [[ "${CONF[ACCESS_MODE]:-localhost}" != "caddy" ]] && return 0 ;;
 	NGINX_MANAGE | NGINX_TLS) [[ "${CONF[ACCESS_MODE]:-localhost}" != "nginx" ]] && return 0 ;;
